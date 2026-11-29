@@ -5,6 +5,7 @@ import unittest
 
 import images
 import process
+import routes
 from files import AideError
 from test_fetch import Temp
 
@@ -27,6 +28,7 @@ class ProcessTest(Temp):
         (self.folder / "02-b.zip").write_bytes(b"PK")
         (self.folder / "metadata.json").write_text(json.dumps({
             "id": "1a", "date": "2026-11-29T17:22:46+01:00",
+            "from": "Shop <Orders@shop.example>",
             "subject": "two\nlines", "attachments": [
                 {"file": "01-a.pdf", "type": "application/pdf"},
                 {"file": "02-b.zip", "type": "application/zip"}]}))
@@ -58,6 +60,85 @@ class ProcessTest(Temp):
         with self.assertRaises(AideError):
             process.process(self.folder, self.target, "m", lambda b: cut)
         self.assertFalse(self.target.exists())
+
+    def routed(self, route, send=lambda body: answer()):
+        models = []
+
+        def tracking(body):
+            models.append(body["model"])
+            return send(body)
+        process.process(self.folder, self.target, send=tracking, table=[
+            {"from": "orders@shop.example", **route}])
+        return models, self.target.read_text()
+
+    def script(self, code):
+        path = self.tmp / "shop.sh"
+        path.write_text(f"#!/bin/sh\n{code}\n")
+        path.chmod(0o700)
+        return {"script": str(path)}
+
+    def test_route_picks_the_model(self):
+        models, _ = self.routed({"model": "cheap"})
+        self.assertEqual(models, ["cheap"])
+
+    def test_given_model_ignores_routes(self):
+        models = []
+        process.process(
+            self.folder, self.target, "mine",
+            lambda b: models.append(b["model"]) or answer(),
+            [{"from": "@shop.example", "model": "cheap"}])
+        self.assertEqual(models, ["mine"])
+
+    def test_failed_route_falls_back_to_the_default(self):
+        def send(body):
+            if body["model"] == "cheap":
+                return answer(text=" ")
+            return answer()
+        models, _ = self.routed({"model": "cheap"}, send)
+        self.assertEqual(models, ["cheap", process.MODEL])
+
+    def test_script_writes_the_record_without_a_model(self):
+        reply = '{"labels": ["receipt"], "event_date": null, "text": "5 EUR"}'
+        models, text = self.routed(self.script(f"echo '{reply}'"))
+        self.assertEqual(models, [])
+        self.assertIn("model: script shop.sh\n", text)
+        self.assertTrue(text.endswith("\n5 EUR\n"))
+
+    def test_failed_script_falls_back_to_the_default(self):
+        for code in ("exit 1", "echo nonsense", "echo '{}'"):
+            models, _ = self.routed(self.script(code))
+            self.assertEqual(models, [process.MODEL], code)
+        models, _ = self.routed({"script": str(self.tmp / "missing")})
+        self.assertEqual(models, [process.MODEL])
+
+
+class RoutesTest(Temp):
+    def load(self, text):
+        path = self.tmp / "routes.toml"
+        path.write_text(text)
+        return routes.load(path)
+
+    def test_shipped_file_loads(self):
+        self.assertTrue(routes.load(routes.DEFAULT))
+
+    def test_matches_address_or_domain_only(self):
+        table = self.load('[[route]]\nfrom = "a@shop.example"\nmodel = "m"\n'
+                          '[[route]]\nfrom = "@other.example"\n'
+                          'script = "s"\n')
+        self.assertEqual(
+            routes.match(table, '"A" <A@Shop.example>'), table[0])
+        self.assertEqual(table[1]["script"], str(self.tmp.resolve() / "s"))
+        self.assertEqual(routes.match(table, "b@other.example"), table[1])
+        for sender in ("xa@shop.example", "b@notother.example",
+                       '"a@shop.example" <b@evil.example>', None):
+            self.assertIsNone(routes.match(table, sender), sender)
+
+    def test_rejects_mistakes(self):
+        for text in ('[[route]]\nfrom = "a"\n',
+                     '[[route]]\nfrom = "a"\nmodle = "m"\n',
+                     '[route]\nfrom = "a"\n', "nonsense"):
+            with self.assertRaises(AideError, msg=text):
+                self.load(text)
 
 
 def jpeg_size(data):

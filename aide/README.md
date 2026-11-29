@@ -43,7 +43,7 @@ Both happen in **one model call per mail**.
 | what a record contains, and the rules (dates, groceries, brevity) | `INSTRUCTIONS` |
 | the shape of the model's answer | `SCHEMA` |
 | what is sent to the model | `request()` |
-| the model used | `MODEL`, or `--model` |
+| the model used | `routes.toml`, otherwise `MODEL`; or `--model` |
 | the layout of a record | `record()` |
 
 A mail that already has a record is skipped.
@@ -53,6 +53,7 @@ A mail that already has a record is skipped.
 | File | Does |
 |---|---|
 | `unpack.py` | splits a mail into `message.txt`, `metadata.json` and its attachments, byte for byte |
+| `routes.py` | picks a sender's model or script from `routes.toml` |
 | `images.py` | turns photos upright and downscales them before they are sent |
 | `claude.py` | `send()`, the only code that talks to a model |
 | `files.py` | where things live, and how files are written (whole or not at all, owner only) |
@@ -95,6 +96,24 @@ Then ask questions:
 - `process.py [folder ...]` handles only those folders. `--force` replaces
   existing records, **including any edits you made**. `--records DIR` writes
   elsewhere, which is handy for comparing models.
+
+### Choosing a model per sender
+
+`routes.toml` gives the mails of a sender to another model, or to a script:
+
+    [[route]]
+    from = "noreply@steampowered.com"   # or "@domain" for everyone there
+    model = "claude-haiku-5-5"          # or: script = "scripts/shop.py"
+
+- Steam and Amazon.de order mails go to Haiku. Everything else uses the default.
+- If a route fails (an error, or an unusable answer), the default model handles
+  the mail and `process.py` says so. A wrong but well-formed answer is not
+  noticed.
+- A script is run with the unpacked mail's folder as its only argument. It
+  prints JSON with `labels` (a list), `event_date` (a string or null) and `text`,
+  and exits with 0.
+- `--model` ignores the routes. Routes apply to mails processed from then on;
+  use `--force` to redo a record.
 
 ## Things to know
 
