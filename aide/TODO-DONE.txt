@@ -1,0 +1,7 @@
+aide — finished items
+
+=== 2026-11-29: first version
+- [x] AD-1 DONE fetch.py: download the mails under "Note to self", raw, through the Gmail
+      API with read-only OAuth.
+- [x] AD-2 DONE unpack.py: one .eml into text, attachments and metadata.
+- [x] AD-3 DONE process.py: label each mail and write its record with Claude (Sonnet 5.5).

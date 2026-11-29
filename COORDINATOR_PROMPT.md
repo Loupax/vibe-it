@@ -8,6 +8,7 @@ and no coordinator commit adds an entry; results go in the PR body and commit me
 |---|---|---|---|
 | `web/` | ACTIVE: Architecture C (the spike W1..W7 is done, kept as the record) | web/TODO.txt | C1..C8, E1, P-NAME |
 | `wire2/` | ACTIVE (2026-11-23): spec in wire2/SPEC.md | wire2/TODO.txt | W2-1..W2-3, W2-F |
+| `aide/` | ACTIVE (2026-11-29): work comes from `ready` issues; WAITING items stay untouched | aide/TODO.txt | AD-RUN, AD-CI, AD-SERVER, AD-MODELS, AD-LOCAL |
 | `snag/` | no open work | none | none |
 
 Work only the projects marked active. A paused project gets nothing new: no triage, no agents,
@@ -100,6 +101,14 @@ items. Ask me in chat only when I ask for a status report.
 - Active (2026-11-23). wire2/SPEC.md is the design and wins over TODO.txt. W2-1..W2-3 and W2-F
   are a chain: one agent at a time, Opus. When wire2 gets a crate and CI job, add its path rule to
   the `changes` job and its name to ci_then_push.sh's `--install` choices.
+
+## aide (user, 2026-11-29)
+
+- Python standard library only; tests: `python3 -m unittest` in aide/. There is no CI job
+  yet (AD-CI), so run the tests before merging. Nothing to install (`--install none`).
+- It handles my mail, receipts and documents. Agents never read ~/.config/aide,
+  ~/.cache/aide or ~/.local/share/aide, never run fetch.py or process.py against my
+  accounts, and test with made-up data only. Live checks go under "Waiting on you".
 
 ## GitHub issues (user, 2026-11-26)
 
