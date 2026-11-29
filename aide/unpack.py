@@ -74,9 +74,10 @@ def split(part, texts, attachments):
             for child in children:
                 split(child, texts, attachments)
             return
-        # Versions of one body: keep one text, preferring plain, but keep
-        # every file found in any of them.
-        children.sort(key=lambda c: c.get_content_type() != "text/plain")
+        # Versions of one body: keep one text, but keep every file found in
+        # any of them. Plain text comes last: some shops leave the prices
+        # out of it.
+        children.sort(key=lambda c: c.get_content_type() == "text/plain")
         chosen = []
         for child in children:
             found = []

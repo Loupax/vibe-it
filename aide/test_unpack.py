@@ -27,7 +27,8 @@ class UnpackTest(Temp):
     def test_phone_mail_with_inline_photo(self):
         message = self.mail()
         message.set_content("Croissant με παστράμι\n")
-        message.add_alternative("<div>Croissant</div>", subtype="html")
+        message.add_alternative("<div>Croissant με παστράμι</div>",
+                                subtype="html")
         message.add_attachment(b"\xff\xd8jpeg", maintype="image",
                                subtype="jpeg", filename="IMG_1.jpeg",
                                disposition="inline")
@@ -50,6 +51,20 @@ class UnpackTest(Temp):
             subtype="html")
         self.run_on(message)
         self.assertEqual(self.text(), "Total: 5 €\na b\n")
+
+    def test_html_is_preferred_over_plain(self):
+        message = self.mail()
+        message.set_content("See your receipt online.\n")
+        message.add_alternative("<p>Total: 5 &euro;</p>", subtype="html")
+        self.run_on(message)
+        self.assertEqual(self.text(), "Total: 5 €\n")
+
+    def test_html_without_text_falls_back_to_plain(self):
+        message = self.mail()
+        message.set_content("only here\n")
+        message.add_alternative("<div><img src='x'></div>", subtype="html")
+        self.run_on(message)
+        self.assertEqual(self.text(), "only here\n")
 
     def test_empty_plain_falls_back_to_html(self):
         message = self.mail()
