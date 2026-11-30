@@ -1,0 +1,14 @@
+# Mails that get something other than the default model, by sender. The first
+# matching route wins. If it fails, the default model handles the mail.
+#
+# from    a sender address, or "@domain" for everyone there
+# model   a Claude model, or
+# script  a program, relative to this file (see README.md)
+
+[[route]]
+from = "noreply@steampowered.com"
+model = "claude-haiku-5-5"
+
+[[route]]
+from = "bestellbestaetigung@amazon.de"
+model = "claude-haiku-5-5"

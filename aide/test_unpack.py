@@ -51,6 +51,28 @@ class UnpackTest(Temp):
         self.run_on(message)
         self.assertEqual(self.text(), "Total: 5 €\na b\n")
 
+    def both(self, plain, html):
+        message = self.mail()
+        message.set_content(plain)
+        message.add_alternative(html, subtype="html")
+        self.run_on(message)
+        return self.text()
+
+    def test_plain_is_preferred(self):
+        self.assertEqual(
+            self.both("Total 5.80 EUR\n", "<p>Total \u20ac5<sup>80</sup></p>"),
+            "Total 5.80 EUR\n")
+
+    def test_html_with_the_prices_beats_plain_without(self):
+        for price in ("5 &euro;", "549,--&euro;", "$ 5.00", "EUR 5"):
+            text = self.both("See order 12 online.\n", f"<p>Total: {price}</p>")
+            self.assertTrue(text.startswith("Total:"), price)
+
+    def test_html_without_text_falls_back_to_plain(self):
+        self.assertEqual(
+            self.both("only here\n", "<div><img src='x'></div>"),
+            "only here\n")
+
     def test_empty_plain_falls_back_to_html(self):
         message = self.mail()
         message.set_content("\n")

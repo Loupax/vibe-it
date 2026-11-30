@@ -21,6 +21,10 @@ from pathlib import Path
 from files import AideError, save, work_dir
 
 
+_CURRENCY = r"(?:[€$£]|\b(?:EUR|USD|GBP)\b)"
+AMOUNT = re.compile(rf"{_CURRENCY}\s?\d|\d(?:,--)?\s?{_CURRENCY}")
+
+
 class _Text(HTMLParser):
     BREAKS = {"br", "p", "div", "li", "tr", "h1", "h2", "h3", "h4", "table"}
     HIDDEN = {"head", "script", "style", "title"}
@@ -74,16 +78,20 @@ def split(part, texts, attachments):
             for child in children:
                 split(child, texts, attachments)
             return
-        # Versions of one body: keep one text, preferring plain, but keep
-        # every file found in any of them.
+        # Versions of one body: keep one text, but keep every file found in
+        # any of them.
         children.sort(key=lambda c: c.get_content_type() != "text/plain")
-        chosen = []
+        versions = []
         for child in children:
             found = []
             split(child, found, attachments)
-            if not chosen and any(t.strip() for t in found):
-                chosen = found
-        texts.extend(chosen)
+            if any(t.strip() for t in found):
+                versions.append(found)
+        if versions:
+            # Plain text comes first, as HTML can garble prices and shorten
+            # names. But some shops leave the prices out of it.
+            priced = [v for v in versions if any(map(AMOUNT.search, v))]
+            texts.extend((priced or versions)[0])
     elif kind in ("text/plain", "text/html") and not attached:
         text = decoded(part)
         texts.append(html_to_text(text) if kind == "text/html" else text)

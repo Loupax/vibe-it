@@ -5,3 +5,7 @@ aide — finished items
       API with read-only OAuth.
 - [x] AD-2 DONE unpack.py: one .eml into text, attachments and metadata.
 - [x] AD-3 DONE process.py: label each mail and write its record with Claude (Sonnet 5.5).
+- [x] AD-4 DONE unpack.py takes a mail's HTML body when only it has amounts: some receipt
+      mails leave the prices out of the plain one, so their records had none.
+- [x] AD-5 DONE routes.toml: a sender's mails go to another model or a script, with the
+      default model as fallback; Steam and Amazon.de order mails go to Haiku.
