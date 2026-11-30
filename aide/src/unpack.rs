@@ -1,5 +1,5 @@
-//! Split mails into their text, their attachments and their metadata, one
-//! folder each. Mails that already have a folder are skipped.
+//! Split threads of mails (a lone mail is a thread of one) into their text,
+//! attachments and metadata, one folder each. Up to date folders are skipped.
 //!
 //! ```text
 //! OUT/message.txt    the body as plain text
@@ -19,7 +19,9 @@ use base64::prelude::{BASE64_STANDARD, Engine};
 use html5gum::{DefaultEmitter, Token, Tokenizer};
 use mail_parser::decoders::base64::base64_decode;
 use mail_parser::decoders::quoted_printable::quoted_printable_decode;
-use mail_parser::{Address, Encoding, Message, MessageParser, MessagePart, MimeHeaders, PartType};
+use mail_parser::{
+    Address, Encoding, HeaderValue, Message, MessageParser, MessagePart, MimeHeaders, PartType,
+};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
@@ -34,6 +36,13 @@ pub struct Metadata {
     pub to: Option<String>,
     pub subject: Option<String>,
     pub message_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_reply_to: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub references: Vec<String>,
+    /// Ids of the other mails in this folder, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub thread: Vec<String>,
     pub attachments: Vec<Attachment>,
 }
 
@@ -326,14 +335,115 @@ fn iso_date(message: &Message) -> Option<String> {
     ))
 }
 
-/// Write the parts of the mail in `source` to the directory `out`.
-pub fn unpack(source: &Path, out: &Path) -> Result<Metadata> {
-    let bytes = fs::read(source).with_context(|| format!("cannot read {}", source.display()))?;
-    let message = MessageParser::default()
-        .parse(&bytes)
-        // Every mail has at least one of these.
-        .filter(|m| m.from().is_some() || m.date().is_some() || m.subject().is_some())
-        .with_context(|| format!("{} is not a mail", source.display()))?;
+/// A mail as read from disk: its id (the file name) and its bytes.
+struct Mail {
+    id: String,
+    bytes: Vec<u8>,
+}
+
+/// The mails of a unit: the `.eml` files of a thread folder, or the one file.
+fn read_mails(unit: &Path) -> Result<Vec<Mail>> {
+    let paths = if unit.is_dir() {
+        eml_files(unit)?
+    } else {
+        vec![unit.to_path_buf()]
+    };
+    if paths.is_empty() {
+        bail!("{} holds no mails", unit.display());
+    }
+    paths
+        .iter()
+        .map(|path| {
+            Ok(Mail {
+                id: files::stem(path)?,
+                bytes: fs::read(path).with_context(|| format!("cannot read {}", path.display()))?,
+            })
+        })
+        .collect()
+}
+
+/// The mails parsed and ordered oldest first. Ties and missing dates (which
+/// count as newest) go by file name; `mails` is sorted by it already.
+fn oldest_first(mails: &[Mail]) -> Result<Vec<(&str, Message<'_>)>> {
+    let mut parsed = Vec::new();
+    for mail in mails {
+        let message = MessageParser::default()
+            .parse(&mail.bytes)
+            // Every mail has at least one of these.
+            .filter(|m| m.from().is_some() || m.date().is_some() || m.subject().is_some())
+            .with_context(|| format!("{}.eml is not a mail", mail.id))?;
+        parsed.push((mail.id.as_str(), message));
+    }
+    // A stable sort keeps the file name order among equals.
+    parsed.sort_by_key(|(_, message)| {
+        message
+            .date()
+            .filter(|d| d.is_valid())
+            .map_or(i64::MAX, |d| d.to_timestamp())
+    });
+    Ok(parsed)
+}
+
+/// The body of a mail as plain text, from its text parts.
+fn body_text(texts: &[String]) -> String {
+    let texts: Vec<&str> = texts
+        .iter()
+        .map(|text| text.trim())
+        .filter(|text| !text.is_empty())
+        .collect();
+    let mut text = texts.join("\n\n").replace("\r\n", "\n");
+    if !text.is_empty() {
+        text.push('\n');
+    }
+    text
+}
+
+/// A reply without the text it quotes: the `>` lines, and the "On ... wrote:"
+/// line before them. Without this, a receipt quoted in a reply would count
+/// twice.
+fn without_quotes(body: &str) -> String {
+    let mut kept: Vec<&str> = Vec::new();
+    let mut quoted = false;
+    for line in body.lines() {
+        if !line.trim_start().starts_with('>') {
+            kept.push(line);
+            continue;
+        }
+        if !quoted {
+            quoted = true;
+            // The attribution, which may be wrapped over two lines.
+            if kept
+                .last()
+                .is_some_and(|last| !last.trim().is_empty() && last.trim_end().ends_with(':'))
+            {
+                kept.pop();
+                if kept
+                    .last()
+                    .is_some_and(|last| last.starts_with("On ") || last.starts_with("Am "))
+                {
+                    kept.pop();
+                }
+            }
+        }
+    }
+    while kept.last().is_some_and(|last| last.trim().is_empty()) {
+        kept.pop();
+    }
+    kept.join("\n")
+}
+
+/// `<id>` for each message id in a header.
+fn message_ids(value: &HeaderValue) -> Vec<String> {
+    value
+        .as_text_list()
+        .unwrap_or_default()
+        .iter()
+        .map(|id| format!("<{id}>"))
+        .collect()
+}
+
+/// Write the mails of one thread, oldest first, to the directory `out`.
+fn build(ordered: &[(&str, Message)], out: &Path) -> Result<Metadata> {
     // Replace only what an earlier run made.
     if out.exists() && !out.join("metadata.json").is_file() {
         let empty = out.is_dir() && fs::read_dir(out)?.next().is_none();
@@ -341,24 +451,7 @@ pub fn unpack(source: &Path, out: &Path) -> Result<Metadata> {
             bail!("{} exists and was not made by unpack", out.display());
         }
     }
-
-    let mut texts = Vec::new();
-    let mut attachments = Vec::new();
-    split(&message, 0, &mut texts, &mut attachments);
-
-    let joined = readable_headers(&message);
-    let headers = MessageParser::default()
-        .parse_headers(&joined)
-        .context("cannot read the headers")?;
-    let mut metadata = Metadata {
-        id: files::stem(source)?,
-        date: iso_date(&message),
-        from: addresses(headers.from()),
-        to: addresses(headers.to()),
-        subject: headers.subject().map(String::from),
-        message_id: message.message_id().map(|id| format!("<{id}>")),
-        attachments: Vec::new(),
-    };
+    let (root_id, root) = ordered.first().context("a thread has no mails")?;
 
     let parent = match out.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent,
@@ -372,26 +465,71 @@ pub fn unpack(source: &Path, out: &Path) -> Result<Metadata> {
         .permissions(fs::Permissions::from_mode(0o700))
         .tempdir_in(parent)?;
 
-    for (index, part) in attachments.iter().enumerate() {
-        let name = file_name(index + 1, part);
-        let content = raw_content(&message, part);
-        files::save(&building.path().join(&name), &content)?;
-        metadata.attachments.push(Attachment {
-            file: name,
-            original_name: part.attachment_name().map(String::from),
-            kind: content_type(part),
-            bytes: content.len(),
-        });
+    let mut metadata = Metadata {
+        id: root_id.to_string(),
+        date: iso_date(root),
+        message_id: root.message_id().map(|id| format!("<{id}>")),
+        in_reply_to: message_ids(root.in_reply_to()).into_iter().next(),
+        references: message_ids(root.references()),
+        thread: ordered[1..].iter().map(|(id, _)| id.to_string()).collect(),
+        ..Metadata::default()
+    };
+    let mut sections = Vec::new();
+    let mut number = 0;
+    for (index, (_, message)) in ordered.iter().enumerate() {
+        let mut texts = Vec::new();
+        let mut attachments = Vec::new();
+        split(message, 0, &mut texts, &mut attachments);
+        for part in attachments {
+            number += 1;
+            let name = file_name(number, part);
+            let content = raw_content(message, part);
+            files::save(&building.path().join(&name), &content)?;
+            metadata.attachments.push(Attachment {
+                file: name,
+                original_name: part.attachment_name().map(String::from),
+                kind: content_type(part),
+                bytes: content.len(),
+            });
+        }
+
+        let joined = readable_headers(message);
+        let headers = MessageParser::default()
+            .parse_headers(&joined)
+            .context("cannot read the headers")?;
+        let from = addresses(headers.from());
+        if index == 0 {
+            metadata.from = from.clone();
+            metadata.to = addresses(headers.to());
+            metadata.subject = headers.subject().map(String::from);
+        }
+        let mut body = body_text(&texts);
+        if ordered.len() > 1 {
+            if index > 0 {
+                body = without_quotes(&body);
+            }
+            let sent = iso_date(message).unwrap_or_else(|| "at an unknown time".into());
+            let from = from.unwrap_or_else(|| "an unknown sender".into());
+            let title = format!(
+                "--- Mail {} of {}, sent {sent}, from {from} ---",
+                index + 1,
+                ordered.len()
+            );
+            body = if body.trim().is_empty() {
+                title
+            } else {
+                format!("{title}\n{}", body.trim_end())
+            };
+        }
+        sections.push(body);
     }
-    let texts: Vec<&str> = texts
-        .iter()
-        .map(|text| text.trim())
-        .filter(|text| !text.is_empty())
-        .collect();
-    let mut text = texts.join("\n\n").replace("\r\n", "\n");
-    if !text.is_empty() {
-        text.push('\n');
-    }
+    let text = match ordered.len() {
+        1 => sections.concat(),
+        count => format!(
+            "A thread of {count} mails, oldest first. Later mails correct earlier ones.\n\n{}\n",
+            sections.join("\n\n")
+        ),
+    };
     files::save(&building.path().join("message.txt"), text.as_bytes())?;
     let json = serde_json::to_string_pretty(&metadata)? + "\n";
     files::save(&building.path().join("metadata.json"), json.as_bytes())?;
@@ -401,6 +539,14 @@ pub fn unpack(source: &Path, out: &Path) -> Result<Metadata> {
     }
     fs::rename(building.path(), out)?;
     Ok(metadata)
+}
+
+/// Write the mail in `source` (a `.eml` file or a thread folder) to the
+/// directory `out`.
+#[cfg(test)]
+fn unpack(source: &Path, out: &Path) -> Result<Metadata> {
+    let mails = read_mails(source)?;
+    build(&oldest_first(&mails)?, out)
 }
 
 /// The command line of `aide unpack`.
@@ -417,11 +563,8 @@ pub struct Options {
     force: bool,
 }
 
-/// Every .eml file in `directory`, in order.
-fn mails_in(directory: &Path) -> Result<Vec<PathBuf>> {
-    if !directory.is_dir() {
-        return Ok(Vec::new());
-    }
+/// The `.eml` files in `directory`, in order.
+fn eml_files(directory: &Path) -> Result<Vec<PathBuf>> {
     let mut mails = Vec::new();
     for entry in fs::read_dir(directory)? {
         let path = entry?.path();
@@ -433,6 +576,27 @@ fn mails_in(directory: &Path) -> Result<Vec<PathBuf>> {
     Ok(mails)
 }
 
+/// Every unit in `directory`, in order: a thread folder that holds `.eml`
+/// files, or a mail of the old flat layout (a thread of one).
+fn units_in(directory: &Path) -> Result<Vec<PathBuf>> {
+    if !directory.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut units = Vec::new();
+    for entry in fs::read_dir(directory)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            if !eml_files(&path)?.is_empty() {
+                units.push(path);
+            }
+        } else if path.extension().is_some_and(|extension| extension == "eml") {
+            units.push(path);
+        }
+    }
+    units.sort();
+    Ok(units)
+}
+
 /// How many mails went which way.
 #[derive(Debug, Default, PartialEq)]
 struct Count {
@@ -441,27 +605,53 @@ struct Count {
     failed: usize,
 }
 
-/// Unpack each mail to `work/<name>`. One bad mail does not stop the others.
-fn unpack_all(mails: &[PathBuf], work: &Path, force: bool) -> Count {
+/// Is `folder` the unpacked form of exactly this thread?
+fn is_current(folder: &Path, ordered: &[(&str, Message)]) -> bool {
+    let read = || -> Option<Metadata> {
+        serde_json::from_slice(&fs::read(folder.join("metadata.json")).ok()?).ok()
+    };
+    read().is_some_and(|metadata| {
+        let ids = ordered.iter().map(|(id, _)| *id);
+        ids.clone().next() == Some(metadata.id.as_str())
+            && ids.skip(1).eq(metadata.thread.iter().map(String::as_str))
+    })
+}
+
+/// Unpack a thread to `work/<oldest mail's id>`. Returns the folder, or None
+/// if it is up to date.
+fn unpack_unit(unit: &Path, work: &Path, force: bool) -> Result<Option<PathBuf>> {
+    let mails = read_mails(unit)?;
+    let ordered = oldest_first(&mails)?;
+    let root = ordered[0].0;
+    let out = work.join(root);
+    // A folder is only ever complete, so its metadata means "done".
+    if !force && is_current(&out, &ordered) {
+        return Ok(None);
+    }
+    build(&ordered, &out)?;
+    // Mails fetched one by one, before threads, have folders of their own.
+    for (id, _) in &ordered[1..] {
+        let stale = work.join(id);
+        if stale.join("metadata.json").is_file() {
+            fs::remove_dir_all(&stale)?;
+            println!("removed work/{id}: now part of {root}; delete records/{id}.txt if it exists");
+        }
+    }
+    Ok(Some(out))
+}
+
+/// Unpack each unit to `work/<name>`. One bad mail does not stop the others.
+fn unpack_all(units: &[PathBuf], work: &Path, force: bool) -> Count {
     let mut count = Count::default();
-    for mail in mails {
-        let result = files::stem(mail).and_then(|name| {
-            let out = work.join(name);
-            // A folder is only ever complete, so its metadata means "done".
-            if out.join("metadata.json").is_file() && !force {
-                return Ok(None);
-            }
-            unpack(mail, &out)?;
-            Ok(Some(out))
-        });
-        match result {
+    for unit in units {
+        match unpack_unit(unit, work, force) {
             Ok(Some(out)) => {
                 println!("{}", out.display());
                 count.written += 1;
             }
             Ok(None) => count.present += 1,
             Err(e) => {
-                eprintln!("aide: {}: {e:#}", mail.display());
+                eprintln!("aide: {}: {e:#}", unit.display());
                 count.failed += 1;
             }
         }
@@ -475,7 +665,7 @@ pub fn run(options: Options) -> Result<ExitCode> {
         None => files::work_dir()?,
     };
     let mails = if options.mails.is_empty() {
-        mails_in(&files::raw_dir()?)?
+        units_in(&files::raw_dir()?)?
     } else {
         options.mails
     };
@@ -721,7 +911,7 @@ mod tests {
         fs::write(raw.join("1a.eml"), format!("{HEADERS}\r\nfirst")).unwrap();
         fs::write(raw.join("3c.eml"), "").unwrap(); // not a mail
         fs::write(raw.join("4d.part"), "half a download").unwrap();
-        let mails = mails_in(&raw).unwrap();
+        let mails = units_in(&raw).unwrap();
         assert_eq!(mails.len(), 3);
 
         let work = tmp.path().join("work");
@@ -741,7 +931,7 @@ mod tests {
 
     #[test]
     fn a_missing_mail_folder_holds_no_mails() {
-        assert!(mails_in(Path::new("/nonexistent/raw")).unwrap().is_empty());
+        assert!(units_in(Path::new("/nonexistent/raw")).unwrap().is_empty());
     }
 
     #[test]
@@ -754,5 +944,229 @@ mod tests {
         fs::write(mine.join("keep"), "x").unwrap();
         assert!(unpack(&eml, &mine).is_err());
         assert!(mine.join("keep").exists());
+    }
+
+    // Threads. All names, addresses and amounts are made up.
+
+    /// A mail from Ann sent on the given day of December 2026.
+    fn reply(day: u32, extra: &str, part: String) -> String {
+        format!(
+            "From: Ann <ann@example.com>\r\nSubject: Lunch\r\n\
+             Date: Tue, {day} Dec 2026 10:00:00 +0000\r\n{extra}{part}"
+        )
+    }
+
+    /// A raw folder with these mails (file name, content), and a work folder.
+    fn thread_of(mails: &[(&str, String)]) -> (TempDir, PathBuf, PathBuf) {
+        let tmp = tempfile::tempdir().unwrap();
+        let thread = tmp.path().join("raw/t1");
+        fs::create_dir_all(&thread).unwrap();
+        for (name, content) in mails {
+            fs::write(thread.join(format!("{name}.eml")), content).unwrap();
+        }
+        let work = tmp.path().join("work");
+        (tmp, thread, work)
+    }
+
+    fn read(path: PathBuf) -> String {
+        fs::read_to_string(path).unwrap()
+    }
+
+    #[test]
+    fn a_one_mail_thread_gives_the_same_bytes_as_a_flat_mail() {
+        let content = format!(
+            "{HEADERS}From: Ann <ann@example.com>\r\n{}",
+            text("plain", "hi\r\n")
+        );
+        let (tmp, thread, work) = thread_of(&[("1a", content.clone())]);
+        let flat = tmp.path().join("flat/1a.eml");
+        fs::create_dir_all(flat.parent().unwrap()).unwrap();
+        fs::write(&flat, &content).unwrap();
+        unpack(&flat, &work.join("flat")).unwrap();
+        unpack_unit(&thread, &work, false).unwrap();
+        for name in ["message.txt", "metadata.json"] {
+            assert_eq!(
+                read(work.join("flat").join(name)),
+                read(work.join("1a").join(name))
+            );
+        }
+        assert_eq!(read(work.join("1a/message.txt")), "hi\n");
+        // As before this change: none of the new keys.
+        assert_eq!(
+            read(work.join("1a/metadata.json")),
+            "{\n  \"id\": \"1a\",\n  \"date\": \"2026-11-29T17:22:46+01:00\",\n  \
+             \"from\": \"Ann <ann@example.com>\",\n  \"to\": null,\n  \
+             \"subject\": \"Καφές\",\n  \"message_id\": null,\n  \"attachments\": []\n}\n"
+        );
+    }
+
+    #[test]
+    fn a_thread_of_three_is_one_folder_named_after_the_oldest() {
+        let (_tmp, thread, work) = thread_of(&[
+            // The file names do not follow the dates.
+            (
+                "1a",
+                reply(
+                    3,
+                    "",
+                    multipart(
+                        "mixed",
+                        &[
+                            text("plain", "Third"),
+                            file("application/pdf", "attachment", "c.pdf", b"ccc"),
+                        ],
+                    ),
+                ),
+            ),
+            (
+                "2b",
+                reply(
+                    1,
+                    "",
+                    multipart(
+                        "mixed",
+                        &[
+                            text("plain", "First"),
+                            file("application/pdf", "attachment", "a.pdf", b"aaa"),
+                        ],
+                    ),
+                ),
+            ),
+            ("3c", reply(2, "", text("plain", "Second"))),
+        ]);
+        assert_eq!(
+            unpack_unit(&thread, &work, false).unwrap(),
+            Some(work.join("2b"))
+        );
+        assert_eq!(fs::read_dir(&work).unwrap().count(), 1);
+        let sent =
+            |day: u32| format!("sent 2026-12-0{day}T10:00:00+00:00, from Ann <ann@example.com>");
+        assert_eq!(
+            read(work.join("2b/message.txt")),
+            format!(
+                "A thread of 3 mails, oldest first. Later mails correct earlier ones.\n\n\
+                 --- Mail 1 of 3, {} ---\nFirst\n\n\
+                 --- Mail 2 of 3, {} ---\nSecond\n\n\
+                 --- Mail 3 of 3, {} ---\nThird\n",
+                sent(1),
+                sent(2),
+                sent(3)
+            )
+        );
+        let json = read(work.join("2b/metadata.json"));
+        let metadata: Metadata = serde_json::from_str(&json).unwrap();
+        assert_eq!(metadata.id, "2b");
+        assert_eq!(metadata.thread, ["3c", "1a"]);
+        assert_eq!(metadata.date.as_deref(), Some("2026-12-01T10:00:00+00:00"));
+        let files: Vec<&str> = metadata
+            .attachments
+            .iter()
+            .map(|a| a.file.as_str())
+            .collect();
+        assert_eq!(files, ["01-a.pdf", "02-c.pdf"]);
+        assert_eq!(fs::read(work.join("2b/02-c.pdf")).unwrap(), b"ccc");
+    }
+
+    #[test]
+    fn a_quoted_receipt_is_recorded_once() {
+        let (_tmp, thread, work) = thread_of(&[
+            ("1a", reply(1, "", text("plain", "Total 12.34 EUR\r\n"))),
+            (
+                "2b",
+                reply(
+                    2,
+                    "",
+                    text(
+                        "plain",
+                        "actually 13.34\r\n\r\nOn Mon, 1 Dec 2026 at 10:00, Ann wrote:\r\n> Total 12.34 EUR\r\n",
+                    ),
+                ),
+            ),
+        ]);
+        unpack_unit(&thread, &work, false).unwrap();
+        let text = read(work.join("1a/message.txt"));
+        assert_eq!(text.matches("12.34").count(), 1);
+        assert!(text.contains("actually 13.34\n") && !text.contains("wrote"));
+    }
+
+    #[test]
+    fn a_new_reply_replaces_the_folder_and_nothing_else_does() {
+        let (_tmp, thread, work) = thread_of(&[
+            ("1a", reply(1, "", text("plain", "one"))),
+            ("2b", reply(2, "", text("plain", "two"))),
+        ]);
+        assert!(unpack_unit(&thread, &work, false).unwrap().is_some());
+        assert!(unpack_unit(&thread, &work, false).unwrap().is_none());
+        fs::write(thread.join("3c.eml"), reply(3, "", text("plain", "three"))).unwrap();
+        assert!(unpack_unit(&thread, &work, false).unwrap().is_some());
+        let json = read(work.join("1a/metadata.json"));
+        let metadata: Metadata = serde_json::from_str(&json).unwrap();
+        assert_eq!(metadata.thread, ["2b", "3c"]);
+        assert!(read(work.join("1a/message.txt")).contains("Mail 3 of 3"));
+        assert!(unpack_unit(&thread, &work, false).unwrap().is_none());
+    }
+
+    #[test]
+    fn folders_of_replies_made_before_threads_are_removed() {
+        let (_tmp, thread, work) = thread_of(&[
+            ("1a", reply(1, "", text("plain", "one"))),
+            ("2b", reply(2, "", text("plain", "two"))),
+            ("3c", reply(3, "", text("plain", "three"))),
+        ]);
+        // 2b was unpacked on its own by an older version; 3c is not by unpack.
+        unpack(&thread.join("2b.eml"), &work.join("2b")).unwrap();
+        fs::create_dir_all(work.join("3c")).unwrap();
+        fs::write(work.join("3c/mine"), "keep").unwrap();
+        unpack_unit(&thread, &work, false).unwrap();
+        assert!(!work.join("2b").exists());
+        assert!(work.join("3c/mine").exists());
+        assert!(work.join("1a/metadata.json").is_file());
+    }
+
+    #[test]
+    fn reply_headers_are_kept_and_old_metadata_still_loads() {
+        let extra =
+            "In-Reply-To: <abc@example.com>\r\nReferences: <x@example.com> <abc@example.com>\r\n";
+        let (_tmp, thread, work) = thread_of(&[("1a", reply(1, extra, text("plain", "ok")))]);
+        unpack_unit(&thread, &work, false).unwrap();
+        let json = read(work.join("1a/metadata.json"));
+        let metadata: Metadata = serde_json::from_str(&json).unwrap();
+        assert_eq!(metadata.in_reply_to.as_deref(), Some("<abc@example.com>"));
+        assert_eq!(
+            metadata.references,
+            ["<x@example.com>", "<abc@example.com>"]
+        );
+        assert!(metadata.thread.is_empty());
+        let old = r#"{"id": "1a", "date": null, "from": null, "to": null,
+                      "subject": null, "message_id": null, "attachments": []}"#;
+        let metadata: Metadata = serde_json::from_str(old).unwrap();
+        assert!(metadata.in_reply_to.is_none() && metadata.references.is_empty());
+    }
+
+    #[test]
+    fn units_are_thread_folders_and_flat_mails() {
+        let (tmp, _thread, _work) = thread_of(&[("1a", reply(1, "", text("plain", "one")))]);
+        let raw = tmp.path().join("raw");
+        fs::write(raw.join("9z.eml"), reply(1, "", text("plain", "flat"))).unwrap();
+        fs::create_dir(raw.join("empty")).unwrap();
+        assert_eq!(
+            units_in(&raw).unwrap(),
+            [raw.join("9z.eml"), raw.join("t1")]
+        );
+    }
+
+    #[test]
+    fn quotes_are_dropped_from_replies() {
+        assert_eq!(without_quotes("no quotes\n\nhere\n"), "no quotes\n\nhere");
+        let english = "Thanks\n\nOn Mon, 1 Dec 2026, Ann wrote:\n> old\n> older\n\n";
+        assert_eq!(without_quotes(english), "Thanks");
+        let german = "Danke\nAm 01.12.2026 schrieb Ann:\n> alt\n";
+        assert_eq!(without_quotes(german), "Danke");
+        let wrapped = "Yes\nOn Mon, 1 Dec 2026 at 10:00, Ann <ann@example.com>\nwrote:\n> old\n";
+        assert_eq!(without_quotes(wrapped), "Yes");
+        let nested = "Fine\nOn Tue, Bob wrote:\n> mine\n>> theirs\n  > indented\nafter\n";
+        assert_eq!(without_quotes(nested), "Fine\nafter");
+        // A line that merely ends with a colon, with no quote after it, stays.
+        assert_eq!(without_quotes("List:\n- a\n"), "List:\n- a");
     }
 }
