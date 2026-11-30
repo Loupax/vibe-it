@@ -11,11 +11,6 @@ Feature requests come as GitHub issues (COORDINATOR_PROMPT.md "GitHub issues"): 
 The items below are the next steps the user named or that came up on 2026-11-29. None
 is approved yet: never schedule one that says WAITING FOR USER.
 
-- [ ] AD-THREAD [M] [WIP] (issue #786, from #784) A Gmail thread is the unit for fetch and unpack: fetch
-      lists threads (replies without the label too) into raw/<thread>/<msg>.eml, moving old flat mails;
-      unpack makes one work folder per thread (root = oldest, quoted text dropped from replies, re-unpack on
-      a new reply, stale per-mail folders removed). One-mail threads unchanged; process.rs untouched.
-      Full spec and tests: issue #786.
 
 - [ ] AD-RUN [XS] WAITING FOR USER One command for the three steps (fetch, unpack every new
       mail, process), usable from cron later (user, 2026-11-29: "I can later put it in a cron

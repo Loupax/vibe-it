@@ -12,3 +12,10 @@ aide — finished items
 
 === 2026-11-30: Rust
 - [x] AD-6 DONE rewrite the Python scripts in Rust as one program, `aide`.
+
+=== from TODO.txt: --- (no header)
+- [x] AD-THREAD DONE 86c75f8 #787 [M] [WIP] (issue #786, from #784) A Gmail thread is the unit for fetch and unpack: fetch
+      lists threads (replies without the label too) into raw/<thread>/<msg>.eml, moving old flat mails;
+      unpack makes one work folder per thread (root = oldest, quoted text dropped from replies, re-unpack on
+      a new reply, stale per-mail folders removed). One-mail threads unchanged; process.rs untouched.
+      Full spec and tests: issue #786.
