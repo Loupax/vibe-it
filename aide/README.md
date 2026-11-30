@@ -31,6 +31,7 @@ replaced on its own.
 - `fetch()` lists every mail under the label and saves those it does not have.
   The file name is Gmail's message id, so an existing file means "skip".
 - `src/gauth.rs` signs in: approval in the browser once, then a stored token.
+- Over Gmail's rate limit it waits and tries again, a few minutes in all.
 - It never changes the mailbox and never deletes local files.
 
 ### Classifying and processing: `src/process.rs`

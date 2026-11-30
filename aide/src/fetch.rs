@@ -4,6 +4,8 @@
 
 use std::io::IsTerminal;
 use std::path::Path;
+use std::thread;
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use base64::prelude::{BASE64_URL_SAFE_NO_PAD, Engine};
@@ -16,6 +18,9 @@ use crate::{files, gauth};
 const API: &str = "https://gmail.googleapis.com/gmail/v1/users/me/";
 /// The largest answer accepted. Mails hold photos, so this is generous.
 const MAX_ANSWER: u64 = 200 * 1024 * 1024;
+/// Seconds to wait before each new try of a request over the rate limit. The
+/// quota is counted per minute, so together they span a few minutes.
+const WAITS: [u64; 6] = [5, 10, 20, 40, 60, 60];
 
 // The parts of Gmail's answers that are used; serde ignores the rest.
 
@@ -60,18 +65,55 @@ fn gmail(token: String) -> impl Fn(&str, &[(&str, &str)]) -> Result<Value> {
         .build()
         .into();
     move |path, parameters| {
-        let mut response = agent
-            .get(format!("{API}{path}"))
-            .query_pairs(parameters.iter().copied())
-            .header("Authorization", format!("Bearer {token}"))
-            .call()
-            .with_context(|| format!("Gmail {path}"))?;
-        let status = response.status();
-        let body = response.body_mut().with_config().limit(MAX_ANSWER);
-        if !status.is_success() {
-            bail!("Gmail {path}: {status} {}", body.read_to_string()?);
+        let send = || {
+            let mut response = agent
+                .get(format!("{API}{path}"))
+                .query_pairs(parameters.iter().copied())
+                .header("Authorization", format!("Bearer {token}"))
+                .call()?;
+            let status = response.status().as_u16();
+            let body = response.body_mut().with_config().limit(MAX_ANSWER);
+            Ok((status, body.read_to_string()?))
+        };
+        let body = with_backoff(send, thread::sleep).with_context(|| format!("Gmail {path}"))?;
+        serde_json::from_str(&body).with_context(|| format!("Gmail {path}"))
+    }
+}
+
+/// Whether Gmail refused a request only because too many came too fast. It
+/// says so with 429, or with 403 and a reason (403 alone means "not allowed").
+fn rate_limited(status: u16, body: &str) -> bool {
+    status == 429
+        || status == 403
+            && [
+                "rateLimitExceeded",
+                "userRateLimitExceeded",
+                "RATE_LIMIT_EXCEEDED",
+            ]
+            .iter()
+            .any(|reason| body.contains(reason))
+}
+
+/// Send a request, waiting and sending it again while it is over the rate
+/// limit. `send` returns the status and the body; `sleep` is passed in so that
+/// tests do not wait.
+fn with_backoff(
+    mut send: impl FnMut() -> Result<(u16, String)>,
+    mut sleep: impl FnMut(Duration),
+) -> Result<String> {
+    let mut waits = WAITS.into_iter();
+    loop {
+        let (status, body) = send()?;
+        if (200..300).contains(&status) {
+            return Ok(body);
         }
-        body.read_json().with_context(|| format!("Gmail {path}"))
+        match waits.next() {
+            Some(seconds) if rate_limited(status, &body) => {
+                eprintln!("Gmail rate limit, trying again in {seconds} s");
+                sleep(Duration::from_secs(seconds));
+            }
+            _ => bail!("{status} {body}"),
+        }
     }
 }
 
@@ -228,5 +270,45 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let downloads = Cell::new(0);
         assert!(fetch(&fake(MAILS, &downloads), "nope", tmp.path()).is_err());
+    }
+
+    /// Run `with_backoff` over these answers: (result, requests, seconds waited).
+    fn backoff(answers: &[(u16, &str)]) -> (Result<String>, usize, Vec<u64>) {
+        let (mut sent, mut waited) = (0, Vec::new());
+        let result = with_backoff(
+            || {
+                // The last answer repeats.
+                let (status, body) = answers[sent.min(answers.len() - 1)];
+                sent += 1;
+                Ok((status, body.to_string()))
+            },
+            |wait| waited.push(wait.as_secs()),
+        );
+        (result, sent, waited)
+    }
+
+    #[test]
+    fn rate_limited_requests_are_sent_again() {
+        let limit = r#"{"error": {"errors": [{"reason": "rateLimitExceeded"}]}}"#;
+        let (result, sent, waited) = backoff(&[(429, ""), (403, limit), (200, "{}")]);
+        assert_eq!(result.unwrap(), "{}");
+        assert_eq!((sent, waited), (3, vec![5, 10]));
+    }
+
+    #[test]
+    fn backoff_gives_up_in_the_end() {
+        let (result, sent, waited) = backoff(&[(429, "slow down")]);
+        assert_eq!(result.unwrap_err().to_string(), "429 slow down");
+        assert_eq!(sent, WAITS.len() + 1);
+        assert_eq!(waited, WAITS);
+    }
+
+    #[test]
+    fn other_errors_are_not_retried() {
+        for status in [401, 403, 404, 500] {
+            let (result, sent, waited) = backoff(&[(status, "no")]);
+            assert!(result.is_err());
+            assert_eq!((sent, waited.len()), (1, 0));
+        }
     }
 }

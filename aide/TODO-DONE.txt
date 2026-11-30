@@ -21,3 +21,4 @@ aide — finished items
       Full spec and tests: issue #786.
 - [x] AD-THREAD-REVERT DONE revert AD-THREAD (fetching threads hit the Gmail quota);
       metadata.json keeps In-Reply-To and References, for grouping in the database later.
+- [x] AD-BACKOFF DONE fetch waits and tries again when Gmail's rate limit refuses a request.
