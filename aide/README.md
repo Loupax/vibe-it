@@ -88,9 +88,27 @@ Building needs Rust (1.88 or newer). Running needs `ffmpeg`, and Anthropic's
 
     cargo install --path .
 
-This puts `aide` in `~/.cargo/bin`. The program is a single file: another
-machine with the same processor and an equal or newer C library can run a copy
-of it.
+This puts `aide` in `~/.cargo/bin`.
+
+**For another machine,** such as a server, make a static build. It needs no
+system libraries (this one needs the C library's static files to be installed):
+
+    RUSTFLAGS="-C target-feature=+crt-static" cargo build --release \
+        --target x86_64-unknown-linux-gnu --target-dir target/static
+
+Copy `target/static/x86_64-unknown-linux-gnu/release/aide` to an x86-64 Linux
+machine. The Rust libraries, HTTPS certificates, model instructions and default
+routes are inside it. That machine also needs:
+
+- `ffmpeg`
+- model access: `ANTHROPIC_API_KEY`, or `ant` and its login
+- mail access: `client.json` and `token.json` in `~/.config/aide`, readable by
+  you only (copying them from this machine is untested)
+- any route scripts, with the `routes.toml` that names them
+
+To keep the mails and records you have, copy `~/.cache/aide` and
+`~/.local/share/aide` too. Otherwise every mail is downloaded and processed
+again, which costs money.
 
 **Mail access.** In the [Google Cloud console](https://console.cloud.google.com),
 signed in to the account that has the mails:
@@ -111,7 +129,7 @@ signed in to the account that has the mails:
 ## Use
 
     aide fetch
-    for f in ~/.cache/aide/raw/*.eml; do aide unpack "$f"; done
+    aide unpack
     aide process
 
 Then ask questions:
@@ -121,10 +139,16 @@ Then ask questions:
 - The first `aide fetch` opens the browser to approve **read-only** mail access and
   keeps the token in `~/.config/aide/token.json`. Delete that file to sign in
   again; revoke access at <https://myaccount.google.com/permissions>.
-- The loop unpacks every mail again, replacing earlier output. That is harmless.
+- `aide unpack [file.eml ...]` handles only those mails. Mails already unpacked
+  are skipped; `--force` replaces them. `--work DIR` writes elsewhere.
 - `aide process [folder ...]` handles only those folders. `--force` replaces
   existing records, **including any edits you made**. `--records DIR` writes
   elsewhere, which is handy for comparing models.
+
+To try the steps without touching your own folders:
+
+    aide unpack --work /tmp/aide/work
+    aide process --records /tmp/aide/records /tmp/aide/work/<id>
 
 ### Choosing a model per sender
 

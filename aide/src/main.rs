@@ -38,12 +38,8 @@ enum Command {
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// Split one .eml into its text, its attachments and its metadata.
-    Unpack {
-        eml: PathBuf,
-        /// Output directory [default: ~/.cache/aide/work/<name>]
-        out: Option<PathBuf>,
-    },
+    /// Split mails into their text, attachments and metadata.
+    Unpack(unpack::Options),
     /// Have a model write one record per unpacked mail.
     Process(process::Options),
 }
@@ -68,14 +64,7 @@ fn run(command: Command) -> Result<ExitCode> {
             };
             fetch::run(&label, &dir)?;
         }
-        Command::Unpack { eml, out } => {
-            let out = match out {
-                Some(out) => out,
-                None => files::work_dir()?.join(files::stem(&eml)?),
-            };
-            unpack::unpack(&eml, &out)?;
-            println!("{}", out.display());
-        }
+        Command::Unpack(options) => return unpack::run(options),
         Command::Process(options) => return process::run(options),
     }
     Ok(ExitCode::SUCCESS)

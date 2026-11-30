@@ -1,4 +1,5 @@
-//! Split one .eml into its text, its attachments and its metadata.
+//! Split mails into their text, their attachments and their metadata, one
+//! folder each. Mails that already have a folder are skipped.
 //!
 //! ```text
 //! OUT/message.txt    the body as plain text
@@ -9,7 +10,8 @@
 use std::borrow::Cow;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 use std::sync::LazyLock;
 
 use anyhow::{Context, Result, bail};
@@ -401,10 +403,98 @@ pub fn unpack(source: &Path, out: &Path) -> Result<Metadata> {
     Ok(metadata)
 }
 
+/// The command line of `aide unpack`.
+#[derive(clap::Args)]
+pub struct Options {
+    /// Mails to unpack [default: all in ~/.cache/aide/raw]
+    #[arg(value_name = "EML")]
+    mails: Vec<PathBuf>,
+    /// Where the folders go [default: ~/.cache/aide/work]
+    #[arg(long)]
+    work: Option<PathBuf>,
+    /// Replace existing folders
+    #[arg(long)]
+    force: bool,
+}
+
+/// Every .eml file in `directory`, in order.
+fn mails_in(directory: &Path) -> Result<Vec<PathBuf>> {
+    if !directory.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut mails = Vec::new();
+    for entry in fs::read_dir(directory)? {
+        let path = entry?.path();
+        if path.extension().is_some_and(|extension| extension == "eml") {
+            mails.push(path);
+        }
+    }
+    mails.sort();
+    Ok(mails)
+}
+
+/// How many mails went which way.
+#[derive(Debug, Default, PartialEq)]
+struct Count {
+    written: usize,
+    present: usize,
+    failed: usize,
+}
+
+/// Unpack each mail to `work/<name>`. One bad mail does not stop the others.
+fn unpack_all(mails: &[PathBuf], work: &Path, force: bool) -> Count {
+    let mut count = Count::default();
+    for mail in mails {
+        let result = files::stem(mail).and_then(|name| {
+            let out = work.join(name);
+            // A folder is only ever complete, so its metadata means "done".
+            if out.join("metadata.json").is_file() && !force {
+                return Ok(None);
+            }
+            unpack(mail, &out)?;
+            Ok(Some(out))
+        });
+        match result {
+            Ok(Some(out)) => {
+                println!("{}", out.display());
+                count.written += 1;
+            }
+            Ok(None) => count.present += 1,
+            Err(e) => {
+                eprintln!("aide: {}: {e:#}", mail.display());
+                count.failed += 1;
+            }
+        }
+    }
+    count
+}
+
+pub fn run(options: Options) -> Result<ExitCode> {
+    let work = match options.work {
+        Some(work) => work,
+        None => files::work_dir()?,
+    };
+    let mails = if options.mails.is_empty() {
+        mails_in(&files::raw_dir()?)?
+    } else {
+        options.mails
+    };
+    let Count {
+        written,
+        present,
+        failed,
+    } = unpack_all(&mails, &work, options.force);
+    eprintln!("{written} written, {present} already present, {failed} failed");
+    Ok(if failed > 0 {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
     use tempfile::TempDir;
 
     const HEADERS: &str = "Subject: =?utf-8?b?zprOsc+Gzq3Pgg==?=\r\n\
@@ -620,6 +710,38 @@ mod tests {
         assert!(!run.out.join("stale").exists());
         let beside = fs::read_dir(run.out.parent().unwrap()).unwrap();
         assert_eq!(beside.count(), 1);
+    }
+
+    #[test]
+    fn unpacks_every_mail_once_unless_forced() {
+        let tmp = tempfile::tempdir().unwrap();
+        let raw = tmp.path().join("raw");
+        fs::create_dir(&raw).unwrap();
+        fs::write(raw.join("2b.eml"), format!("{HEADERS}\r\nsecond")).unwrap();
+        fs::write(raw.join("1a.eml"), format!("{HEADERS}\r\nfirst")).unwrap();
+        fs::write(raw.join("3c.eml"), "").unwrap(); // not a mail
+        fs::write(raw.join("4d.part"), "half a download").unwrap();
+        let mails = mails_in(&raw).unwrap();
+        assert_eq!(mails.len(), 3);
+
+        let work = tmp.path().join("work");
+        let count = |written, present, failed| Count {
+            written,
+            present,
+            failed,
+        };
+        assert_eq!(unpack_all(&mails, &work, false), count(2, 0, 1));
+        fs::write(work.join("1a/message.txt"), "edited").unwrap();
+        assert_eq!(unpack_all(&mails, &work, false), count(0, 2, 1));
+        let text = || fs::read_to_string(work.join("1a/message.txt")).unwrap();
+        assert_eq!(text(), "edited");
+        assert_eq!(unpack_all(&mails, &work, true), count(2, 0, 1));
+        assert_eq!(text(), "first\n");
+    }
+
+    #[test]
+    fn a_missing_mail_folder_holds_no_mails() {
+        assert!(mails_in(Path::new("/nonexistent/raw")).unwrap().is_empty());
     }
 
     #[test]
