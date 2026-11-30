@@ -48,3 +48,14 @@ existing mails and records stay as they are. The code is meant to be read:
 blocking calls (no async), one module per former script. Crates replace the
 Python standard library (mail, HTML, HTTP, TOML parsing). ffmpeg and `ant` are
 still used. Anthropic has no official Rust SDK, so the API call is plain HTTP.
+
+## 2026-11-30: a thread is the unit for fetch and unpack (issue #784)
+
+User wants to correct a record by replying to the mail. `fetch` now downloads
+whole threads (`raw/<thread>/<msg>.eml`, replies without the label too) and
+`unpack` turns a thread into one work folder named after its oldest mail, so
+`process` still sees one ordinary folder and is unchanged. Only `fetch` uses
+Gmail's thread id; the raw layout is the boundary between providers. A thread
+of one unpacks to the same folder and bytes as before. A record is not redone
+when a reply arrives until `aide process --force`; doing that automatically is
+a separate issue. aide never sends mail.

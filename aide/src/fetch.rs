@@ -1,7 +1,9 @@
-//! Download every mail under one Gmail label, raw, into the cache folder.
+//! Download every thread under one Gmail label, raw, into the cache folder:
+//! `raw/<thread id>/<message id>.eml`, replies without the label included.
 //!
 //! Read-only on the mailbox. Already downloaded mails are skipped.
 
+use std::fs;
 use std::io::IsTerminal;
 use std::path::Path;
 
@@ -35,13 +37,27 @@ struct Label {
 #[serde(rename_all = "camelCase")]
 struct Page {
     #[serde(default)]
-    messages: Vec<MessageId>,
+    threads: Vec<Id>,
     next_page_token: Option<String>,
 }
 
 #[derive(Deserialize)]
-struct MessageId {
+struct Id {
     id: String,
+}
+
+#[derive(Deserialize)]
+struct Thread {
+    #[serde(default)]
+    messages: Vec<ThreadMessage>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ThreadMessage {
+    id: String,
+    #[serde(default)]
+    label_ids: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -92,7 +108,7 @@ fn label_id(get: &Get, name: &str) -> Result<String> {
         .with_context(|| format!("no label {name:?} in this account"))
 }
 
-fn message_ids(get: &Get, label: &str) -> Result<Vec<String>> {
+fn thread_ids(get: &Get, label: &str) -> Result<Vec<String>> {
     let mut ids = Vec::new();
     let mut next: Option<String> = None;
     loop {
@@ -100,13 +116,30 @@ fn message_ids(get: &Get, label: &str) -> Result<Vec<String>> {
         if let Some(token) = &next {
             parameters.push(("pageToken", token));
         }
-        let page: Page = ask(get, "messages", &parameters)?;
-        ids.extend(page.messages.into_iter().map(|message| message.id));
+        let page: Page = ask(get, "threads", &parameters)?;
+        ids.extend(page.threads.into_iter().map(|thread| thread.id));
         next = page.next_page_token;
         if next.is_none() {
             return Ok(ids);
         }
     }
+}
+
+/// The ids of the mails of a thread, without drafts, trash and spam.
+fn thread_messages(get: &Get, thread_id: &str) -> Result<Vec<String>> {
+    let path = format!("threads/{thread_id}");
+    let thread: Thread = ask(get, &path, &[("format", "minimal")])?;
+    Ok(thread
+        .messages
+        .into_iter()
+        .filter(|message| {
+            !message
+                .label_ids
+                .iter()
+                .any(|label| matches!(label.as_str(), "DRAFT" | "TRASH" | "SPAM"))
+        })
+        .map(|message| message.id)
+        .collect())
 }
 
 fn raw_message(get: &Get, id: &str) -> Result<Vec<u8>> {
@@ -116,22 +149,40 @@ fn raw_message(get: &Get, id: &str) -> Result<Vec<u8>> {
         .with_context(|| format!("mail {id} is not valid base64"))
 }
 
-/// Returns (downloaded, already present).
+/// An id becomes a file name, so it must not be able to name a path.
+fn check_id(id: &str) -> Result<()> {
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
+        bail!("unexpected id {id:?}");
+    }
+    Ok(())
+}
+
+/// Returns (downloaded, already present). A mail moved from the old flat
+/// layout counts as present.
 fn fetch(get: &Get, label: &str, directory: &Path) -> Result<(usize, usize)> {
     let (mut new, mut old) = (0, 0);
-    for id in message_ids(get, &label_id(get, label)?)? {
-        // The id becomes a file name, so it must not be able to name a path.
-        if !id.chars().all(|c| c.is_ascii_alphanumeric()) {
-            bail!("unexpected mail id {id:?}");
+    for thread in thread_ids(get, &label_id(get, label)?)? {
+        check_id(&thread)?;
+        let messages = thread_messages(get, &thread)?;
+        for id in &messages {
+            check_id(id)?;
         }
-        let path = directory.join(format!("{id}.eml"));
-        if path.exists() {
-            old += 1;
-            continue;
+        for id in messages {
+            let path = directory.join(&thread).join(format!("{id}.eml"));
+            let flat = directory.join(format!("{id}.eml"));
+            if path.exists() {
+                old += 1;
+            } else if flat.exists() {
+                files::create_private_dir(&directory.join(&thread))?;
+                fs::rename(&flat, &path)
+                    .with_context(|| format!("cannot move {}", flat.display()))?;
+                old += 1;
+            } else {
+                files::save(&path, &raw_message(get, &id)?)?;
+                println!("{}", path.display());
+                new += 1;
+            }
         }
-        files::save(&path, &raw_message(get, &id)?)?;
-        println!("{}", path.display());
-        new += 1;
     }
     Ok((new, old))
 }
@@ -152,74 +203,166 @@ pub fn run(label: &str, directory: &Path) -> Result<()> {
 mod tests {
     use super::*;
     use serde_json::json;
-    use std::cell::Cell;
-    use std::fs;
+    use std::cell::{Cell, RefCell};
     use std::os::unix::fs::PermissionsExt;
 
     const RAW: &[u8] = b"Subject: x\r\n\r\n\xff\x00 bytes\r\n";
 
-    /// Answers in the shapes the Gmail API returns, one mail per page.
+    /// One mail of a fake thread: id, Gmail labels, content.
+    type Mail = (&'static str, &'static [&'static str], &'static [u8]);
+    /// Fake threads: id and mails.
+    type Threads = Vec<(&'static str, Vec<Mail>)>;
+
+    /// Answers in the shapes the Gmail API returns, one thread per page.
     fn fake<'a>(
-        mails: &'a [(&'a str, &'a [u8])],
+        threads: &'a RefCell<Threads>,
         downloads: &'a Cell<usize>,
     ) -> impl Fn(&str, &[(&str, &str)]) -> Result<Value> + 'a {
         move |path, parameters| {
             let parameter = |name| parameters.iter().find(|p| p.0 == name).map(|p| p.1);
+            let threads = threads.borrow();
             Ok(match path {
                 "labels" => json!({"labels": [{"id": "Label_1", "name": "Note to self"}]}),
-                "messages" => {
+                "threads" => {
                     assert_eq!(parameter("labelIds"), Some("Label_1"));
                     let at: usize = parameter("pageToken").unwrap_or("0").parse()?;
-                    match mails.get(at) {
+                    match threads.get(at) {
                         None => json!({}),
-                        Some((id, _)) if at + 1 < mails.len() => json!({
-                            "messages": [{"id": id}],
+                        Some((id, _)) if at + 1 < threads.len() => json!({
+                            "threads": [{"id": id}],
                             "nextPageToken": (at + 1).to_string(),
                         }),
-                        Some((id, _)) => json!({"messages": [{"id": id}]}),
+                        Some((id, _)) => json!({"threads": [{"id": id}]}),
                     }
+                }
+                _ if path.starts_with("threads/") => {
+                    assert_eq!(parameter("format"), Some("minimal"));
+                    let id = path.strip_prefix("threads/").unwrap();
+                    let (_, mails) = threads.iter().find(|t| t.0 == id).unwrap();
+                    let messages: Vec<Value> = mails
+                        .iter()
+                        .map(|(id, labels, _)| json!({"id": id, "labelIds": labels}))
+                        .collect();
+                    json!({"messages": messages})
                 }
                 _ => {
                     assert_eq!(parameter("format"), Some("raw"));
                     downloads.set(downloads.get() + 1);
                     let id = path.strip_prefix("messages/").unwrap();
-                    let (_, content) = mails.iter().find(|m| m.0 == id).unwrap();
+                    let content = threads
+                        .iter()
+                        .flat_map(|t| &t.1)
+                        .find(|m| m.0 == id)
+                        .unwrap()
+                        .2;
                     json!({"raw": BASE64_URL_SAFE_NO_PAD.encode(content)})
                 }
             })
         }
     }
 
-    const MAILS: &[(&str, &[u8])] = &[("1a", RAW), ("2b", b"second")];
+    fn conversation() -> RefCell<Threads> {
+        RefCell::new(vec![(
+            "t1",
+            vec![
+                ("1a", &["Label_1", "INBOX"], RAW),
+                ("1b", &["INBOX"], b"reply one"),
+                ("1c", &["SENT"], b"reply two"),
+            ],
+        )])
+    }
 
-    #[test]
-    fn stores_exact_bytes_privately_across_pages() {
-        let tmp = tempfile::tempdir().unwrap();
-        let downloads = Cell::new(0);
-        let get = fake(MAILS, &downloads);
-        assert_eq!(fetch(&get, "note to self", tmp.path()).unwrap(), (2, 0));
-        let path = tmp.path().join("1a.eml");
-        assert_eq!(fs::read(&path).unwrap(), RAW);
-        assert_eq!(fs::read(tmp.path().join("2b.eml")).unwrap(), b"second");
-        let mode = fs::metadata(path).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o600);
+    fn mode(path: std::path::PathBuf) -> u32 {
+        fs::metadata(path).unwrap().permissions().mode() & 0o777
     }
 
     #[test]
-    fn second_run_downloads_nothing() {
+    fn stores_the_whole_thread_with_exact_bytes_privately() {
         let tmp = tempfile::tempdir().unwrap();
         let downloads = Cell::new(0);
-        let get = fake(MAILS, &downloads);
+        let threads = conversation();
+        let get = fake(&threads, &downloads);
+        assert_eq!(fetch(&get, "note to self", tmp.path()).unwrap(), (3, 0));
+        assert_eq!(fs::read(tmp.path().join("t1/1a.eml")).unwrap(), RAW);
+        let reply = tmp.path().join("t1/1b.eml");
+        assert_eq!(fs::read(&reply).unwrap(), b"reply one");
+        assert_eq!(
+            fs::read(tmp.path().join("t1/1c.eml")).unwrap(),
+            b"reply two"
+        );
+        assert_eq!(mode(tmp.path().join("t1/1a.eml")), 0o600);
+        assert_eq!(mode(reply), 0o600);
+        assert_eq!(mode(tmp.path().join("t1")), 0o700);
+    }
+
+    #[test]
+    fn second_run_downloads_nothing_and_a_new_reply_only_itself() {
+        let tmp = tempfile::tempdir().unwrap();
+        let downloads = Cell::new(0);
+        let threads = conversation();
+        let get = fake(&threads, &downloads);
         fetch(&get, "Note to self", tmp.path()).unwrap();
-        assert_eq!(fetch(&get, "Note to self", tmp.path()).unwrap(), (0, 2));
+        assert_eq!(fetch(&get, "Note to self", tmp.path()).unwrap(), (0, 3));
+        assert_eq!(downloads.get(), 3);
+        threads.borrow_mut()[0].1.push(("1d", &[], b"reply three"));
+        assert_eq!(fetch(&get, "Note to self", tmp.path()).unwrap(), (1, 3));
+        assert_eq!(downloads.get(), 4);
+        let added = fs::read(tmp.path().join("t1/1d.eml")).unwrap();
+        assert_eq!(added, b"reply three");
+    }
+
+    #[test]
+    fn drafts_trash_and_spam_are_not_downloaded() {
+        let tmp = tempfile::tempdir().unwrap();
+        let downloads = Cell::new(0);
+        let threads = RefCell::new(vec![(
+            "t1",
+            vec![
+                ("1a", &["Label_1"][..], RAW),
+                ("1b", &["DRAFT"], b"d"),
+                ("1c", &["INBOX", "TRASH"], b"t"),
+                ("1d", &["SPAM"], b"s"),
+            ],
+        )]);
+        let get = fake(&threads, &downloads);
+        assert_eq!(fetch(&get, "Note to self", tmp.path()).unwrap(), (1, 0));
+        assert_eq!(downloads.get(), 1);
+        assert_eq!(fs::read_dir(tmp.path().join("t1")).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_flat_mail_from_before_is_moved_not_downloaded() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::write(tmp.path().join("1a.eml"), b"old bytes").unwrap();
+        let downloads = Cell::new(0);
+        let threads = conversation();
+        let get = fake(&threads, &downloads);
+        assert_eq!(fetch(&get, "Note to self", tmp.path()).unwrap(), (2, 1));
         assert_eq!(downloads.get(), 2);
+        assert!(!tmp.path().join("1a.eml").exists());
+        let moved = fs::read(tmp.path().join("t1/1a.eml")).unwrap();
+        assert_eq!(moved, b"old bytes");
+    }
+
+    #[test]
+    fn threads_over_two_pages() {
+        let tmp = tempfile::tempdir().unwrap();
+        let downloads = Cell::new(0);
+        let threads = RefCell::new(vec![
+            ("t1", vec![("1a", &["Label_1"][..], RAW)]),
+            ("t2", vec![("2b", &["Label_1"][..], b"second")]),
+        ]);
+        let get = fake(&threads, &downloads);
+        assert_eq!(fetch(&get, "note to self", tmp.path()).unwrap(), (2, 0));
+        assert_eq!(fs::read(tmp.path().join("t2/2b.eml")).unwrap(), b"second");
     }
 
     #[test]
     fn empty_label() {
         let tmp = tempfile::tempdir().unwrap();
         let downloads = Cell::new(0);
-        let get = fake(&[], &downloads);
+        let threads = RefCell::new(Vec::new());
+        let get = fake(&threads, &downloads);
         assert_eq!(fetch(&get, "Note to self", tmp.path()).unwrap(), (0, 0));
     }
 
@@ -227,6 +370,21 @@ mod tests {
     fn unknown_label() {
         let tmp = tempfile::tempdir().unwrap();
         let downloads = Cell::new(0);
-        assert!(fetch(&fake(MAILS, &downloads), "nope", tmp.path()).is_err());
+        let threads = conversation();
+        assert!(fetch(&fake(&threads, &downloads), "nope", tmp.path()).is_err());
+    }
+
+    #[test]
+    fn ids_that_could_name_a_path_are_refused() {
+        let cases = [("../x", "1a"), ("t1", "a/b"), ("t.1", "1a"), ("t1", "a.b")];
+        for (thread, message) in cases {
+            let tmp = tempfile::tempdir().unwrap();
+            let downloads = Cell::new(0);
+            let threads = RefCell::new(vec![(thread, vec![(message, &["Label_1"][..], RAW)])]);
+            let get = fake(&threads, &downloads);
+            assert!(fetch(&get, "Note to self", tmp.path()).is_err());
+            assert_eq!(downloads.get(), 0);
+            assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 0);
+        }
     }
 }
