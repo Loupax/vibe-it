@@ -720,3 +720,5 @@ Also fixed in #729: stale Ctrl+Shift page modifiers after Ctrl-^ cancelled plain
 - 2026-11-27 #777 C-ESCHOLD merged (f176b74), installed; closes #775. By-hand checks (Drive, dialog, Esc+Shift-a) listed for the user. No agents running.
 
 - 2026-11-30 issue #782 -> C-INPUTMAP filed (d4432e7e) and started (Opus, web/c-inputmap). aide/ (new, #778) has only WAITING items.
+
+- 2026-11-30 #783 C-INPUTMAP merged (dfe388c), installed; closes #782. Agent deviations accepted: late key after missed tick keeps typed order; INPUT rhs that opens line/picker/changes buffer ends in NORMAL. By-hand checks listed. No agents running.
