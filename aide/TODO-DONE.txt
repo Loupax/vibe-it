@@ -9,3 +9,6 @@ aide — finished items
       mails leave the prices out of the plain one, so their records had none.
 - [x] AD-5 DONE routes.toml: a sender's mails go to another model or a script, with the
       default model as fallback; Steam and Amazon.de order mails go to Haiku.
+
+=== 2026-11-30: Rust
+- [x] AD-6 DONE rewrite the Python scripts in Rust as one program, `aide`.

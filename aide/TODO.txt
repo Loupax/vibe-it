@@ -1,9 +1,9 @@
 aide — TODO
 
-A personal assistant fed by mail (README.md): fetch.py downloads the mails under one
-Gmail label, unpack.py splits them, process.py has Claude write one plain-text record
-per mail, and the user asks questions in a Claude session over the records.
-Python standard library only. Finished items are in TODO-DONE.txt.
+A personal assistant fed by mail (README.md): `aide fetch` downloads the mails under
+one Gmail label, `aide unpack` splits them, `aide process` has Claude write one
+plain-text record per mail, and the user asks questions in a Claude session over the
+records. Rust, written to be read (DECISIONS.md). Finished items are in TODO-DONE.txt.
 
 Feature requests come as GitHub issues (COORDINATOR_PROMPT.md "GitHub issues"): title
 "aide: ...", label `ready`. They are filed here as AD- items with `(issue #N)`.
@@ -15,7 +15,7 @@ is approved yet: never schedule one that says WAITING FOR USER.
       mail, process), usable from cron later (user, 2026-11-29: "I can later put it in a cron
       job, but don't bother with that yet").
 
-- [ ] AD-CI [XS] WAITING FOR USER Run `python3 -m unittest` for aide/ in CI: a path rule in the
+- [ ] AD-CI [XS] WAITING FOR USER Run `cargo test` and clippy for aide/ in CI: a path rule in the
       `changes` job of .github/workflows/ci.yml and a job with ffmpeg. Until then an aide PR is
       tested only where its author ran the tests.
 
@@ -25,7 +25,7 @@ is approved yet: never schedule one that says WAITING FOR USER.
 
 - [ ] AD-MODELS [M] WAITING FOR USER Swap models and compare (user, 2026-11-29: "after that we can
       start playing around with swapping models around"). `--model` covers Claude models only;
-      others need their own claude.send(), request() and parse().
+      others need their own claude::send(), request() and parse().
 
 - [ ] AD-LOCAL [L] WAITING FOR USER (after AD-MODELS) Use local AI wherever possible (user,
       2026-11-29); the raw mails are kept, so everything can be reprocessed.

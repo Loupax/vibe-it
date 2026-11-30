@@ -1,0 +1,23 @@
+[package]
+name = "aide"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "A personal assistant fed by mail (see README.md)"
+publish = false
+
+[dependencies]
+anyhow = "1.0.105"
+base64 = "0.23.1"
+clap = { version = "4.6.10", features = ["derive"] }
+form_urlencoded = "1.2.3"
+getrandom = "0.4.3"
+html5gum = "0.9.2"
+mail-parser = { version = "0.11.9", features = ["full_encoding"] }
+regex = "1.13.2"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["preserve_order"] }
+sha2 = "0.11.3"
+tempfile = "3.27.0"
+toml = "1.2.3"
+ureq = { version = "3.5.2", features = ["json"] }
