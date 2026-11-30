@@ -7,13 +7,13 @@ A personal assistant fed by mail: send yourself a photo or a note, label it
 
 ```
 Gmail (label "Note to self")
-  │  fetch.py      download            online: Gmail API, read-only
+  │  aide fetch    download            online: Gmail API, read-only
   ▼
 ~/.cache/aide/raw/<id>.eml             the mail, untouched
-  │  unpack.py     split into parts    offline
+  │  aide unpack   split into parts    offline
   ▼
 ~/.cache/aide/work/<id>/               text, attachments, metadata
-  │  process.py    classify + extract  online: Claude API
+  │  aide process  classify + extract  online: Claude API
   ▼
 ~/.local/share/aide/records/<id>.txt   one plain-text record per mail
   │
@@ -26,22 +26,22 @@ replaced on its own.
 
 ## Where the important parts happen
 
-### Downloading: `fetch.py`
+### Downloading: `src/fetch.rs`
 
 - `fetch()` lists every mail under the label and saves those it does not have.
   The file name is Gmail's message id, so an existing file means "skip".
-- `gauth.py` signs in: approval in the browser once, then a stored token.
+- `src/gauth.rs` signs in: approval in the browser once, then a stored token.
 - It never changes the mailbox and never deletes local files.
 
-### Classifying and processing: `process.py`
+### Classifying and processing: `src/process.rs`
 
 Both happen in **one model call per mail**.
 
 | What | Where |
 |---|---|
-| the labels (`food`, `receipt`, `notes`) | `LABELS` |
-| what a record contains, and the rules (dates, groceries, brevity) | `INSTRUCTIONS` |
-| the shape of the model's answer | `SCHEMA` |
+| the labels (`food`, `receipt`, `notes`) | `Label` |
+| what a record contains, and the rules (dates, groceries, brevity) | `src/instructions.txt` |
+| the shape of the model's answer | `schema()` and `Answer` |
 | what is sent to the model | `request()` |
 | the model used | `routes.toml`, otherwise `MODEL`; or `--model` |
 | the layout of a record | `record()` |
@@ -52,16 +52,45 @@ A mail that already has a record is skipped.
 
 | File | Does |
 |---|---|
-| `unpack.py` | splits a mail into `message.txt`, `metadata.json` and its attachments, byte for byte |
-| `routes.py` | picks a sender's model or script from `routes.toml` |
-| `images.py` | turns photos upright and downscales them before they are sent |
-| `claude.py` | `send()`, the only code that talks to a model |
-| `files.py` | where things live, and how files are written (whole or not at all, owner only) |
+| `src/main.rs` | the command line; calls into the modules below |
+| `src/unpack.rs` | splits a mail into `message.txt`, `metadata.json` and its attachments, byte for byte |
+| `src/routes.rs` | picks a sender's model or script from `routes.toml` |
+| `src/images.rs` | turns photos upright and downscales them before they are sent |
+| `src/claude.rs` | `send()`, the only code that talks to a model |
+| `src/files.rs` | where things live, how files are written (whole or not at all, owner only), and how other programs are run |
+
+The instructions and `routes.toml` are built into the program, so rebuild after
+changing them.
+
+## Reading the code
+
+Each module ends with its tests, which show how it is used. A good order, from
+plain to involved:
+
+| Read | To see |
+|---|---|
+| `src/main.rs` | modules, `enum` and `match`, a command line derived from types |
+| `src/files.rs` | `Result` and `?`, ownership of paths and bytes, threads |
+| `src/images.rs` | `Option` and `?` for parsing bytes that may be damaged |
+| `src/routes.rs` | `serde` decoding TOML into types; an `enum` that carries data |
+| `src/claude.rs` | one HTTP request from start to end |
+| `src/fetch.rs` | structs for JSON, passing a function so tests can fake the network |
+| `src/process.rs` | traits derived for types, `dyn Fn`, falling back on an error |
+| `src/gauth.rs` | a custom error type, a tiny web server, closures |
+| `src/unpack.rs` | recursion over a tree, borrowing and lifetimes (`'a`), `Cow` |
+
+`cargo doc --document-private-items --open` shows the comments as web pages.
 
 ## Setup (once)
 
-Needs Python 3 (standard library only), `ffmpeg`, and Anthropic's `ant` CLI (or
-an API key).
+Building needs Rust (1.88 or newer). Running needs `ffmpeg`, and Anthropic's
+`ant` CLI (or an API key).
+
+    cargo install --path .
+
+This puts `aide` in `~/.cargo/bin`. The program is a single file: another
+machine with the same processor and an equal or newer C library can run a copy
+of it.
 
 **Mail access.** In the [Google Cloud console](https://console.cloud.google.com),
 signed in to the account that has the mails:
@@ -81,33 +110,35 @@ signed in to the account that has the mails:
 
 ## Use
 
-    ./fetch.py
-    for f in ~/.cache/aide/raw/*.eml; do ./unpack.py "$f"; done
-    ./process.py
+    aide fetch
+    for f in ~/.cache/aide/raw/*.eml; do aide unpack "$f"; done
+    aide process
 
 Then ask questions:
 
     cd ~/.local/share/aide/records && claude
 
-- The first `fetch.py` opens the browser to approve **read-only** mail access and
+- The first `aide fetch` opens the browser to approve **read-only** mail access and
   keeps the token in `~/.config/aide/token.json`. Delete that file to sign in
   again; revoke access at <https://myaccount.google.com/permissions>.
 - The loop unpacks every mail again, replacing earlier output. That is harmless.
-- `process.py [folder ...]` handles only those folders. `--force` replaces
+- `aide process [folder ...]` handles only those folders. `--force` replaces
   existing records, **including any edits you made**. `--records DIR` writes
   elsewhere, which is handy for comparing models.
 
 ### Choosing a model per sender
 
-`routes.toml` gives the mails of a sender to another model, or to a script:
+`routes.toml` gives the mails of a sender to another model, or to a script. The
+one in this folder is built into the program. To change routes without
+rebuilding, copy it to `~/.config/aide/routes.toml`, which then replaces it:
 
     [[route]]
     from = "noreply@steampowered.com"   # or "@domain" for everyone there
-    model = "claude-haiku-5-5"          # or: script = "scripts/shop.py"
+    model = "claude-haiku-5-5"          # or: script = "scripts/shop"
 
 - Steam and Amazon.de order mails go to Haiku. Everything else uses the default.
 - If a route fails (an error, or an unusable answer), the default model handles
-  the mail and `process.py` says so. A wrong but well-formed answer is not
+  the mail and `aide process` says so. A wrong but well-formed answer is not
   noticed.
 - A script is run with the unpacked mail's folder as its only argument. It
   prints JSON with `labels` (a list), `event_date` (a string or null) and `text`,
@@ -144,11 +175,11 @@ repository is public, so keep personal data out of issues.
    - durable places for the raw mails and records, with backups
    - a way to ask questions from other devices
 2. **Swap models and compare.** `--model` covers other Claude models. Anything
-   else needs a second version of `claude.send()`, and `request()` and `parse()`
+   else needs a second version of `claude::send()`, and `request()` and `parse()`
    adapted, since all three speak the Claude API.
 3. **Use local AI wherever possible**, since the raw mails are kept and can be
    reprocessed at any time.
 
 ## Test
 
-    python3 -m unittest
+    cargo test

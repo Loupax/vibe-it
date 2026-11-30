@@ -37,3 +37,14 @@ as nutrition.
 User: "mimic the TODO format we already use on web and wire2. I want to be able
 to create feature requests using github issues." aide is an active project for
 the coordinator; open items wait for the user until requested.
+
+## 2026-11-30: rewritten in Rust
+
+User: "Can you rewrite aide in Go? I find it much easier to deal with and
+deploy", then, before any Go was written: "actually can we do it in Rust
+instead? I'll take the opportunity to learn from reading a small project".
+One binary, `aide fetch|unpack|process`, with the same files and formats, so
+existing mails and records stay as they are. The code is meant to be read:
+blocking calls (no async), one module per former script. Crates replace the
+Python standard library (mail, HTML, HTTP, TOML parsing). ffmpeg and `ant` are
+still used. Anthropic has no official Rust SDK, so the API call is plain HTTP.

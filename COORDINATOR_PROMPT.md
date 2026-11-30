@@ -104,10 +104,10 @@ items. Ask me in chat only when I ask for a status report.
 
 ## aide (user, 2026-11-29)
 
-- Python standard library only; tests: `python3 -m unittest` in aide/. There is no CI job
+- Rust (2026-11-30); tests: `cargo test` and clippy in aide/. There is no CI job
   yet (AD-CI), so run the tests before merging. Nothing to install (`--install none`).
 - It handles my mail, receipts and documents. Agents never read ~/.config/aide,
-  ~/.cache/aide or ~/.local/share/aide, never run fetch.py or process.py against my
+  ~/.cache/aide or ~/.local/share/aide, never run `aide fetch` or `aide process` against my
   accounts, and test with made-up data only. Live checks go under "Waiting on you".
 
 ## GitHub issues (user, 2026-11-26)

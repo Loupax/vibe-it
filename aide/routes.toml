@@ -4,6 +4,8 @@
 # from    a sender address, or "@domain" for everyone there
 # model   a Claude model, or
 # script  a program, relative to this file (see README.md)
+#
+# This file is built into aide; ~/.config/aide/routes.toml replaces it.
 
 [[route]]
 from = "noreply@steampowered.com"
