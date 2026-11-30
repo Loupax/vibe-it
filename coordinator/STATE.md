@@ -724,3 +724,5 @@ Also fixed in #729: stale Ctrl+Shift page modifiers after Ctrl-^ cancelled plain
 - 2026-11-30 #783 C-INPUTMAP merged (dfe388c), installed; closes #782. Agent deviations accepted: late key after missed tick keeps typed order; INPUT rhs that opens line/picker/changes buffer ends in NORMAL. By-hand checks listed. No agents running.
 
 - 2026-11-30 issue #786 (labelled ready 20:07) -> AD-THREAD filed (96a112a3) and started (Sonnet, aide/ad-thread). No aide CI: run cargo test + clippy before merging.
+
+- 2026-11-30 #787 AD-THREAD merged (86c75f8); coordinator re-ran cargo test (53 ok), clippy, fmt on the branch (no aide CI); closes #786. Live run on the user mail listed under Waiting on you. No agents running.
