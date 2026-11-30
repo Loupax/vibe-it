@@ -49,13 +49,12 @@ blocking calls (no async), one module per former script. Crates replace the
 Python standard library (mail, HTML, HTTP, TOML parsing). ffmpeg and `ant` are
 still used. Anthropic has no official Rust SDK, so the API call is plain HTTP.
 
-## 2026-11-30: a thread is the unit for fetch and unpack (issue #784)
+## 2026-11-30: threads are grouped later, not by fetch (reverts #787)
 
-User wants to correct a record by replying to the mail. `fetch` now downloads
-whole threads (`raw/<thread>/<msg>.eml`, replies without the label too) and
-`unpack` turns a thread into one work folder named after its oldest mail, so
-`process` still sees one ordinary folder and is unchanged. Only `fetch` uses
-Gmail's thread id; the raw layout is the boundary between providers. A thread
-of one unpacks to the same folder and bytes as before. A record is not redone
-when a reply arrives until `aide process --force`; doing that automatically is
-a separate issue. aide never sends mail.
+Fetching whole threads cost one `threads.get` call per thread on every run,
+which hit the Gmail quota. User: "we can revert the last PR, and make sure we
+keep thread information in the parsing. Then we group threads on the database
+layer once it's implemented." `fetch` downloads the mails under the label again
+(`raw/<id>.eml`), and `metadata.json` keeps `in_reply_to` and `references`
+next to `message_id`. These are standard mail headers, so grouping needs no
+Gmail calls. Until then each mail has its own record, replies included.

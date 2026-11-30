@@ -19,3 +19,5 @@ aide — finished items
       unpack makes one work folder per thread (root = oldest, quoted text dropped from replies, re-unpack on
       a new reply, stale per-mail folders removed). One-mail threads unchanged; process.rs untouched.
       Full spec and tests: issue #786.
+- [x] AD-THREAD-REVERT DONE revert AD-THREAD (fetching threads hit the Gmail quota);
+      metadata.json keeps In-Reply-To and References, for grouping in the database later.

@@ -9,13 +9,13 @@ A personal assistant fed by mail: send yourself a photo or a note, label it
 Gmail (label "Note to self")
   │  aide fetch    download            online: Gmail API, read-only
   ▼
-~/.cache/aide/raw/<thread>/<msg>.eml   each mail of a thread, untouched
+~/.cache/aide/raw/<id>.eml             the mail, untouched
   │  aide unpack   split into parts    offline
   ▼
-~/.cache/aide/work/<root msg>/         one thread: text, attachments, metadata
+~/.cache/aide/work/<id>/               text, attachments, metadata
   │  aide process  classify + extract  online: Claude API
   ▼
-~/.local/share/aide/records/<root>.txt  one plain-text record per thread
+~/.local/share/aide/records/<id>.txt   one plain-text record per mail
   │
   ▼
 a Claude session                       you ask questions
@@ -28,13 +28,8 @@ replaced on its own.
 
 ### Downloading: `src/fetch.rs`
 
-- `fetch()` lists every thread that has the label and saves the mails of each
-  thread it does not have, **replies without the label included** (not drafts,
-  trash or spam). A mail is `raw/<thread id>/<message id>.eml`, so an existing
-  file means "skip". A mail saved flat (`raw/<message id>.eml`, from before
-  threads) is moved into its thread folder, not downloaded again.
-- Only `fetch` knows Gmail's thread ids. The folders under `raw/` are the
-  boundary: a fetcher for another provider can write the same layout.
+- `fetch()` lists every mail under the label and saves those it does not have.
+  The file name is Gmail's message id, so an existing file means "skip".
 - `src/gauth.rs` signs in: approval in the browser once, then a stored token.
 - It never changes the mailbox and never deletes local files.
 
@@ -58,7 +53,7 @@ A mail that already has a record is skipped.
 | File | Does |
 |---|---|
 | `src/main.rs` | the command line; calls into the modules below |
-| `src/unpack.rs` | turns a thread (a folder of mails) into one folder: `message.txt`, `metadata.json` and the attachments of all its mails, byte for byte |
+| `src/unpack.rs` | splits a mail into `message.txt`, `metadata.json` (with the headers that link a reply to its thread) and its attachments, byte for byte |
 | `src/routes.rs` | picks a sender's model or script from `routes.toml` |
 | `src/images.rs` | turns photos upright and downscales them before they are sent |
 | `src/claude.rs` | `send()`, the only code that talks to a model |
@@ -144,21 +139,11 @@ Then ask questions:
 - The first `aide fetch` opens the browser to approve **read-only** mail access and
   keeps the token in `~/.config/aide/token.json`. Delete that file to sign in
   again; revoke access at <https://myaccount.google.com/permissions>.
-- `aide unpack [file.eml | thread folder ...]` handles only those. Threads already
-  unpacked are skipped; `--force` replaces them. `--work DIR` writes elsewhere.
+- `aide unpack [file.eml ...]` handles only those mails. Mails already unpacked
+  are skipped; `--force` replaces them. `--work DIR` writes elsewhere.
 - `aide process [folder ...]` handles only those folders. `--force` replaces
   existing records, **including any edits you made**. `--records DIR` writes
   elsewhere, which is handy for comparing models.
-
-**Threads.** A thread is one unit: `aide unpack` makes one work folder from it,
-named after its oldest mail, and `aide process` makes one record. With several
-mails, `message.txt` lists them oldest first, with the text a reply quotes left
-out, and the model is told that later mails correct earlier ones. So to correct
-a record, reply to the mail in Gmail (the reply needs no label), then run
-`aide fetch`, `aide unpack` (a thread with a new mail is unpacked again) and
-`aide process --force work/<root>`. `process` skips a folder that already has a
-record, so without `--force` the correction is not picked up. aide never sends
-mail and never changes the mailbox; you write the reply yourself.
 
 To try the steps without touching your own folders:
 
