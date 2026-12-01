@@ -22,3 +22,10 @@ aide — finished items
 - [x] AD-THREAD-REVERT DONE revert AD-THREAD (fetching threads hit the Gmail quota);
       metadata.json keeps In-Reply-To and References, for grouping in the database later.
 - [x] AD-BACKOFF DONE fetch waits and tries again when Gmail's rate limit refuses a request.
+
+=== from TODO.txt: --- (no header)
+- [x] AD-LABEL DONE 82f7287 #791 [L] [WIP] (issue #780) Records become TOML front matter + text; `aide label` labels known senders
+      by routes.toml rule (from + subject prefixes) offline, Sonnet as the fallback; a route's `process` limits
+      what the model sees (headers/body/attachments, never widens), unsent parts under `not_processed`; several
+      pictures in one mail get `[[part]]` labels (mail labels = union). No backwards compatibility (user purges).
+      Build order: format + label + GOG routes + instructions, then process on routes, then parts. Spec: issue #780.
