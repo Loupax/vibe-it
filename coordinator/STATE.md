@@ -728,3 +728,5 @@ Also fixed in #729: stale Ctrl+Shift page modifiers after Ctrl-^ cancelled plain
 - 2026-11-30 #787 AD-THREAD merged (86c75f8); coordinator re-ran cargo test (53 ok), clippy, fmt on the branch (no aide CI); closes #786. Live run on the user mail listed under Waiting on you. No agents running.
 
 - 2026-12-01 issue #780 -> AD-LABEL filed (28c2af3d) and started (Opus, aide/ad-label). Noted user commits since: #788 reverted AD-THREAD, #789 Gmail retry.
+
+- 2026-12-01 #791 AD-LABEL merged (82f7287); coordinator re-ran cargo test (73 ok), clippy, fmt; closes #780. Waiting-on-you: purge + first run (replaces the AD-THREAD check, reverted in #788). No agents running.
