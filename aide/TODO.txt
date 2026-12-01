@@ -12,6 +12,12 @@ The items below are the next steps the user named or that came up on 2026-11-29.
 is approved yet: never schedule one that says WAITING FOR USER.
 
 
+- [ ] AD-LABEL [L] [WIP] (issue #780) Records become TOML front matter + text; `aide label` labels known senders
+      by routes.toml rule (from + subject prefixes) offline, Sonnet as the fallback; a route's `process` limits
+      what the model sees (headers/body/attachments, never widens), unsent parts under `not_processed`; several
+      pictures in one mail get `[[part]]` labels (mail labels = union). No backwards compatibility (user purges).
+      Build order: format + label + GOG routes + instructions, then process on routes, then parts. Spec: issue #780.
+
 - [ ] AD-RUN [XS] WAITING FOR USER One command for the three steps (fetch, unpack every new
       mail, process), usable from cron later (user, 2026-11-29: "I can later put it in a cron
       job, but don't bother with that yet").
