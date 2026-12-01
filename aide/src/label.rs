@@ -47,6 +47,13 @@ pub fn apply(record: &mut Record, metadata: &Metadata, table: &[Route]) -> bool 
     };
     record.front.labels = route.labels.clone();
     record.front.labelled_by = Some(BY_RULE.to_string());
+    // A rule labels the whole mail: every part without labels, too.
+    for part in &mut record.front.part {
+        if part.labels.is_empty() {
+            part.labels = route.labels.clone();
+            part.labelled_by = Some(BY_RULE.to_string());
+        }
+    }
     true
 }
 
@@ -209,6 +216,21 @@ mod tests {
         assert!(changed);
         assert_eq!(record.front.labels, [Label::Receipt]);
         assert_eq!(record.text, "kept\n");
+    }
+
+    #[test]
+    fn a_rule_labels_every_part_without_labels() {
+        let shop = mail("orders@shop.example", "Your order #7");
+        let mut record = Record::new(&shop);
+        record.front.part = vec![crate::record::Part {
+            file: "01-a.jpeg".into(),
+            labels: Vec::new(),
+            date: None,
+            labelled_by: None,
+        }];
+        assert!(apply(&mut record, &shop, &table()));
+        assert_eq!(record.front.part[0].labels, [Label::Receipt]);
+        assert_eq!(record.front.labels, record.front.union());
     }
 
     #[test]

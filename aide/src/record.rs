@@ -86,6 +86,34 @@ pub struct Front {
     /// Attachments the model never saw.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub not_processed: Vec<String>,
+    /// The attachments of a mail with several, each with its own labels and
+    /// date. Then `labels` is their union, and `date` is not set.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub part: Vec<Part>,
+}
+
+/// One attachment of a mail. `file` is a name in the mail's work folder.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Part {
+    pub file: String,
+    pub labels: Vec<Label>,
+    /// The date stated in it, otherwise when the mail was sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub labelled_by: Option<String>,
+}
+
+impl Front {
+    /// The labels of all parts together.
+    pub fn union(&self) -> Vec<Label> {
+        sorted(
+            self.part
+                .iter()
+                .flat_map(|part| part.labels.iter().copied()),
+        )
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -112,6 +140,7 @@ impl Record {
                 date: None,
                 processed_by: None,
                 not_processed: Vec::new(),
+                part: Vec::new(),
             },
             text: String::new(),
         }
@@ -136,6 +165,12 @@ impl Record {
         };
         let mut front: Front = toml::from_str(&rest[..toml_end]).context("bad front matter")?;
         front.labels = sorted(front.labels);
+        for part in &mut front.part {
+            part.labels = sorted(part.labels.clone());
+        }
+        if !front.part.is_empty() && front.labels != front.union() {
+            bail!("bad front matter: labels must be the labels of the parts together");
+        }
         let text = &rest[text_start..];
         let text = text.strip_prefix('\n').unwrap_or(text);
         Ok(Record {
@@ -205,6 +240,47 @@ mod tests {
         assert_eq!(Record::parse(&content).unwrap(), record);
     }
 
+    fn with_parts() -> Record {
+        let mut record = Record::new(&metadata());
+        record.front.labels = vec![Label::Food, Label::Receipt];
+        record.front.labelled_by = Some("m".into());
+        record.front.part = vec![
+            Part {
+                file: "01-a.jpeg".into(),
+                labels: vec![Label::Food],
+                date: Some("2026-11-29T12:40:00+01:00".into()),
+                labelled_by: Some("m".into()),
+            },
+            Part {
+                file: "02-b.jpeg".into(),
+                labels: vec![Label::Receipt],
+                date: Some("2026-11-28".into()),
+                labelled_by: Some("m".into()),
+            },
+        ];
+        record
+    }
+
+    #[test]
+    fn parts_are_tables_at_the_end() {
+        let record = with_parts();
+        let content = record.render().unwrap();
+        assert!(
+            content.contains(
+                "labelled_by = \"m\"\n\n[[part]]\nfile = \"01-a.jpeg\"\nlabels = [\"food\"]\n"
+            ),
+            "{content}"
+        );
+        assert_eq!(Record::parse(&content).unwrap(), record);
+    }
+
+    #[test]
+    fn mail_labels_must_be_the_union_of_the_parts() {
+        let mut record = with_parts();
+        record.front.labels = vec![Label::Receipt];
+        assert!(Record::parse(&record.render().unwrap()).is_err());
+    }
+
     #[test]
     fn hand_written_front_matter_is_read() {
         let content = "+++\nsource = \"x\"\nlabels = [\"notes\", \"food\"]  # by hand\n+++\n\nHi\n";
@@ -222,6 +298,7 @@ mod tests {
             "+++\nsource = \"x\"\nlabels = []\nlabel = \"food\"\n+++\n",
             "+++\nsource = \"x\"\n+++\n",
             "+++\nnonsense\n+++\n",
+            "+++\nsource = \"x\"\nlabels = []\n[[part]]\nfile = \"a\"\nlabels = []\nkind = \"x\"\n+++\n",
         ] {
             assert!(Record::parse(content).is_err(), "{content}");
         }
