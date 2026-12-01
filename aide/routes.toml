@@ -1,16 +1,39 @@
-# Mails that get something other than the default model, by sender. The first
-# matching route wins. If it fails, the default model handles the mail.
+# Rules for known senders. The first route whose from and subject both match
+# gives the mail its labels, and its model or script writes the text. A mail
+# no route matches is labelled and written by the default model.
 #
-# from    a sender address, or "@domain" for everyone there
-# model   a Claude model, or
-# script  a program, relative to this file (see README.md)
+# from     a sender address, or "@domain" for everyone there
+# subject  optional: subject prefixes, ignoring case and spaces at either end.
+#          Nothing else: no wildcards, no patterns. Without it, any subject.
+# labels   the labels the mail gets: food, receipt, notes
+# model    a Claude model, or
+# script   a program, relative to this file (see README.md)
 #
 # This file is built into aide; ~/.config/aide/routes.toml replaces it.
 
+# GOG: two sender addresses, on different domains, the same rule.
 [[route]]
-from = "noreply@steampowered.com"
-model = "claude-haiku-5-5"
+from    = "do-not-reply@email.gog.com"
+subject = ["Your order #"]
+labels  = ["receipt"]
+model   = "claude-haiku-5-5"
 
 [[route]]
-from = "bestellbestaetigung@amazon.de"
-model = "claude-haiku-5-5"
+from    = "do_not_reply@gog.com"
+subject = ["Your order #"]
+labels  = ["receipt"]
+model   = "claude-haiku-5-5"
+
+[[route]]
+from    = "noreply@steampowered.com"
+subject = ["Thank you for your Steam purchase!"]
+labels  = ["receipt"]
+model   = "claude-haiku-5-5"
+
+# Amazon.de: the same mail in English and German, and a shorter form.
+[[route]]
+from    = "bestellbestaetigung@amazon.de"
+subject = ["Your Amazon.de order", "Deine Amazon.de Bestellung",
+           "Ihre Amazon.de Bestellung", "Ordered:"]
+labels  = ["receipt"]
+model   = "claude-haiku-5-5"

@@ -39,6 +39,26 @@ pub fn records_dir() -> Result<PathBuf> {
     Ok(xdg("XDG_DATA_HOME", ".local/share")?.join("records"))
 }
 
+/// Every unpacked mail in the work directory, in order.
+pub fn unpacked() -> Result<Vec<PathBuf>> {
+    let work = work_dir()?;
+    if !work.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut folders = Vec::new();
+    for entry in fs::read_dir(work)? {
+        let path = entry?.path();
+        let hidden = path
+            .file_name()
+            .is_some_and(|name| name.to_string_lossy().starts_with('.'));
+        if !hidden && path.join("metadata.json").is_file() {
+            folders.push(path);
+        }
+    }
+    folders.sort();
+    Ok(folders)
+}
+
 /// The file name without its extension.
 pub fn stem(path: &Path) -> Result<String> {
     let stem = path

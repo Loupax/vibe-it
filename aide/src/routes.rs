@@ -1,4 +1,5 @@
-//! Which model or script handles the mails of a sender: routes.toml.
+//! Rules for known senders: routes.toml. A route gives a mail its labels and
+//! picks the model or script that writes its text.
 
 use std::fs;
 use std::path::{self, Path, PathBuf};
@@ -11,6 +12,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::files;
+use crate::record::{Label, sorted};
 
 /// The routes.toml of the repository, built into the program.
 const BUILT_IN: &str = include_str!("../routes.toml");
@@ -24,7 +26,11 @@ pub enum Handler {
 
 #[derive(Debug, PartialEq)]
 pub struct Route {
+    /// An address, or "@domain".
     pub from: String,
+    /// Subject prefixes, trimmed and in lower case. None takes any subject.
+    pub subject: Option<Vec<String>>,
+    pub labels: Vec<Label>,
     pub handler: Handler,
 }
 
@@ -42,6 +48,8 @@ struct File {
 #[serde(deny_unknown_fields)]
 struct Entry {
     from: String,
+    subject: Option<Vec<String>>,
+    labels: Vec<Label>,
     model: Option<String>,
     script: Option<String>,
 }
@@ -59,8 +67,23 @@ fn parse(text: &str, directory: &Path) -> Result<Vec<Route>> {
         if entry.from.is_empty() {
             bail!("a route has an empty from: {entry:?}");
         }
+        if entry.labels.is_empty() {
+            bail!("a route needs at least one label: {entry:?}");
+        }
+        let subject = match &entry.subject {
+            None => None,
+            Some(list) => {
+                let list: Vec<String> = list.iter().map(|s| s.trim().to_lowercase()).collect();
+                if list.is_empty() || list.iter().any(String::is_empty) {
+                    bail!("a route's subject needs prefixes, none of them empty: {entry:?}");
+                }
+                Some(list)
+            }
+        };
         routes.push(Route {
             from: entry.from,
+            subject,
+            labels: sorted(entry.labels),
             handler,
         });
     }
@@ -98,13 +121,49 @@ fn address(sender: &str) -> Option<String> {
     Some(message.from()?.first()?.address.as_deref()?.to_lowercase())
 }
 
-/// The first route for a From header.
-pub fn find<'a>(routes: &'a [Route], sender: Option<&str>) -> Option<&'a Route> {
-    let address = address(sender?)?;
-    routes.iter().find(|route| {
-        let wanted = route.from.to_lowercase();
-        address == wanted || (wanted.starts_with('@') && address.ends_with(&wanted))
-    })
+/// The routes whose `from` matches a From header.
+fn for_sender<'a>(routes: &'a [Route], sender: Option<&str>) -> Vec<&'a Route> {
+    let Some(address) = sender.and_then(address) else {
+        return Vec::new();
+    };
+    routes
+        .iter()
+        .filter(|route| {
+            let wanted = route.from.to_lowercase();
+            address == wanted || (wanted.starts_with('@') && address.ends_with(&wanted))
+        })
+        .collect()
+}
+
+impl Route {
+    /// Whether a subject starts with one of the route's prefixes, ignoring
+    /// case and spaces at either end. Nothing else: no patterns.
+    fn takes(&self, subject: Option<&str>) -> bool {
+        let Some(prefixes) = &self.subject else {
+            return true;
+        };
+        let subject = subject.unwrap_or("").trim().to_lowercase();
+        prefixes
+            .iter()
+            .any(|prefix| subject.starts_with(prefix.as_str()))
+    }
+}
+
+/// The first route whose `from` and `subject` both match.
+pub fn find<'a>(
+    routes: &'a [Route],
+    sender: Option<&str>,
+    subject: Option<&str>,
+) -> Option<&'a Route> {
+    for_sender(routes, sender)
+        .into_iter()
+        .find(|route| route.takes(subject))
+}
+
+/// Whether routes know the sender, though none of them takes the subject.
+pub fn unknown_subject(routes: &[Route], sender: Option<&str>, subject: Option<&str>) -> bool {
+    let known = for_sender(routes, sender);
+    !known.is_empty() && !known.iter().any(|route| route.takes(subject))
 }
 
 /// Run a script on an unpacked mail; return the JSON it prints.
@@ -127,15 +186,32 @@ mod tests {
 
     #[test]
     fn built_in_routes_load() {
-        assert!(!parse(BUILT_IN, Path::new("/x")).unwrap().is_empty());
+        let table = parse(BUILT_IN, Path::new("/x")).unwrap();
+        let gog = |sender| find(&table, Some(sender), Some("Your order #1 is complete!"));
+        assert!(gog("do-not-reply@email.gog.com").is_some());
+        assert!(gog("do_not_reply@gog.com").is_some());
+        let amazon = |subject| find(&table, Some("bestellbestaetigung@amazon.de"), Some(subject));
+        for subject in [
+            "Your Amazon.de order of \"Socks\"",
+            "Deine Amazon.de Bestellung von \"Socken\"",
+            "Ihre Amazon.de Bestellung",
+            "Ordered: \"Socks\"",
+        ] {
+            assert_eq!(
+                amazon(subject).unwrap().labels,
+                [Label::Receipt],
+                "{subject}"
+            );
+        }
+        assert!(amazon("Your parcel is on its way").is_none());
     }
 
     #[test]
     fn matches_address_or_domain_only() {
-        let text = "[[route]]\nfrom = \"a@shop.example\"\nmodel = \"m\"\n\
-                    [[route]]\nfrom = \"@other.example\"\nscript = \"s\"\n";
+        let text = "[[route]]\nfrom = \"a@shop.example\"\nlabels = [\"receipt\"]\nmodel = \"m\"\n\
+                    [[route]]\nfrom = \"@other.example\"\nlabels = [\"notes\"]\nscript = \"s\"\n";
         let table = parse(text, Path::new("/dir")).unwrap();
-        let found = |sender| find(&table, Some(sender));
+        let found = |sender| find(&table, Some(sender), Some("anything"));
         assert_eq!(found("\"A\" <A@Shop.example>"), Some(&table[0]));
         assert_eq!(table[1].handler, Handler::Script("/dir/s".into()));
         assert_eq!(found("b@other.example"), Some(&table[1]));
@@ -147,16 +223,59 @@ mod tests {
         ] {
             assert_eq!(found(sender), None, "{sender}");
         }
-        assert_eq!(find(&table, None), None);
+        assert_eq!(find(&table, None, None), None);
+    }
+
+    #[test]
+    fn subject_prefixes_ignore_case_and_outer_spaces_only() {
+        let text = "[[route]]\nfrom = \"a@shop.example\"\n\
+                    subject = [\" Your order #\", \"Deine Bestellung\"]\n\
+                    labels = [\"receipt\"]\nmodel = \"m\"\n";
+        let table = parse(text, Path::new("/")).unwrap();
+        let sender = Some("a@shop.example");
+        for subject in [
+            "Your order #12 is complete!",
+            "  YOUR ORDER #3",
+            "deine bestellung: Socken",
+        ] {
+            let found = find(&table, sender, Some(subject));
+            assert_eq!(found, Some(&table[0]), "{subject}");
+            assert!(!unknown_subject(&table, sender, Some(subject)));
+        }
+        for subject in [
+            Some("Re: Your order #12"),
+            Some("Your orders"),
+            Some("Your order*"),
+            None,
+        ] {
+            assert_eq!(find(&table, sender, subject), None, "{subject:?}");
+            assert!(unknown_subject(&table, sender, subject));
+        }
+        assert!(!unknown_subject(&table, Some("b@shop.example"), Some("x")));
+    }
+
+    #[test]
+    fn labels_come_with_the_route() {
+        let text = "[[route]]\nfrom = \"a@b\"\nlabels = [\"notes\", \"food\"]\nmodel = \"m\"\n";
+        let table = parse(text, Path::new("/")).unwrap();
+        assert_eq!(table[0].labels, [Label::Food, Label::Notes]);
+        assert_eq!(table[0].subject, None);
     }
 
     #[test]
     fn rejects_mistakes() {
         for text in [
-            "[[route]]\nfrom = \"a\"\n",
-            "[[route]]\nfrom = \"a\"\nmodle = \"m\"\n",
-            "[[route]]\nfrom = \"a\"\nmodel = \"m\"\nscript = \"s\"\n",
-            "[[routes]]\nfrom = \"a\"\nmodel = \"m\"\n",
+            "[[route]]\nfrom = \"a\"\nmodel = \"m\"\n",
+            "[[route]]\nfrom = \"a\"\nlabels = []\nmodel = \"m\"\n",
+            "[[route]]\nfrom = \"a\"\nlabels = [\"recipe\"]\nmodel = \"m\"\n",
+            "[[route]]\nfrom = \"a\"\nlabels = [\"notes\"]\nsubject = []\nmodel = \"m\"\n",
+            "[[route]]\nfrom = \"a\"\nlabels = [\"notes\"]\nsubject = [\" \"]\nmodel = \"m\"\n",
+            "[[route]]\nfrom = \"a\"\nlabels = [\"notes\"]\nsubject = \"x\"\nmodel = \"m\"\n",
+            "[[route]]\nfrom = \"\"\nlabels = [\"notes\"]\nmodel = \"m\"\n",
+            "[[route]]\nfrom = \"a\"\nlabels = [\"notes\"]\n",
+            "[[route]]\nfrom = \"a\"\nlabels = [\"notes\"]\nmodle = \"m\"\n",
+            "[[route]]\nfrom = \"a\"\nlabels = [\"notes\"]\nmodel = \"m\"\nscript = \"s\"\n",
+            "[[routes]]\nfrom = \"a\"\nlabels = [\"notes\"]\nmodel = \"m\"\n",
             "[route]\nfrom = \"a\"\n",
             "nonsense",
         ] {
