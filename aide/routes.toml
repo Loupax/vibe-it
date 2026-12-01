@@ -8,6 +8,9 @@
 # labels   the labels the mail gets: food, receipt, notes
 # model    a Claude model, or
 # script   a program, relative to this file (see README.md)
+# process  optional: what the model sees, any of "headers" (date and subject),
+#          "body" and "attachments". Without it, all three. Attachments not
+#          sent are named in the record. Scripts get the whole mail.
 #
 # This file is built into aide; ~/.config/aide/routes.toml replaces it.
 
@@ -17,18 +20,21 @@ from    = "do-not-reply@email.gog.com"
 subject = ["Your order #"]
 labels  = ["receipt"]
 model   = "claude-haiku-5-5"
+process = ["headers", "body"]
 
 [[route]]
 from    = "do_not_reply@gog.com"
 subject = ["Your order #"]
 labels  = ["receipt"]
 model   = "claude-haiku-5-5"
+process = ["headers", "body"]
 
 [[route]]
 from    = "noreply@steampowered.com"
 subject = ["Thank you for your Steam purchase!"]
 labels  = ["receipt"]
 model   = "claude-haiku-5-5"
+process = ["headers", "body"]
 
 # Amazon.de: the same mail in English and German, and a shorter form.
 [[route]]
@@ -37,3 +43,4 @@ subject = ["Your Amazon.de order", "Deine Amazon.de Bestellung",
            "Ihre Amazon.de Bestellung", "Ordered:"]
 labels  = ["receipt"]
 model   = "claude-haiku-5-5"
+process = ["headers", "body"]

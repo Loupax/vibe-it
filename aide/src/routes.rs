@@ -32,6 +32,36 @@ pub struct Route {
     pub subject: Option<Vec<String>>,
     pub labels: Vec<Label>,
     pub handler: Handler,
+    /// What a model sees. Scripts get the whole folder.
+    pub view: View,
+}
+
+/// One part of a mail, as named in a route's `process`.
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum Show {
+    Headers,
+    Body,
+    Attachments,
+}
+
+/// What of a mail a model gets to see.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct View {
+    /// The date and the subject.
+    pub headers: bool,
+    /// The text of the mail.
+    pub body: bool,
+    /// Every attachment a model can read. The rest are named in the record.
+    pub attachments: bool,
+}
+
+impl View {
+    pub const ALL: View = View {
+        headers: true,
+        body: true,
+        attachments: true,
+    };
 }
 
 // The file as written. A misspelt key must not quietly change what a route
@@ -52,6 +82,7 @@ struct Entry {
     labels: Vec<Label>,
     model: Option<String>,
     script: Option<String>,
+    process: Option<Vec<Show>>,
 }
 
 /// Parse routes. Script paths are relative to `directory`.
@@ -80,11 +111,22 @@ fn parse(text: &str, directory: &Path) -> Result<Vec<Route>> {
                 Some(list)
             }
         };
+        // A route can only narrow what is sent: without `process`, everything.
+        let view = match &entry.process {
+            None => View::ALL,
+            Some(list) if list.is_empty() => bail!("a route's process is empty: {entry:?}"),
+            Some(list) => View {
+                headers: list.contains(&Show::Headers),
+                body: list.contains(&Show::Body),
+                attachments: list.contains(&Show::Attachments),
+            },
+        };
         routes.push(Route {
             from: entry.from,
             subject,
             labels: sorted(entry.labels),
             handler,
+            view,
         });
     }
     Ok(routes)
@@ -189,7 +231,7 @@ mod tests {
         let table = parse(BUILT_IN, Path::new("/x")).unwrap();
         let gog = |sender| find(&table, Some(sender), Some("Your order #1 is complete!"));
         assert!(gog("do-not-reply@email.gog.com").is_some());
-        assert!(gog("do_not_reply@gog.com").is_some());
+        assert!(!gog("do_not_reply@gog.com").unwrap().view.attachments);
         let amazon = |subject| find(&table, Some("bestellbestaetigung@amazon.de"), Some(subject));
         for subject in [
             "Your Amazon.de order of \"Socks\"",
@@ -260,6 +302,20 @@ mod tests {
         let table = parse(text, Path::new("/")).unwrap();
         assert_eq!(table[0].labels, [Label::Food, Label::Notes]);
         assert_eq!(table[0].subject, None);
+        assert_eq!(table[0].view, View::ALL);
+    }
+
+    #[test]
+    fn process_narrows_what_a_model_sees() {
+        let text = "[[route]]\nfrom = \"a@b\"\nlabels = [\"notes\"]\nmodel = \"m\"\n\
+                    process = [\"headers\", \"body\"]\n";
+        let table = parse(text, Path::new("/")).unwrap();
+        let view = View {
+            headers: true,
+            body: true,
+            attachments: false,
+        };
+        assert_eq!(table[0].view, view);
     }
 
     #[test]
@@ -277,6 +333,9 @@ mod tests {
             "[[route]]\nfrom = \"a\"\nlabels = [\"notes\"]\nmodel = \"m\"\nscript = \"s\"\n",
             "[[routes]]\nfrom = \"a\"\nlabels = [\"notes\"]\nmodel = \"m\"\n",
             "[route]\nfrom = \"a\"\n",
+            "[[route]]\nfrom = \"a\"\nlabels = [\"notes\"]\nmodel = \"m\"\nprocess = []\n",
+            "[[route]]\nfrom = \"a\"\nlabels = [\"notes\"]\nmodel = \"m\"\nprocess = [\"all\"]\n",
+            "[[route]]\nfrom = \"a\"\nlabels = [\"notes\"]\nmodel = \"m\"\nprocess = \"body\"\n",
             "nonsense",
         ] {
             assert!(parse(text, Path::new("/")).is_err(), "{text}");

@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 
 use crate::label;
 use crate::record::{Label, Record, sorted};
-use crate::routes::{self, Handler, Route};
+use crate::routes::{self, Handler, Route, View};
 use crate::unpack::Metadata;
 use crate::{claude, files, images};
 
@@ -30,6 +30,8 @@ const MODEL: &str = "claude-sonnet-5-5";
 struct Ask {
     /// Whether it chooses the labels. Otherwise they are given.
     labels: bool,
+    /// What of the mail it sees.
+    view: View,
 }
 
 /// What a model or a script says about a mail. Matches `schema()`.
@@ -88,11 +90,14 @@ fn request(
     model: &str,
     ask: &Ask,
 ) -> Result<(Value, Vec<String>)> {
+    let view = &ask.view;
     let mut content = Vec::new();
     let mut skipped = Vec::new();
     for item in &metadata.attachments {
         let path = folder.join(&item.file);
-        if item.kind.starts_with("image/") {
+        if !view.attachments {
+            skipped.push(item.file.clone());
+        } else if item.kind.starts_with("image/") {
             content.push(block("image", "image/jpeg", &images::prepare(&path)?));
         } else if item.kind == "application/pdf" {
             let data =
@@ -102,24 +107,33 @@ fn request(
             skipped.push(item.file.clone());
         }
     }
-    let body = fs::read_to_string(folder.join("message.txt")).context("cannot read message.txt")?;
-    let left_out = if skipped.is_empty() {
-        "none".to_string()
-    } else {
-        skipped.join(", ")
-    };
     let mut text = String::new();
     if !ask.labels {
         let labels = names(&record.front.labels);
         text.push_str(&format!("Labels, already decided: {labels}\n"));
     }
-    text.push_str(&format!(
-        "Sent: {}\nSubject: {}\nAttachments not shown to you: {left_out}\n\
-         Caption or body:\n{}",
-        metadata.date.as_deref().unwrap_or("unknown"),
-        metadata.subject.as_deref().unwrap_or(""),
-        if body.is_empty() { "(empty)" } else { &body },
-    ));
+    if view.headers {
+        text.push_str(&format!(
+            "Sent: {}\nSubject: {}\n",
+            metadata.date.as_deref().unwrap_or("unknown"),
+            metadata.subject.as_deref().unwrap_or(""),
+        ));
+    }
+    // With attachments left out by the route, the model is not told of them.
+    if view.attachments {
+        let left_out = if skipped.is_empty() {
+            "none".to_string()
+        } else {
+            skipped.join(", ")
+        };
+        text.push_str(&format!("Attachments not shown to you: {left_out}\n"));
+    }
+    if view.body {
+        let body =
+            fs::read_to_string(folder.join("message.txt")).context("cannot read message.txt")?;
+        let body = if body.is_empty() { "(empty)" } else { &body };
+        text.push_str(&format!("Caption or body:\n{body}"));
+    }
     content.push(json!({"type": "text", "text": text}));
 
     let mut request = json!({
@@ -184,10 +198,12 @@ fn ask(
     metadata: &Metadata,
     record: &Record,
     model: &str,
+    view: View,
     send: &SendFn,
 ) -> Result<Done> {
     let ask = Ask {
         labels: record.front.labels.is_empty(),
+        view,
     };
     let (body, skipped) = request(folder, metadata, record, model, &ask)?;
     let response = send(&body)?;
@@ -209,10 +225,12 @@ fn follow(
     send: &SendFn,
 ) -> Result<Done> {
     match &route.handler {
-        Handler::Model(model) => ask(folder, metadata, record, model, send),
+        Handler::Model(model) => ask(folder, metadata, record, model, route.view, send),
+        // A script gets the whole folder; `process` does not apply.
         Handler::Script(script) => {
             let ask = Ask {
                 labels: record.front.labels.is_empty(),
+                view: View::ALL,
             };
             let answer = checked(routes::run_script(script, folder)?, &ask)?;
             let name = script.file_name().unwrap_or_default().to_string_lossy();
@@ -291,9 +309,26 @@ fn process(
             }
         },
     );
+    // A model route's `process` holds for the default model that stands in
+    // for it, so a failure never sends more of the mail.
+    let view = match route {
+        Some(Route {
+            handler: Handler::Model(_),
+            view,
+            ..
+        }) => *view,
+        _ => View::ALL,
+    };
     let done = match routed {
         Some(done) => done,
-        None => ask(folder, &metadata, &record, model.unwrap_or(MODEL), send)?,
+        None => ask(
+            folder,
+            &metadata,
+            &record,
+            model.unwrap_or(MODEL),
+            view,
+            send,
+        )?,
     };
     let usage = done.usage.clone();
     fill(&mut record, &metadata, done);
@@ -443,6 +478,7 @@ mod tests {
             subject: Some(vec!["your order".into()]),
             labels: vec![Label::Receipt],
             handler,
+            view: View::ALL,
         }]
     }
 
@@ -506,7 +542,10 @@ mod tests {
 
     #[test]
     fn unusable_answers_are_rejected() {
-        let labels = Ask { labels: true };
+        let labels = Ask {
+            labels: true,
+            view: View::ALL,
+        };
         for bad in [
             json!({}),
             json!({"labels": [], "event_date": null, "text": "x"}),
@@ -517,7 +556,10 @@ mod tests {
         ] {
             assert!(checked(bad.clone(), &labels).is_err(), "{bad}");
         }
-        let given = Ask { labels: false };
+        let given = Ask {
+            labels: false,
+            view: View::ALL,
+        };
         assert!(checked(json!({"event_date": null, "text": "x"}), &given).is_ok());
         assert!(checked(json!({"text": "x"}), &given).is_err());
     }
@@ -644,6 +686,90 @@ mod tests {
         assert_eq!(record.front.labelled_by.as_deref(), Some(BY_RULE));
         assert_eq!(record.front.processed_by.as_deref(), Some(MODEL));
         assert_eq!(record.text, "5 EUR\n");
+    }
+
+    /// A made-up shop mail whose only attachment is a logo.
+    fn mail_with_logo() -> Mail {
+        let mail = mail();
+        fs::write(mail.folder.join("01-logo.png"), "not really a picture").unwrap();
+        let metadata = json!({
+            "id": "1a", "date": "2026-11-29T17:22:46+01:00",
+            "from": "orders@shop.example", "subject": "Your order #7",
+            "attachments": [{"file": "01-logo.png", "type": "image/png"}]});
+        fs::write(mail.folder.join("metadata.json"), metadata.to_string()).unwrap();
+        mail
+    }
+
+    fn narrow(table: &mut [Route], headers: bool, body: bool) {
+        table[0].view = View {
+            headers,
+            body,
+            attachments: false,
+        };
+    }
+
+    #[test]
+    fn a_route_without_attachments_sends_no_logo_and_names_it() {
+        let mail = mail_with_logo();
+        let mut table = shop(Handler::Model("cheap".into()));
+        narrow(&mut table, true, true);
+        let sent = bodies(&mail, &table, date_and_text);
+        let content = sent[0]["messages"][0]["content"].as_array().unwrap();
+        assert_eq!(content.len(), 1);
+        let text = content[0]["text"].as_str().unwrap();
+        assert!(text.contains("Subject: Your order #7\n"), "{text}");
+        assert!(text.contains("lunch"), "{text}");
+        assert!(!text.contains("logo"), "{text}");
+        assert_eq!(mail.record().front.not_processed, ["01-logo.png"]);
+    }
+
+    #[test]
+    fn process_leaves_out_headers_or_body() {
+        let mail = mail_with_logo();
+        let mut table = shop(Handler::Model("cheap".into()));
+        narrow(&mut table, false, true);
+        let sent = bodies(&mail, &table, date_and_text);
+        let text = sent[0]["messages"][0]["content"][0]["text"]
+            .as_str()
+            .unwrap();
+        assert!(
+            !text.contains("Subject") && !text.contains("Sent"),
+            "{text}"
+        );
+        assert!(text.contains("lunch"));
+
+        let mail = mail_with_logo();
+        narrow(&mut table, true, false);
+        let sent = bodies(&mail, &table, date_and_text);
+        let text = sent[0]["messages"][0]["content"][0]["text"]
+            .as_str()
+            .unwrap();
+        assert!(
+            text.contains("Subject") && !text.contains("lunch"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn the_default_model_standing_in_for_a_route_sees_no_more() {
+        let reply = |model: &str| match model {
+            "cheap" => bail_reply(),
+            _ => date_and_text(model),
+        };
+        let mail = mail_with_logo();
+        let mut table = shop(Handler::Model("cheap".into()));
+        narrow(&mut table, true, true);
+        let sent = bodies(&mail, &table, reply);
+        assert_eq!(models(&sent), ["cheap", MODEL]);
+        assert_eq!(
+            sent[1]["messages"][0]["content"].as_array().unwrap().len(),
+            1
+        );
+        assert_eq!(mail.record().front.not_processed, ["01-logo.png"]);
+    }
+
+    fn bail_reply() -> Value {
+        answer(json!({"text": ""}))
     }
 
     #[test]
