@@ -1,8 +1,16 @@
-//! Label unpacked mails and write down what is in them, one record each.
+//! Write down what is in each unpacked mail: the text and date of its record.
 //!
-//! The text and pictures of each mail are sent to the Claude API, unless
-//! routes.toml gives its sender to a script. Mails that already have a record
-//! are skipped.
+//! | The record                | Who writes it                                  |
+//! |---------------------------|------------------------------------------------|
+//! | labels set (by a rule)    | the route's model or script: date and text     |
+//! | labels empty              | the default model: labels, date and text       |
+//! | the route fails           | the default model: date and text; labels stay  |
+//! | `processed_by` set        | nobody: skipped, unless `--force`              |
+//!
+//! Mails without a record are labelled first, as `aide label` does. A route's
+//! `process` limits what its model sees. A mail with several attachments shown
+//! is asked about in parts: each gets its own labels and date, and the mail's
+//! labels are their union.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,36 +21,37 @@ use base64::prelude::{BASE64_STANDARD, Engine};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::routes::{self, Handler, Route};
-use crate::unpack::Metadata;
+use crate::label;
+use crate::record::{Label, Part, Record, sorted};
+use crate::routes::{self, Handler, Route, View};
+use crate::unpack::{Attachment, Metadata};
 use crate::{claude, files, images};
 
 const MODEL: &str = "claude-sonnet-5-5";
 
-/// What a mail can be about. The order here is the order in a record.
-#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
-#[serde(rename_all = "lowercase")]
-enum Label {
-    Food,
-    Receipt,
-    Notes,
+/// What a model or script is asked for.
+struct Ask {
+    /// Whether it chooses labels. Otherwise they are all given.
+    labels: bool,
+    /// What of the mail it sees.
+    view: View,
+    /// With several attachments shown, one part each. Otherwise empty, and
+    /// the mail is one whole.
+    parts: Vec<Known>,
 }
 
-impl Label {
-    const ALL: [Label; 3] = [Label::Food, Label::Receipt, Label::Notes];
-
-    fn name(self) -> &'static str {
-        match self {
-            Label::Food => "food",
-            Label::Receipt => "receipt",
-            Label::Notes => "notes",
-        }
-    }
+/// An attachment shown as a part, and its labels if they are decided.
+struct Known {
+    file: String,
+    /// Empty when the model chooses them.
+    labels: Vec<Label>,
+    labelled_by: Option<String>,
 }
 
-/// What a model or a script says about a mail. Matches `schema()`.
+/// What a model or a script says about a mail as a whole. Matches `schema()`.
 #[derive(Deserialize, Debug)]
-struct Answer {
+struct Whole {
+    #[serde(default)]
     labels: Vec<Label>,
     // The key must be there, though its value may be null.
     #[serde(deserialize_with = "Option::deserialize")]
@@ -50,18 +59,76 @@ struct Answer {
     text: String,
 }
 
+/// What a model says about a mail in parts. Matches `schema()`.
+#[derive(Deserialize, Debug)]
+struct Split {
+    parts: Vec<PartAnswer>,
+    text: String,
+}
+
+#[derive(Deserialize, Debug)]
+struct PartAnswer {
+    file: String,
+    #[serde(default)]
+    labels: Vec<Label>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    event_date: Option<String>,
+}
+
+/// A usable answer of either shape. `parts` is in the order of `Ask::parts`.
+#[derive(Debug)]
+struct Answer {
+    labels: Vec<Label>,
+    event_date: Option<String>,
+    parts: Vec<PartAnswer>,
+    text: String,
+}
+
+fn labels_schema() -> Value {
+    json!({"type": "array",
+           "items": {"type": "string", "enum": Label::ALL.map(Label::name)}})
+}
+
+fn date_schema() -> Value {
+    json!({"anyOf": [{"type": "string"}, {"type": "null"}]})
+}
+
 /// The shape the model's answer must have, as a JSON Schema.
-fn schema() -> Value {
+fn schema(ask: &Ask) -> Value {
+    let mut properties = json!({"text": {"type": "string"}});
+    let mut required = Vec::new();
+    if ask.parts.is_empty() {
+        if ask.labels {
+            properties["labels"] = labels_schema();
+            required.push("labels");
+        }
+        properties["event_date"] = date_schema();
+        required.push("event_date");
+    } else {
+        let files: Vec<&str> = ask.parts.iter().map(|part| part.file.as_str()).collect();
+        let mut part = json!({
+            "file": {"type": "string", "enum": files},
+            "event_date": date_schema(),
+        });
+        let mut part_required = vec!["file"];
+        if ask.labels {
+            part["labels"] = labels_schema();
+            part_required.push("labels");
+        }
+        part_required.push("event_date");
+        properties["parts"] = json!({"type": "array", "items": {
+            "type": "object",
+            "properties": part,
+            "required": part_required,
+            "additionalProperties": false,
+        }});
+        required.push("parts");
+    }
+    required.push("text");
     json!({
         "type": "object",
-        "properties": {
-            "labels": {"type": "array",
-                       "items": {"type": "string",
-                                 "enum": Label::ALL.map(Label::name)}},
-            "event_date": {"anyOf": [{"type": "string"}, {"type": "null"}]},
-            "text": {"type": "string"},
-        },
-        "required": ["labels", "event_date", "text"],
+        "properties": properties,
+        "required": required,
         "additionalProperties": false,
     })
 }
@@ -75,35 +142,135 @@ fn block(kind: &str, media_type: &str, data: &[u8]) -> Value {
         "data": BASE64_STANDARD.encode(data)}})
 }
 
+fn names(labels: &[Label]) -> String {
+    labels
+        .iter()
+        .map(|label| label.name())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Whether a model can read an attachment of this type.
+fn readable(kind: &str) -> bool {
+    kind.starts_with("image/") || kind == "application/pdf"
+}
+
+/// The attachments a model is shown, and the names of the others.
+fn shown<'a>(metadata: &'a Metadata, view: &View) -> (Vec<&'a Attachment>, Vec<String>) {
+    let (shown, skipped): (Vec<&Attachment>, Vec<&Attachment>) = metadata
+        .attachments
+        .iter()
+        .partition(|item| view.attachments && readable(&item.kind));
+    let skipped = skipped.iter().map(|item| item.file.clone()).collect();
+    (shown, skipped)
+}
+
+/// What to ask for. A mail with several attachments shown is asked about in
+/// parts; a part keeps the labels it has, or else the mail's.
+fn plan(metadata: &Metadata, record: &Record, view: View) -> Ask {
+    let (shown, _) = shown(metadata, &view);
+    let front = &record.front;
+    let parts: Vec<Known> = if shown.len() < 2 {
+        Vec::new()
+    } else {
+        shown
+            .iter()
+            .map(|item| {
+                let had = front
+                    .part
+                    .iter()
+                    .find(|part| part.file == item.file && !part.labels.is_empty());
+                match had {
+                    Some(part) => Known {
+                        file: item.file.clone(),
+                        labels: part.labels.clone(),
+                        labelled_by: part.labelled_by.clone(),
+                    },
+                    None => Known {
+                        file: item.file.clone(),
+                        labels: front.labels.clone(),
+                        labelled_by: front.labelled_by.clone(),
+                    },
+                }
+            })
+            .collect()
+    };
+    let labels = if parts.is_empty() {
+        front.labels.is_empty()
+    } else {
+        parts.iter().any(|part| part.labels.is_empty())
+    };
+    Ask {
+        labels,
+        view,
+        parts,
+    }
+}
+
 /// Returns the request body and the names of the attachments left out.
-fn request(folder: &Path, metadata: &Metadata, model: &str) -> Result<(Value, Vec<String>)> {
+fn request(
+    folder: &Path,
+    metadata: &Metadata,
+    record: &Record,
+    model: &str,
+    ask: &Ask,
+) -> Result<(Value, Vec<String>)> {
+    let view = &ask.view;
     let mut content = Vec::new();
-    let mut skipped = Vec::new();
-    for item in &metadata.attachments {
+    let (shown, skipped) = shown(metadata, view);
+    for item in shown {
         let path = folder.join(&item.file);
+        // In parts, the model is told which file each one is.
+        if !ask.parts.is_empty() {
+            content.push(json!({"type": "text", "text": format!("File: {}", item.file)}));
+        }
         if item.kind.starts_with("image/") {
             content.push(block("image", "image/jpeg", &images::prepare(&path)?));
-        } else if item.kind == "application/pdf" {
+        } else {
             let data =
                 fs::read(&path).with_context(|| format!("cannot read {}", path.display()))?;
             content.push(block("document", "application/pdf", &data));
-        } else {
-            skipped.push(item.file.clone());
         }
     }
-    let body = fs::read_to_string(folder.join("message.txt")).context("cannot read message.txt")?;
-    let left_out = if skipped.is_empty() {
-        "none".to_string()
+    let mut text = String::new();
+    if ask.parts.is_empty() {
+        if !ask.labels {
+            let labels = names(&record.front.labels);
+            text.push_str(&format!("Labels, already decided: {labels}\n"));
+        }
     } else {
-        skipped.join(", ")
-    };
-    let text = format!(
-        "Sent: {}\nSubject: {}\nAttachments not shown to you: {left_out}\n\
-         Caption or body:\n{}",
-        metadata.date.as_deref().unwrap_or("unknown"),
-        metadata.subject.as_deref().unwrap_or(""),
-        if body.is_empty() { "(empty)" } else { &body },
-    );
+        let files: Vec<String> = ask
+            .parts
+            .iter()
+            .map(|part| match part.labels.as_slice() {
+                [] => part.file.clone(),
+                labels => format!("{} (labels already decided: {})", part.file, names(labels)),
+            })
+            .collect();
+        text.push_str(&format!("Files, one part each: {}\n", files.join("; ")));
+    }
+    if view.headers {
+        text.push_str(&format!(
+            "Sent: {}\nSubject: {}\n",
+            metadata.date.as_deref().unwrap_or("unknown"),
+            metadata.subject.as_deref().unwrap_or(""),
+        ));
+    }
+    // With attachments left out by the route, the model is not told of them.
+    if view.attachments {
+        let left_out = if skipped.is_empty() {
+            "none".to_string()
+        } else {
+            skipped.join(", ")
+        };
+        text.push_str(&format!("Attachments not shown to you: {left_out}\n"));
+    }
+    if view.body {
+        let body =
+            fs::read_to_string(folder.join("message.txt")).context("cannot read message.txt")?;
+        let body = if body.is_empty() { "(empty)" } else { &body };
+        text.push_str(&format!("Caption or body:\n{body}"));
+    }
     content.push(json!({"type": "text", "text": text}));
 
     let mut request = json!({
@@ -111,7 +278,7 @@ fn request(folder: &Path, metadata: &Metadata, model: &str) -> Result<(Value, Ve
         "max_tokens": 16000,
         "system": INSTRUCTIONS.trim_end(),
         "messages": [{"role": "user", "content": content}],
-        "output_config": {"format": {"type": "json_schema", "schema": schema()}},
+        "output_config": {"format": {"type": "json_schema", "schema": schema(ask)}},
     });
     // If a safety filter declines the mail, let the API try another model.
     if model == MODEL {
@@ -121,16 +288,58 @@ fn request(folder: &Path, metadata: &Metadata, model: &str) -> Result<(Value, Ve
 }
 
 /// An answer shaped like the schema, with something in it.
-fn checked(answer: Value) -> Result<Answer> {
-    let answer: Answer = serde_json::from_value(answer).context("unusable answer")?;
-    if answer.labels.is_empty() || answer.text.trim().is_empty() {
+fn checked(answer: Value, ask: &Ask) -> Result<Answer> {
+    if ask.parts.is_empty() {
+        let whole: Whole = serde_json::from_value(answer).context("unusable answer")?;
+        if (ask.labels && whole.labels.is_empty()) || whole.text.trim().is_empty() {
+            bail!("unusable answer: empty values");
+        }
+        return Ok(Answer {
+            labels: whole.labels,
+            event_date: whole.event_date,
+            parts: Vec::new(),
+            text: whole.text,
+        });
+    }
+    let mut split: Split = serde_json::from_value(answer).context("unusable answer")?;
+    if split.text.trim().is_empty() {
         bail!("unusable answer: empty values");
     }
-    Ok(answer)
+    // Every part once, in the order asked, and no file that is not there.
+    let mut parts = Vec::new();
+    for known in &ask.parts {
+        let mut matching = split.parts.iter().filter(|part| part.file == known.file);
+        if matching.next().is_none() || matching.next().is_some() {
+            bail!("unusable answer: {} not answered exactly once", known.file);
+        }
+        let index = split.parts.iter().position(|part| part.file == known.file);
+        let part = split.parts.remove(index.expect("found above"));
+        if known.labels.is_empty() && part.labels.is_empty() {
+            bail!("unusable answer: no labels for {}", known.file);
+        }
+        // The text has a heading per file, so that it can be split again.
+        let heading = format!("## {}", known.file);
+        if !split.text.lines().any(|line| line.trim_end() == heading) {
+            bail!(
+                "unusable answer: the text has no heading for {}",
+                known.file
+            );
+        }
+        parts.push(part);
+    }
+    if let Some(extra) = split.parts.first() {
+        bail!("unusable answer: there is no file {}", extra.file);
+    }
+    Ok(Answer {
+        labels: Vec::new(),
+        event_date: None,
+        parts,
+        text: split.text,
+    })
 }
 
 /// The answer inside an API response.
-fn parse(response: &Value) -> Result<Answer> {
+fn parse(response: &Value, ask: &Ask) -> Result<Answer> {
     let stop = response["stop_reason"].as_str();
     if stop != Some("end_turn") {
         bail!("no complete answer: {}", stop.unwrap_or("no stop reason"));
@@ -143,113 +352,199 @@ fn parse(response: &Value) -> Result<Answer> {
         .filter(|block| block["type"] == "text")
         .filter_map(|block| block["text"].as_str())
         .collect();
-    checked(serde_json::from_str(&text).context("unusable answer")?)
+    checked(serde_json::from_str(&text).context("unusable answer")?, ask)
 }
 
 fn one_line(value: &str) -> String {
     value.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The plain text of a record.
-fn record(metadata: &Metadata, model: &str, skipped: &[String], answer: &Answer) -> String {
-    let sent = metadata.date.as_deref().unwrap_or("unknown");
-    let stated = answer.event_date.as_deref().map(one_line);
-    let date = match stated.filter(|date| !date.is_empty()) {
-        Some(date) => format!("{date} (stated in the mail)"),
-        None => format!("{sent} (when it was sent)"),
-    };
-    let labels: Vec<&str> = Label::ALL
-        .into_iter()
-        .filter(|label| answer.labels.contains(label))
-        .map(Label::name)
-        .collect();
-    let subject = one_line(metadata.subject.as_deref().unwrap_or(""));
-    let mut header = vec![
-        ("source", metadata.id.clone()),
-        ("date", date),
-        ("sent", sent.to_string()),
-        ("labels", labels.join(", ")),
-        ("model", model.to_string()),
-        ("subject", subject),
-    ];
-    if !skipped.is_empty() {
-        header.push(("not processed", skipped.join(", ")));
-    }
-    let header: String = header
-        .iter()
-        .map(|(key, value)| format!("{key}: {value}\n"))
-        .collect();
-    format!("{header}\n{}\n", answer.text.trim())
-}
-
 /// Sends a request body to a model. Tests pass a fake.
 type SendFn<'a> = dyn Fn(&Value) -> Result<Value> + 'a;
 
-/// A finished record and the tokens it took.
-struct Outcome {
-    record: String,
+/// A usable answer, who gave it, and what it cost.
+struct Done {
+    by: String,
+    ask: Ask,
+    skipped: Vec<String>,
+    answer: Answer,
     usage: Value,
 }
 
 /// Have a model read the mail.
-fn ask(folder: &Path, metadata: &Metadata, model: &str, send: &SendFn) -> Result<Outcome> {
-    let (body, skipped) = request(folder, metadata, model)?;
+fn ask(
+    folder: &Path,
+    metadata: &Metadata,
+    record: &Record,
+    model: &str,
+    view: View,
+    send: &SendFn,
+) -> Result<Done> {
+    let ask = plan(metadata, record, view);
+    let (body, skipped) = request(folder, metadata, record, model, &ask)?;
     let response = send(&body)?;
-    let answered_by = response["model"].as_str().unwrap_or(model);
-    Ok(Outcome {
-        record: record(metadata, answered_by, &skipped, &parse(&response)?),
+    let answer = parse(&response, &ask)?;
+    Ok(Done {
+        by: response["model"].as_str().unwrap_or(model).to_string(),
+        ask,
+        skipped,
+        answer,
         usage: response["usage"].clone(),
     })
 }
 
-fn follow(route: &Route, folder: &Path, metadata: &Metadata, send: &SendFn) -> Result<Outcome> {
+fn follow(
+    route: &Route,
+    folder: &Path,
+    metadata: &Metadata,
+    record: &Record,
+    send: &SendFn,
+) -> Result<Done> {
     match &route.handler {
-        Handler::Model(model) => ask(folder, metadata, model, send),
+        Handler::Model(model) => ask(folder, metadata, record, model, route.view, send),
+        // A script gets the whole folder; `process` does not apply.
         Handler::Script(script) => {
-            let answer = checked(routes::run_script(script, folder)?)?;
+            // A script answers for the mail as a whole.
+            let ask = Ask {
+                labels: record.front.labels.is_empty(),
+                view: View::ALL,
+                parts: Vec::new(),
+            };
+            let answer = checked(routes::run_script(script, folder)?, &ask)?;
             let name = script.file_name().unwrap_or_default().to_string_lossy();
-            Ok(Outcome {
-                record: record(metadata, &format!("script {name}"), &[], &answer),
+            Ok(Done {
+                by: format!("script {name}"),
+                ask,
+                skipped: Vec::new(),
+                answer,
                 usage: Value::Null,
             })
         }
     }
 }
 
-/// Write the record of one unpacked mail; return the token usage.
+/// Put an answer into the record. Labels it was not asked for stay.
+fn fill(record: &mut Record, metadata: &Metadata, done: Done) {
+    let Done {
+        by,
+        ask,
+        skipped,
+        answer,
+        ..
+    } = done;
+    // The date stated in the mail, otherwise when it was sent.
+    let date = |stated: Option<String>| {
+        stated
+            .as_deref()
+            .map(one_line)
+            .filter(|date| !date.is_empty())
+            .or_else(|| metadata.date.clone())
+    };
+    let front = &mut record.front;
+    if ask.parts.is_empty() {
+        if ask.labels {
+            front.labels = sorted(answer.labels);
+            front.labelled_by = Some(by.clone());
+        }
+        front.date = date(answer.event_date);
+        front.part = Vec::new();
+    } else {
+        front.part = ask
+            .parts
+            .into_iter()
+            .zip(answer.parts)
+            .map(|(known, part)| {
+                let (labels, labelled_by) = if known.labels.is_empty() {
+                    (sorted(part.labels), Some(by.clone()))
+                } else {
+                    (known.labels, known.labelled_by)
+                };
+                Part {
+                    file: known.file,
+                    labels,
+                    date: date(part.event_date),
+                    labelled_by,
+                }
+            })
+            .collect();
+        let union = front.union();
+        if front.labels != union {
+            front.labels = union;
+            front.labelled_by = Some(by.clone());
+        }
+        front.date = None;
+    }
+    front.processed_by = Some(by);
+    front.not_processed = skipped;
+    record.text = format!("{}\n", answer.text.trim());
+}
+
+/// Fill in the record of one unpacked mail; return the token usage, or None
+/// if it was processed already.
 ///
-/// A model given here is used as it is. Otherwise the sender's route in `table`
-/// applies, and the default model if there is none or it fails.
+/// A model given here is used as it is. Otherwise the route for the sender
+/// and subject in `table` applies, and the default model if there is none or
+/// it fails.
 fn process(
     folder: &Path,
     target: &Path,
     model: Option<&str>,
+    force: bool,
     send: &SendFn,
     table: &[Route],
-) -> Result<Value> {
-    let read = || -> Result<Metadata> {
-        let json = fs::read_to_string(folder.join("metadata.json"))?;
-        Ok(serde_json::from_str(&json)?)
-    };
-    let metadata = read().context("not an unpacked mail")?;
+) -> Result<Option<Value>> {
+    let metadata = label::metadata(folder)?;
+    let (mut record, _) = label::labelled(&metadata, target, table)?;
+    if record.front.processed_by.is_some() && !force {
+        return Ok(None);
+    }
+    let from = metadata.from.as_deref();
+    let subject = metadata.subject.as_deref();
+    let folder_name = folder.display();
+    if record.front.labels.is_empty() && routes::unknown_subject(table, from, subject) {
+        eprintln!(
+            "aide: {folder_name}: the sender has routes, but none for the subject {:?}",
+            subject.unwrap_or("")
+        );
+    }
     let route = match model {
         Some(_) => None,
-        None => routes::find(table, metadata.from.as_deref()),
+        None => routes::find(table, from, subject),
     };
-    let routed = route.and_then(|route| match follow(route, folder, &metadata, send) {
-        Ok(outcome) => Some(outcome),
-        Err(e) => {
-            let folder = folder.display();
-            eprintln!("aide: {folder}: route failed, using {MODEL}: {e:#}");
-            None
-        }
-    });
-    let outcome = match routed {
-        Some(outcome) => outcome,
-        None => ask(folder, &metadata, model.unwrap_or(MODEL), send)?,
+    let routed = route.and_then(
+        |route| match follow(route, folder, &metadata, &record, send) {
+            Ok(done) => Some(done),
+            Err(e) => {
+                eprintln!("aide: {folder_name}: route failed, using {MODEL}: {e:#}");
+                None
+            }
+        },
+    );
+    // A model route's `process` holds for the default model that stands in
+    // for it, so a failure never sends more of the mail.
+    let view = match route {
+        Some(Route {
+            handler: Handler::Model(_),
+            view,
+            ..
+        }) => *view,
+        _ => View::ALL,
     };
-    files::save(target, outcome.record.as_bytes())?;
-    Ok(outcome.usage)
+    let done = match routed {
+        Some(done) => done,
+        None => ask(
+            folder,
+            &metadata,
+            &record,
+            model.unwrap_or(MODEL),
+            view,
+            send,
+        )?,
+    };
+    let usage = done.usage.clone();
+    fill(&mut record, &metadata, done);
+    record.save(target)?;
+    Ok(Some(usage))
 }
 
 /// The command line of `aide process`.
@@ -267,29 +562,9 @@ pub struct Options {
     /// Routes file [default: ~/.config/aide/routes.toml, else built in]
     #[arg(long)]
     routes: Option<PathBuf>,
-    /// Replace existing records
+    /// Redo the date and text of processed records; their labels stay
     #[arg(long)]
     force: bool,
-}
-
-/// Every unpacked mail in the work directory, in order.
-fn unpacked() -> Result<Vec<PathBuf>> {
-    let work = files::work_dir()?;
-    if !work.is_dir() {
-        return Ok(Vec::new());
-    }
-    let mut folders = Vec::new();
-    for entry in fs::read_dir(work)? {
-        let path = entry?.path();
-        let hidden = path
-            .file_name()
-            .is_some_and(|name| name.to_string_lossy().starts_with('.'));
-        if !hidden && path.join("metadata.json").is_file() {
-            folders.push(path);
-        }
-    }
-    folders.sort();
-    Ok(folders)
 }
 
 pub fn run(options: Options) -> Result<ExitCode> {
@@ -299,32 +574,26 @@ pub fn run(options: Options) -> Result<ExitCode> {
         None => files::records_dir()?,
     };
     let folders = if options.folders.is_empty() {
-        unpacked()?
+        files::unpacked()?
     } else {
         options.folders
     };
     let (mut done, mut skipped, mut failed) = (0, 0, 0);
     for folder in folders {
-        // `canonicalize` turns "." into the folder's real name.
-        let full = folder.canonicalize().unwrap_or_else(|_| folder.clone());
-        let Some(name) = full.file_name() else {
-            eprintln!("aide: {}: not an unpacked mail", folder.display());
-            failed += 1;
-            continue;
+        let one = || -> Result<(PathBuf, Option<Value>)> {
+            let target = label::target(&folder, &records)?;
+            let usage = process(
+                &folder,
+                &target,
+                options.model.as_deref(),
+                options.force,
+                &claude::send,
+                &table,
+            )?;
+            Ok((target, usage))
         };
-        let target = records.join(format!("{}.txt", name.to_string_lossy()));
-        if target.exists() && !options.force {
-            skipped += 1;
-            continue;
-        }
-        match process(
-            &folder,
-            &target,
-            options.model.as_deref(),
-            &claude::send,
-            &table,
-        ) {
-            Ok(usage) => {
+        match one() {
+            Ok((target, Some(usage))) => {
                 println!("{}", target.display());
                 eprintln!(
                     "  {} tokens in, {} out",
@@ -332,13 +601,14 @@ pub fn run(options: Options) -> Result<ExitCode> {
                 );
                 done += 1;
             }
+            Ok((_, None)) => skipped += 1,
             Err(e) => {
                 eprintln!("aide: {}: {e:#}", folder.display());
                 failed += 1;
             }
         }
     }
-    eprintln!("{done} written, {skipped} already present, {failed} failed");
+    eprintln!("{done} written, {skipped} already processed, {failed} failed");
     Ok(if failed > 0 {
         ExitCode::FAILURE
     } else {
@@ -349,6 +619,7 @@ pub fn run(options: Options) -> Result<ExitCode> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::record::BY_RULE;
     use std::cell::RefCell;
     use std::os::unix::fs::PermissionsExt;
     use tempfile::TempDir;
@@ -373,6 +644,7 @@ mod tests {
         target: PathBuf,
     }
 
+    /// A made-up shop mail with a PDF and a zip file.
     fn mail() -> Mail {
         let tmp = tempfile::tempdir().unwrap();
         let folder = tmp.path().join("1a");
@@ -383,7 +655,7 @@ mod tests {
         let metadata = json!({
             "id": "1a", "date": "2026-11-29T17:22:46+01:00",
             "from": "Shop <Orders@shop.example>",
-            "subject": "two\nlines", "attachments": [
+            "subject": "Your order\n#7", "attachments": [
                 {"file": "01-a.pdf", "type": "application/pdf"},
                 {"file": "02-b.zip", "type": "application/zip"}]});
         fs::write(folder.join("metadata.json"), metadata.to_string()).unwrap();
@@ -397,12 +669,28 @@ mod tests {
 
     impl Mail {
         fn process(&self, model: Option<&str>, send: &SendFn, table: &[Route]) -> Result<Value> {
-            process(&self.folder, &self.target, model, send, table)
+            process(&self.folder, &self.target, model, false, send, table)
+                .map(|usage| usage.expect("processed"))
         }
 
-        fn record(&self) -> String {
+        fn content(&self) -> String {
             fs::read_to_string(&self.target).unwrap()
         }
+
+        fn record(&self) -> Record {
+            Record::read(&self.target).unwrap()
+        }
+    }
+
+    /// One route for the shop, with a subject the mail matches.
+    fn shop(handler: Handler) -> Vec<Route> {
+        vec![Route {
+            from: "orders@shop.example".into(),
+            subject: Some(vec!["your order".into()]),
+            labels: vec![Label::Receipt],
+            handler,
+            view: View::ALL,
+        }]
     }
 
     #[test]
@@ -421,10 +709,11 @@ mod tests {
         assert!(content[1]["text"].as_str().unwrap().contains("lunch"));
         assert!(sent.borrow().get("fallbacks").is_none());
         assert_eq!(
-            mail.record(),
-            "source: 1a\ndate: 2026-11-29T17:22:46+01:00 (when it was sent)\n\
-             sent: 2026-11-29T17:22:46+01:00\nlabels: food, receipt\n\
-             model: m\nsubject: two lines\nnot processed: 02-b.zip\n\n\
+            mail.content(),
+            "+++\nsource = \"1a\"\nsent = \"2026-11-29T17:22:46+01:00\"\n\
+             subject = \"Your order #7\"\nlabels = [\"food\", \"receipt\"]\n\
+             labelled_by = \"m\"\ndate = \"2026-11-29T17:22:46+01:00\"\n\
+             processed_by = \"m\"\nnot_processed = [\"02-b.zip\"]\n+++\n\n\
              Croissant\n"
         );
     }
@@ -444,11 +733,11 @@ mod tests {
         let mail = mail();
         let send = |_: &Value| Ok(answer(json!({"event_date": "2026-11-01"})));
         mail.process(Some("m"), &send, &[]).unwrap();
-        assert!(mail.record().contains("date: 2026-11-01 (stated"));
+        assert_eq!(mail.record().front.date.as_deref(), Some("2026-11-01"));
     }
 
     #[test]
-    fn cut_off_answer_leaves_no_record() {
+    fn a_failed_call_leaves_the_file_as_label_made_it() {
         let mail = mail();
         let send = |_: &Value| {
             let mut cut = answer(json!({}));
@@ -456,11 +745,19 @@ mod tests {
             Ok(cut)
         };
         assert!(mail.process(Some("m"), &send, &[]).is_err());
-        assert!(!mail.target.exists());
+        let record = mail.record();
+        assert!(record.front.labels.is_empty());
+        assert_eq!(record.front.processed_by, None);
+        assert_eq!(record.text, "");
     }
 
     #[test]
     fn unusable_answers_are_rejected() {
+        let labels = Ask {
+            labels: true,
+            view: View::ALL,
+            parts: Vec::new(),
+        };
         for bad in [
             json!({}),
             json!({"labels": [], "event_date": null, "text": "x"}),
@@ -469,29 +766,96 @@ mod tests {
             json!({"labels": ["food"], "event_date": 5, "text": "x"}),
             json!({"labels": ["food"], "event_date": null, "text": " "}),
         ] {
-            assert!(checked(bad.clone()).is_err(), "{bad}");
+            assert!(checked(bad.clone(), &labels).is_err(), "{bad}");
+        }
+        let given = Ask {
+            labels: false,
+            view: View::ALL,
+            parts: Vec::new(),
+        };
+        assert!(checked(json!({"event_date": null, "text": "x"}), &given).is_ok());
+        assert!(checked(json!({"text": "x"}), &given).is_err());
+    }
+
+    fn known(file: &str, labels: &[Label]) -> Known {
+        Known {
+            file: file.into(),
+            labels: labels.to_vec(),
+            labelled_by: None,
         }
     }
 
-    /// Process with one route for the sender; return the models asked and the
-    /// record.
-    fn routed(mail: &Mail, handler: Handler, reply: fn(&str) -> Value) -> (Vec<String>, String) {
-        let models = RefCell::new(Vec::new());
-        let send = |body: &Value| {
-            let model = body["model"].as_str().unwrap().to_string();
-            models.borrow_mut().push(model.clone());
-            Ok(reply(&model))
+    #[test]
+    fn answers_naming_unknown_or_missing_files_are_unusable() {
+        let ask = Ask {
+            labels: true,
+            view: View::ALL,
+            parts: vec![known("a.jpg", &[]), known("b.jpg", &[Label::Receipt])],
         };
-        let table = [Route {
-            from: "orders@shop.example".into(),
-            handler,
-        }];
-        mail.process(None, &send, &table).unwrap();
-        (models.into_inner(), mail.record())
+        let text = "## a.jpg\nbread\n## b.jpg\n3 EUR\n";
+        let part =
+            |file: &str, labels: Value| json!({"file": file, "labels": labels, "event_date": null});
+        let good = json!({"parts": [part("b.jpg", json!([])), part("a.jpg", json!(["food"]))],
+                          "text": text});
+        let answer = checked(good, &ask).unwrap();
+        assert_eq!(answer.parts[0].file, "a.jpg");
+        assert_eq!(answer.parts[1].file, "b.jpg");
+        for bad in [
+            // b.jpg left out
+            json!({"parts": [part("a.jpg", json!(["food"]))], "text": text}),
+            // a file that does not exist
+            json!({"parts": [part("a.jpg", json!(["food"])), part("b.jpg", json!([])),
+                             part("c.jpg", json!(["food"]))], "text": text}),
+            // a file twice
+            json!({"parts": [part("a.jpg", json!(["food"])), part("a.jpg", json!(["food"])),
+                             part("b.jpg", json!([]))], "text": text}),
+            // no labels where they were asked for
+            json!({"parts": [part("a.jpg", json!([])), part("b.jpg", json!([]))], "text": text}),
+            // an unknown label
+            json!({"parts": [part("a.jpg", json!(["toast"])), part("b.jpg", json!([]))],
+                   "text": text}),
+            // no heading for a file
+            json!({"parts": [part("a.jpg", json!(["food"])), part("b.jpg", json!([]))],
+                   "text": "## a.jpg\nbread\n3 EUR\n"}),
+            // the shape of a whole mail
+            json!({"labels": ["food"], "event_date": null, "text": text}),
+        ] {
+            assert!(checked(bad.clone(), &ask).is_err(), "{bad}");
+        }
+    }
+
+    /// Process with `table`; return the request bodies sent.
+    fn bodies(mail: &Mail, table: &[Route], reply: fn(&str) -> Value) -> Vec<Value> {
+        let sent = RefCell::new(Vec::new());
+        let send = |body: &Value| {
+            sent.borrow_mut().push(body.clone());
+            Ok(reply(body["model"].as_str().unwrap()))
+        };
+        mail.process(None, &send, table).unwrap();
+        sent.into_inner()
+    }
+
+    fn models(bodies: &[Value]) -> Vec<&str> {
+        bodies
+            .iter()
+            .map(|b| b["model"].as_str().unwrap())
+            .collect()
+    }
+
+    fn asks_for_labels(body: &Value) -> bool {
+        let schema = &body["output_config"]["format"]["schema"];
+        schema["properties"].get("labels").is_some()
     }
 
     fn good(_: &str) -> Value {
         answer(json!({}))
+    }
+
+    fn date_and_text(_: &str) -> Value {
+        let mut reply = answer(json!({"event_date": "2026-11-28"}));
+        let text = r#"{"event_date": "2026-11-28", "text": "5 EUR"}"#;
+        reply["content"][1]["text"] = json!(text);
+        reply
     }
 
     fn script(mail: &Mail, code: &str) -> Handler {
@@ -502,44 +866,216 @@ mod tests {
     }
 
     #[test]
-    fn route_picks_the_model() {
-        let (models, _) = routed(&mail(), Handler::Model("cheap".into()), good);
-        assert_eq!(models, ["cheap"]);
+    fn a_rule_labels_and_the_route_model_writes_date_and_text_only() {
+        let mail = mail();
+        let table = shop(Handler::Model("cheap".into()));
+        let metadata = label::metadata(&mail.folder).unwrap();
+        // `aide label`: no model involved.
+        label::labelled(&metadata, &mail.target, &table).unwrap();
+        assert_eq!(mail.record().front.labels, [Label::Receipt]);
+
+        let sent = bodies(&mail, &table, date_and_text);
+        assert_eq!(models(&sent), ["cheap"]);
+        assert!(!asks_for_labels(&sent[0]));
+        let text = sent[0]["messages"][0]["content"][1]["text"]
+            .as_str()
+            .unwrap();
+        assert!(text.starts_with("Labels, already decided: receipt\n"));
+        let record = mail.record();
+        assert_eq!(record.front.labels, [Label::Receipt]);
+        assert_eq!(record.front.labelled_by.as_deref(), Some(BY_RULE));
+        assert_eq!(record.front.processed_by.as_deref(), Some("cheap"));
+        assert_eq!(record.front.date.as_deref(), Some("2026-11-28"));
+        assert_eq!(record.text, "5 EUR\n");
     }
 
     #[test]
-    fn given_model_ignores_routes() {
+    fn an_unknown_sender_is_labelled_by_the_default_model() {
+        let mail = mail();
+        let table = vec![Route {
+            from: "@elsewhere.example".into(),
+            ..shop(Handler::Model("cheap".into())).remove(0)
+        }];
+        let metadata = label::metadata(&mail.folder).unwrap();
+        label::labelled(&metadata, &mail.target, &table).unwrap();
+        assert!(mail.record().front.labels.is_empty());
+
+        let sent = bodies(&mail, &table, good);
+        assert_eq!(models(&sent), [MODEL]);
+        assert!(asks_for_labels(&sent[0]));
+        let record = mail.record();
+        assert_eq!(record.front.labels, [Label::Food]);
+        assert_eq!(record.front.labelled_by.as_deref(), Some(MODEL));
+    }
+
+    #[test]
+    fn a_known_sender_with_another_subject_takes_the_default_path() {
+        let mail = mail();
+        let mut table = shop(Handler::Model("cheap".into()));
+        table[0].subject = Some(vec!["your parcel".into()]);
+        let sent = bodies(&mail, &table, good);
+        assert_eq!(models(&sent), [MODEL]);
+        assert!(asks_for_labels(&sent[0]));
+    }
+
+    #[test]
+    fn given_model_ignores_routes_but_keeps_rule_labels() {
         let mail = mail();
         let send = |body: &Value| {
             assert_eq!(body["model"], "mine");
-            Ok(answer(json!({})))
+            assert!(!asks_for_labels(body));
+            Ok(date_and_text("mine"))
         };
-        let table = [Route {
-            from: "@shop.example".into(),
-            handler: Handler::Model("cheap".into()),
-        }];
+        let table = shop(Handler::Model("cheap".into()));
         mail.process(Some("mine"), &send, &table).unwrap();
+        assert_eq!(mail.record().front.labels, [Label::Receipt]);
     }
 
     #[test]
-    fn failed_route_falls_back_to_the_default() {
+    fn a_failed_route_model_keeps_the_rule_labels_and_the_default_writes() {
         let reply = |model: &str| match model {
             "cheap" => answer(json!({"text": " "})),
-            _ => answer(json!({})),
+            _ => date_and_text(model),
         };
-        let (models, _) = routed(&mail(), Handler::Model("cheap".into()), reply);
-        assert_eq!(models, ["cheap", MODEL]);
+        let mail = mail();
+        let sent = bodies(&mail, &shop(Handler::Model("cheap".into())), reply);
+        assert_eq!(models(&sent), ["cheap", MODEL]);
+        assert!(!asks_for_labels(&sent[1]));
+        let record = mail.record();
+        assert_eq!(record.front.labels, [Label::Receipt]);
+        assert_eq!(record.front.labelled_by.as_deref(), Some(BY_RULE));
+        assert_eq!(record.front.processed_by.as_deref(), Some(MODEL));
+        assert_eq!(record.text, "5 EUR\n");
+    }
+
+    /// A made-up shop mail whose only attachment is a logo.
+    fn mail_with_logo() -> Mail {
+        let mail = mail();
+        fs::write(mail.folder.join("01-logo.png"), "not really a picture").unwrap();
+        let metadata = json!({
+            "id": "1a", "date": "2026-11-29T17:22:46+01:00",
+            "from": "orders@shop.example", "subject": "Your order #7",
+            "attachments": [{"file": "01-logo.png", "type": "image/png"}]});
+        fs::write(mail.folder.join("metadata.json"), metadata.to_string()).unwrap();
+        mail
+    }
+
+    fn narrow(table: &mut [Route], headers: bool, body: bool) {
+        table[0].view = View {
+            headers,
+            body,
+            attachments: false,
+        };
     }
 
     #[test]
-    fn script_writes_the_record_without_a_model() {
+    fn a_route_without_attachments_sends_no_logo_and_names_it() {
+        let mail = mail_with_logo();
+        let mut table = shop(Handler::Model("cheap".into()));
+        narrow(&mut table, true, true);
+        let sent = bodies(&mail, &table, date_and_text);
+        let content = sent[0]["messages"][0]["content"].as_array().unwrap();
+        assert_eq!(content.len(), 1);
+        let text = content[0]["text"].as_str().unwrap();
+        assert!(text.contains("Subject: Your order #7\n"), "{text}");
+        assert!(text.contains("lunch"), "{text}");
+        assert!(!text.contains("logo"), "{text}");
+        assert_eq!(mail.record().front.not_processed, ["01-logo.png"]);
+    }
+
+    #[test]
+    fn process_leaves_out_headers_or_body() {
+        let mail = mail_with_logo();
+        let mut table = shop(Handler::Model("cheap".into()));
+        narrow(&mut table, false, true);
+        let sent = bodies(&mail, &table, date_and_text);
+        let text = sent[0]["messages"][0]["content"][0]["text"]
+            .as_str()
+            .unwrap();
+        assert!(
+            !text.contains("Subject") && !text.contains("Sent"),
+            "{text}"
+        );
+        assert!(text.contains("lunch"));
+
+        let mail = mail_with_logo();
+        narrow(&mut table, true, false);
+        let sent = bodies(&mail, &table, date_and_text);
+        let text = sent[0]["messages"][0]["content"][0]["text"]
+            .as_str()
+            .unwrap();
+        assert!(
+            text.contains("Subject") && !text.contains("lunch"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn the_default_model_standing_in_for_a_route_sees_no_more() {
+        let reply = |model: &str| match model {
+            "cheap" => bail_reply(),
+            _ => date_and_text(model),
+        };
+        let mail = mail_with_logo();
+        let mut table = shop(Handler::Model("cheap".into()));
+        narrow(&mut table, true, true);
+        let sent = bodies(&mail, &table, reply);
+        assert_eq!(models(&sent), ["cheap", MODEL]);
+        assert_eq!(
+            sent[1]["messages"][0]["content"].as_array().unwrap().len(),
+            1
+        );
+        assert_eq!(mail.record().front.not_processed, ["01-logo.png"]);
+    }
+
+    fn bail_reply() -> Value {
+        answer(json!({"text": ""}))
+    }
+
+    #[test]
+    fn processed_records_are_skipped_and_force_keeps_their_labels() {
         let mail = mail();
-        let reply = r#"{"labels": ["receipt"], "event_date": null, "text": "5 EUR"}"#;
+        let first = |_: &Value| Ok(answer(json!({"labels": ["notes"]})));
+        mail.process(None, &first, &[]).unwrap();
+        let fail = |_: &Value| bail!("must not be called");
+        let again = process(&mail.folder, &mail.target, None, false, &fail, &[]);
+        assert!(again.unwrap().is_none());
+
+        let second = |body: &Value| {
+            assert!(!asks_for_labels(body));
+            Ok(date_and_text(MODEL))
+        };
+        process(&mail.folder, &mail.target, None, true, &second, &[]).unwrap();
+        let record = mail.record();
+        assert_eq!(record.front.labels, [Label::Notes]);
+        assert_eq!(record.text, "5 EUR\n");
+    }
+
+    #[test]
+    fn an_old_record_is_not_understood() {
+        let mail = mail();
+        let old = "source: 1a\ndate: 2026-11-29T17:22:46+01:00 (when it was sent)\n\
+                   labels: food\nmodel: m\n\nCroissant\n";
+        fs::create_dir_all(mail.target.parent().unwrap()).unwrap();
+        fs::write(&mail.target, old).unwrap();
+        let fail = |_: &Value| bail!("must not be called");
+        for force in [false, true] {
+            assert!(process(&mail.folder, &mail.target, None, force, &fail, &[]).is_err());
+        }
+        assert_eq!(mail.content(), old);
+    }
+
+    #[test]
+    fn script_writes_the_text_without_a_model() {
+        let mail = mail();
+        let reply = r#"{"event_date": null, "text": "5 EUR"}"#;
         let handler = script(&mail, &format!("echo '{reply}'"));
-        let (models, text) = routed(&mail, handler, good);
-        assert!(models.is_empty());
-        assert!(text.contains("model: script shop.sh\n"));
-        assert!(text.ends_with("\n5 EUR\n"));
+        let sent = bodies(&mail, &shop(handler), good);
+        assert!(sent.is_empty());
+        let record = mail.record();
+        assert_eq!(record.front.processed_by.as_deref(), Some("script shop.sh"));
+        assert_eq!(record.front.labels, [Label::Receipt]);
+        assert_eq!(record.text, "5 EUR\n");
     }
 
     #[test]
@@ -547,11 +1083,172 @@ mod tests {
         for code in ["exit 1", "echo nonsense", "echo '{}'"] {
             let mail = mail();
             let handler = script(&mail, code);
-            let (models, _) = routed(&mail, handler, good);
-            assert_eq!(models, [MODEL], "{code}");
+            let sent = bodies(&mail, &shop(handler), date_and_text);
+            assert_eq!(models(&sent), [MODEL], "{code}");
         }
         let missing = Handler::Script("/nonexistent/script".into());
-        let (models, _) = routed(&mail(), missing, good);
-        assert_eq!(models, [MODEL]);
+        let sent = bodies(&mail(), &shop(missing), date_and_text);
+        assert_eq!(models(&sent), [MODEL]);
+    }
+
+    /// A small made-up picture.
+    fn picture(path: &Path) {
+        let status = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-f", "lavfi", "-i", "color=green:size=32x32"])
+            .args(["-frames:v", "1"])
+            .arg(path)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+
+    /// A made-up mail from the user to themselves: a sandwich and its receipt.
+    fn photos(from: &str) -> Mail {
+        let mail = mail();
+        picture(&mail.folder.join("01-Image_a.jpeg"));
+        picture(&mail.folder.join("02-Image_b.jpeg"));
+        let metadata = json!({
+            "id": "1a", "date": "2026-11-29T12:40:00+01:00",
+            "from": from, "subject": "Your order #7",
+            "attachments": [{"file": "01-Image_a.jpeg", "type": "image/jpeg"},
+                            {"file": "02-Image_b.jpeg", "type": "image/jpeg"},
+                            {"file": "03-c.zip", "type": "application/zip"}]});
+        fs::write(mail.folder.join("metadata.json"), metadata.to_string()).unwrap();
+        mail
+    }
+
+    /// An answer in parts: food in the first picture, a receipt dated
+    /// 2026-11-28 in the second. Labels only if they were asked for.
+    fn in_parts(body: &Value) -> Value {
+        let labels = asks_for_labels_of_parts(body);
+        let part = |file: &str, label: &str, date: Value| {
+            let mut part = json!({"file": file, "event_date": date});
+            if labels {
+                part["labels"] = json!([label]);
+            }
+            part
+        };
+        let reply = json!({
+            "parts": [part("02-Image_b.jpeg", "receipt", json!("2026-11-28")),
+                      part("01-Image_a.jpeg", "food", Value::Null)],
+            "text": "## 01-Image_a.jpeg\nSandwich, 350 kcal (estimated)\n\n\
+                     ## 02-Image_b.jpeg\nSandwich 4.50 EUR\n",
+        });
+        let mut response = answer(json!({}));
+        response["content"][1]["text"] = json!(reply.to_string());
+        response
+    }
+
+    fn asks_for_labels_of_parts(body: &Value) -> bool {
+        let schema = &body["output_config"]["format"]["schema"];
+        let part = &schema["properties"]["parts"]["items"]["properties"];
+        part.get("labels").is_some()
+    }
+
+    #[test]
+    fn a_food_photo_and_a_receipt_become_two_parts() {
+        let mail = photos("me@mail.example");
+        let sent = RefCell::new(Vec::new());
+        let send = |body: &Value| {
+            sent.borrow_mut().push(body.clone());
+            Ok(in_parts(body))
+        };
+        mail.process(None, &send, &shop(Handler::Model("cheap".into())))
+            .unwrap();
+        let sent = sent.into_inner();
+        // No rule: the default model, which sees everything and labels.
+        assert_eq!(models(&sent), [MODEL]);
+        assert!(asks_for_labels_of_parts(&sent[0]));
+        let content = sent[0]["messages"][0]["content"].as_array().unwrap();
+        let kinds: Vec<&str> = content
+            .iter()
+            .map(|b| b["type"].as_str().unwrap())
+            .collect();
+        assert_eq!(kinds, ["text", "image", "text", "image", "text"]);
+        assert_eq!(content[0]["text"], "File: 01-Image_a.jpeg");
+
+        let front = mail.record().front;
+        assert_eq!(front.labels, [Label::Food, Label::Receipt]);
+        assert_eq!(front.labelled_by.as_deref(), Some(MODEL));
+        assert_eq!(front.date, None);
+        assert_eq!(front.not_processed, ["03-c.zip"]);
+        let parts: Vec<(&str, &[Label], Option<&str>)> = front
+            .part
+            .iter()
+            .map(|p| (p.file.as_str(), p.labels.as_slice(), p.date.as_deref()))
+            .collect();
+        assert_eq!(
+            parts,
+            [
+                (
+                    "01-Image_a.jpeg",
+                    [Label::Food].as_slice(),
+                    Some("2026-11-29T12:40:00+01:00")
+                ),
+                (
+                    "02-Image_b.jpeg",
+                    [Label::Receipt].as_slice(),
+                    Some("2026-11-28")
+                ),
+            ]
+        );
+        assert!(
+            mail.content()
+                .contains("\n[[part]]\nfile = \"01-Image_a.jpeg\"\n")
+        );
+        assert!(mail.record().text.starts_with("## 01-Image_a.jpeg\n"));
+    }
+
+    #[test]
+    fn a_rule_labels_every_part_and_the_route_model_gives_dates() {
+        let mail = photos("orders@shop.example");
+        let sent = RefCell::new(Vec::new());
+        let send = |body: &Value| {
+            sent.borrow_mut().push(body.clone());
+            Ok(in_parts(body))
+        };
+        mail.process(None, &send, &shop(Handler::Model("cheap".into())))
+            .unwrap();
+        let sent = sent.into_inner();
+        assert_eq!(models(&sent), ["cheap"]);
+        assert!(!asks_for_labels_of_parts(&sent[0]));
+        let front = mail.record().front;
+        assert_eq!(front.labels, [Label::Receipt]);
+        assert_eq!(front.labelled_by.as_deref(), Some(BY_RULE));
+        for part in &front.part {
+            assert_eq!(part.labels, [Label::Receipt]);
+            assert_eq!(part.labelled_by.as_deref(), Some(BY_RULE));
+        }
+        assert_eq!(front.part[1].date.as_deref(), Some("2026-11-28"));
+    }
+
+    #[test]
+    fn force_keeps_the_labels_of_parts() {
+        let mail = photos("me@mail.example");
+        let send = |body: &Value| Ok(in_parts(body));
+        mail.process(None, &send, &[]).unwrap();
+        let first = mail.record().front;
+        let again = |body: &Value| {
+            assert!(!asks_for_labels_of_parts(body));
+            Ok(in_parts(body))
+        };
+        process(&mail.folder, &mail.target, None, true, &again, &[]).unwrap();
+        assert_eq!(mail.record().front, first);
+    }
+
+    #[test]
+    fn one_picture_is_not_split_into_parts() {
+        let mail = mail();
+        picture(&mail.folder.join("01-a.jpeg"));
+        let metadata = json!({
+            "id": "1a", "date": "2026-11-29T12:40:00+01:00", "from": "me@mail.example",
+            "attachments": [{"file": "01-a.jpeg", "type": "image/jpeg"}]});
+        fs::write(mail.folder.join("metadata.json"), metadata.to_string()).unwrap();
+        let sent = bodies(&mail, &[], good);
+        assert_eq!(models(&sent), [MODEL]);
+        assert!(asks_for_labels(&sent[0]));
+        let front = mail.record().front;
+        assert!(front.part.is_empty());
+        assert_eq!(front.labels, [Label::Food]);
     }
 }

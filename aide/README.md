@@ -13,9 +13,12 @@ Gmail (label "Note to self")
   │  aide unpack   split into parts    offline
   ▼
 ~/.cache/aide/work/<id>/               text, attachments, metadata
-  │  aide process  classify + extract  online: Claude API
+  │  aide label    labels by rule      offline: routes.toml
   ▼
-~/.local/share/aide/records/<id>.txt   one plain-text record per mail
+~/.local/share/aide/records/<id>.txt   front matter, no text yet
+  │  aide process  label + extract     online: Claude API
+  ▼
+~/.local/share/aide/records/<id>.txt   front matter and text, one file per mail
   │
   ▼
 a Claude session                       you ask questions
@@ -34,20 +37,83 @@ replaced on its own.
 - Over Gmail's rate limit it waits and tries again, a few minutes in all.
 - It never changes the mailbox and never deletes local files.
 
-### Classifying and processing: `src/process.rs`
+### Records: `src/record.rs`
 
-Both happen in **one model call per mail**.
+One file per mail, TOML front matter and then the text:
+
+    +++
+    source = "1a2b3c"
+    sent = "2026-11-29T12:40:00+01:00"
+    subject = "Your order #12 is complete!"
+    labels = ["receipt"]
+    labelled_by = "rule"            # "rule", or the model that chose them
+    date = "2026-11-28"             # only once processed
+    processed_by = "claude-haiku-5-5"
+    not_processed = ["02-b.zip"]    # attachments the model never saw
+    +++
+
+    (the text)
+
+- The labels are a fixed list in `Label` (`food`, `receipt`, `notes`). A key
+  aide does not know or a label not in the list is an error when the file is
+  read, so a typo in a hand edit is noticed.
+- `date` is the date stated in the mail, otherwise when it was sent.
+- A file is written whole or not at all.
+- Records of the format before 2026-12-01 are not read. Start again with empty
+  `~/.cache/aide` and `~/.local/share/aide`.
+
+**Several attachments.** When the model is shown two or more attachments, each
+becomes a part with labels and a date of its own, and the mail's `labels` is
+their union (also checked when the file is read). The mail then has no `date`:
+
+    [[part]]
+    file = "01-Image_a.jpeg"
+    labels = ["food"]
+    date = "2026-11-29T12:40:00+01:00"   # when it was sent
+    labelled_by = "claude-sonnet-5-5"
+
+    [[part]]
+    file = "02-Image_b.jpeg"
+    labels = ["receipt"]
+    date = "2026-11-28"                  # stated on the receipt
+    labelled_by = "claude-sonnet-5-5"
+
+The text then has a heading line `## <file>` for each part, so it can be split
+again. `file` names a file in the work folder, which is a disposable cache; the
+raw mail is the real source.
+
+### Labelling by rule: `src/label.rs`
+
+`aide label` reads each mail's sender and subject, and writes the front matter
+with the labels of the matching route, or `labels = []`. It only fills empty
+labels: labels set by a rule, a model or by hand stay, and so does the text. It
+is safe to run again after adding a rule.
+
+### Processing: `src/process.rs`
+
+**One model call per mail**, or one script run.
+
+| The record | Result |
+|---|---|
+| labels set by a rule | the route's model (or script), asked only for date and text |
+| labels empty | the default model (Sonnet), asked for labels, date and text |
+| the route's model fails or answers unusably | Sonnet writes date and text; the rule's labels stay |
+| `processed_by` present | skipped |
 
 | What | Where |
 |---|---|
-| the labels (`food`, `receipt`, `notes`) | `Label` |
 | what a record contains, and the rules (dates, groceries, brevity) | `src/instructions.txt` |
-| the shape of the model's answer | `schema()` and `Answer` |
+| what is asked for | `plan()` and `Ask` |
+| the shape of the model's answer | `schema()`, `Whole` and `Split` |
 | what is sent to the model | `request()` |
 | the model used | `routes.toml`, otherwise `MODEL`; or `--model` |
-| the layout of a record | `record()` |
+| how the answer goes into the record | `fill()` |
 
-A mail that already has a record is skipped.
+- Without a record yet, `aide process` labels the mail first, as `aide label`
+  does, so one command still works.
+- A failed call leaves the file as `aide label` made it.
+- When a sender has routes but none matches the subject, `aide process` says
+  so, so that a changed subject format is noticed.
 
 ### Supporting parts
 
@@ -55,7 +121,7 @@ A mail that already has a record is skipped.
 |---|---|
 | `src/main.rs` | the command line; calls into the modules below |
 | `src/unpack.rs` | splits a mail into `message.txt`, `metadata.json` (with the headers that link a reply to its thread) and its attachments, byte for byte |
-| `src/routes.rs` | picks a sender's model or script from `routes.toml` |
+| `src/routes.rs` | finds the route for a sender and subject in `routes.toml` |
 | `src/images.rs` | turns photos upright and downscales them before they are sent |
 | `src/claude.rs` | `send()`, the only code that talks to a model |
 | `src/files.rs` | where things live, how files are written (whole or not at all, owner only), and how other programs are run |
@@ -74,6 +140,8 @@ plain to involved:
 | `src/files.rs` | `Result` and `?`, ownership of paths and bytes, threads |
 | `src/images.rs` | `Option` and `?` for parsing bytes that may be damaged |
 | `src/routes.rs` | `serde` decoding TOML into types; an `enum` that carries data |
+| `src/record.rs` | `serde` both ways: a struct written as TOML and read back |
+| `src/label.rs` | a small command built from the modules above |
 | `src/claude.rs` | one HTTP request from start to end |
 | `src/fetch.rs` | structs for JSON, passing a function so tests can fake the network |
 | `src/process.rs` | traits derived for types, `dyn Fn`, falling back on an error |
@@ -131,54 +199,81 @@ signed in to the account that has the mails:
 
     aide fetch
     aide unpack
+    aide label
     aide process
+
+`aide label` is optional: `aide process` labels what has no record yet.
 
 Then ask questions:
 
     cd ~/.local/share/aide/records && claude
+
+Tell the question session that a record with front matter but no text (no
+`processed_by`) is a mail not processed yet: while there are any, totals are
+incomplete.
 
 - The first `aide fetch` opens the browser to approve **read-only** mail access and
   keeps the token in `~/.config/aide/token.json`. Delete that file to sign in
   again; revoke access at <https://myaccount.google.com/permissions>.
 - `aide unpack [file.eml ...]` handles only those mails. Mails already unpacked
   are skipped; `--force` replaces them. `--work DIR` writes elsewhere.
-- `aide process [folder ...]` handles only those folders. `--force` replaces
-  existing records, **including any edits you made**. `--records DIR` writes
-  elsewhere, which is handy for comparing models.
+- `aide label [folder ...]` and `aide process [folder ...]` handle only those
+  folders. `--records DIR` writes elsewhere, which is handy for comparing
+  models.
+- `aide process` skips records that have `processed_by`. `--force` redoes their
+  date and text, **replacing any edits you made to the text**; the labels stay.
 
 To try the steps without touching your own folders:
 
     aide unpack --work /tmp/aide/work
     aide process --records /tmp/aide/records /tmp/aide/work/<id>
 
-### Choosing a model per sender
+### Rules for known senders
 
-`routes.toml` gives the mails of a sender to another model, or to a script. The
-one in this folder is built into the program. To change routes without
-rebuilding, copy it to `~/.config/aide/routes.toml`, which then replaces it:
+`routes.toml` gives the mails of a known sender their labels, and a model or
+script that writes the text. The one in this folder is built into the program.
+To change routes without rebuilding, copy it to `~/.config/aide/routes.toml`,
+which then replaces it:
 
     [[route]]
-    from = "noreply@steampowered.com"   # or "@domain" for everyone there
-    model = "claude-haiku-5-5"          # or: script = "scripts/shop"
+    from    = "noreply@steampowered.com"             # or "@domain"
+    subject = ["Thank you for your Steam purchase!"] # optional
+    labels  = ["receipt"]
+    model   = "claude-haiku-5-5"                     # or: script = "scripts/shop"
+    process = ["headers", "body"]                    # optional
 
-- Steam and Amazon.de order mails go to Haiku. Everything else uses the default.
-- If a route fails (an error, or an unusable answer), the default model handles
-  the mail and `aide process` says so. A wrong but well-formed answer is not
-  noticed.
-- A script is run with the unpacked mail's folder as its only argument. It
-  prints JSON with `labels` (a list), `event_date` (a string or null) and `text`,
-  and exits with 0.
-- `--model` ignores the routes. Routes apply to mails processed from then on;
-  use `--force` to redo a record.
+- `from` and `subject` must both match. `subject` is a list of prefixes; a
+  subject matches when it starts with one of them, ignoring case and spaces at
+  either end. Nothing else: no wildcards or patterns. Without `subject`, any
+  subject matches. A different kind of mail from the same sender falls through
+  to the default model.
+- `labels` is required: the labels the mail gets.
+- `process` says what the model sees: `headers` (the date and subject), `body`
+  (the text of the mail) and `attachments` (each one a model can read; the
+  others are still named under `not_processed`). Without it, all three. An
+  empty list or another value is an error. A route can only narrow what is sent,
+  so a forged sender gets at most its own mail mislabelled or left out.
+- Steam, GOG and Amazon.de order mails go to Haiku, with headers and body only.
+  Everything else uses the default.
+- If a route fails (an error, or an unusable answer), the default model writes
+  the text, the rule's labels stay, and `aide process` says so. For a model
+  route it sees no more than the route allows. A wrong but well-formed answer
+  is not noticed.
+- A script is run with the unpacked mail's folder as its only argument and
+  ignores `process`. It prints JSON with `event_date` (a string or null) and
+  `text`, and exits with 0. The labels come from the route.
+- `--model` ignores the routes; labels already in a record still count. Routes
+  apply to mails processed from then on; use `--force` to redo a record.
 
 ## Things to know
 
 - **Privacy:** the text, photos and PDFs of each mail go to the Claude API, which
-  costs money. Other attachments are not sent, and the record names them. A
-  question session sends whatever it reads, too.
-- **Dates:** a record's `date` is the one stated in the caption or a picture.
-  Without one it is when the mail was sent: pictures are taken right before
-  eating or right after buying.
+  costs money, unless a route's `process` leaves some out. Other attachments are
+  not sent, and the record names them. A question session sends whatever it
+  reads, too.
+- **Dates:** a record's (or a part's) `date` is the one stated in the caption or
+  a picture. Without one it is when the mail was sent: pictures are taken right
+  before eating or right after buying.
 - **Estimates:** nutrition figures marked "estimated" are rough and vary between
   runs.
 - **Safety fallback:** if a safety filter declines a mail, the default model lets

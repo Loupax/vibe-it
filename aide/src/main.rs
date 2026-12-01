@@ -7,7 +7,9 @@ mod fetch;
 mod files;
 mod gauth;
 mod images;
+mod label;
 mod process;
+mod record;
 mod routes;
 mod unpack;
 
@@ -40,7 +42,9 @@ enum Command {
     },
     /// Split mails into their text, attachments and metadata.
     Unpack(unpack::Options),
-    /// Have a model write one record per unpacked mail.
+    /// Label unpacked mails from routes.toml, offline. Labels already set stay.
+    Label(label::Options),
+    /// Have a model or script write the text of each mail's record.
     Process(process::Options),
 }
 
@@ -65,6 +69,7 @@ fn run(command: Command) -> Result<ExitCode> {
             fetch::run(&label, &dir)?;
         }
         Command::Unpack(options) => return unpack::run(options),
+        Command::Label(options) => return label::run(options),
         Command::Process(options) => return process::run(options),
     }
     Ok(ExitCode::SUCCESS)

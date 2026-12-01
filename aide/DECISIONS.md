@@ -58,3 +58,45 @@ layer once it's implemented." `fetch` downloads the mails under the label again
 (`raw/<id>.eml`), and `metadata.json` keeps `in_reply_to` and `references`
 next to `message_id`. These are standard mail headers, so grouping needs no
 Gmail calls. Until then each mail has its own record, replies included.
+
+## 2026-12-01: labels from rules, routes limit what the model sees, parts (#780)
+
+A test re-did shop order mails with the other model: amounts and dates agreed,
+but Haiku labelled two order confirmations `notes`, listed included discounts
+as further deductions, and paired order numbers by position. Issue #780: "Labels
+come from rules for known senders, with Sonnet as the fallback. A route says
+what the model gets to see."
+
+- Records are TOML front matter plus text, read with the TOML parser aide
+  already has. The label list stays fixed in the code and is checked on read.
+- `aide label` fills empty labels from routes.toml (`from` and `subject`
+  prefixes), offline, and never changes labels or text already there.
+- A rule-labelled mail's route model is asked for date and text only; a mail
+  without labels goes to Sonnet for labels, date and text.
+- A route's `process` (headers, body, attachments) only narrows what is sent.
+- A mail with several attachments shown gets parts with labels and dates of
+  their own; the mail's labels are their union.
+- The instructions count order confirmations as receipts, mark included
+  discounts as included, and say when order numbers cannot be paired.
+- No backwards compatibility: the user purges `~/.cache/aide` and
+  `~/.local/share/aide` and starts again, so there is no code for the old
+  record format.
+
+Not in the issue, decided while building it:
+
+- `labels` is required on every route: labelling is the point of a rule, and a
+  mail without labels goes to Sonnet anyway.
+- An empty `subject` list, or an empty prefix, is an error (it would match
+  nothing, or everything).
+- The default model standing in for a failed model route sees no more than the
+  route's `process` allows. Script routes ignore `process`, so their stand-in
+  sees everything.
+- Parts are made only when the model is shown two or more attachments. Then the
+  mail has no `date` of its own; each part has one.
+- The text of a mail in parts must have a `## <file>` line per part, or the
+  answer is unusable.
+- Mail-level labels that differ from the union of the parts make the file
+  unreadable, like an unknown label.
+- With `process` leaving out attachments, the model is not told their names
+  either; the record still lists them under `not_processed`.
+- A script prints `event_date` and `text`; its labels come from the route.
