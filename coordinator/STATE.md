@@ -732,3 +732,5 @@ Also fixed in #729: stale Ctrl+Shift page modifiers after Ctrl-^ cancelled plain
 - 2026-12-01 #791 AD-LABEL merged (82f7287); coordinator re-ran cargo test (73 ok), clippy, fmt; closes #780. Waiting-on-you: purge + first run (replaces the AD-THREAD check, reverted in #788). No agents running.
 
 - 2026-12-02 session start (local machine). No ready issues, no open PRs, no agents. All open items are USER/WAITING/PARKED/optional. CEF 156.0.32 released: C-H264-REBUILD marked WAITING FOR USER (20G cap was approved for C-H264-BUILD only; cef crate 156.0.32 not yet published). Hourly issue check job recreated.
+
+- 2026-12-02 second session start (local). No ready issues, no open PRs, no READY items. Removed leftover worktrees/branches of merged #754/#755/#756. Hourly issue check recreated (:17).
