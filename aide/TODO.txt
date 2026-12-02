@@ -13,37 +13,6 @@ is approved yet: never schedule one that says WAITING FOR USER.
 
 
 
-- [ ] AD-AMAZON [M] [WIP] MERGE WHEN AD-VIEW IS DONE (user, 2026-12-02), THEN AD-VIEW Read Amazon.de order mails with a parser built into aide, no model
-      (user, 2026-12-02; DECISIONS.md "Amazon.de order mails are read by a parser"). Route key
-      `parser = "amazon.de"` beside `model` (the stand-in) and `process`; parser -> route model
-      (same view) -> Sonnet (same view). All or nothing; several orders per mail handled. Failure
-      is loud (stderr line, `parser_failed` in the record, run summary, non-zero exit). The per-mail
-      line names what handled it. `aide process --check-parser`: per cached mail "read" or "failed:
-      <reason>", no content, no API call, writes nothing. Layout from the user's scrubbed samples
-      (never committed); tests with made-up mails in English, German and "Ordered:" forms.
-      FIX (user, 2026-12-02, same PR #792; coverage was 204/321, every failure was the mail's own gap):
-      F1 Unexplained total: items and total both present but disagreeing (93 mails: shipping or a
-         coupon the mail never shows, in text or HTML) is READ, not failed. Per order, one text line:
-         "Total <T> EUR differs from the items (<S> EUR) by <+/-D> EUR; the mail does not say why".
-         No model call, no loud warning. Shipping/discount/VAT lines the mail does show still count.
-      F2 No item list: older figures-only summaries (24 mails) are READ when the order number and the
-         total are found. The text gives every figure the mail shows (item subtotal, delivery,
-         promotion, subtotal before VAT, VAT, total), payment method, and "Items not listed in the
-         mail; the subject names "<name as written>" and <N> more" (or "Items not listed in the mail."
-         when the subject names none). Ads ("Customers Who Bought...", "Inspired by your search
-         history") are never items.
-      F3 "N x <name>" in the older layout (5 mails): quantity N, name without the prefix. Find from
-         the mails (text, HTML, subject) whether the price shown is for one or for the line; if they
-         cannot tell, write the price as shown with "price for one or for all N not stated" and do
-         not multiply. Record the finding in DECISIONS.md.
-      F4 Still a loud failure: no order number, no total, an unrecognised layout, orders that cannot
-         be paired, an amount that cannot be read. --check-parser prints "read", "read: total
-         differs", "read: items not listed" or "failed: <reason>"; the run summary counts each.
-      F6 (user, 2026-12-02) A mail with totals but no item list stays `receipt`, and its text says
-         "Items: unknown" instead of any line from the subject (replaces F2's subject lines and the
-         "the subject says N items" variant). --check-parser and the summary say "items unknown".
-      F5 Tests with made-up mails for F1..F4; README and DECISIONS updated; --check-parser on the
-         downloaded mails reported as counts only (expected: all 321 read, or each failure explained).
 
 - [ ] AD-VIEW [M] [WIP] (user, 2026-12-02: "an easy way to visualize our work ... a web ui that shows
       the raw emails along with their labeling and processed results", to find patterns in the mails)
