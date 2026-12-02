@@ -249,3 +249,6 @@ subject starts with "Ordered"." The Gmail label now holds 88 Amazon.de mails, al
 "Ordered: ...". The route's subject list becomes `["Ordered:"]`; other Amazon.de
 subjects get the default path and the "known sender, unknown subject" warning.
 GOG and Steam routes stay as they are.
+- (later, 2026-12-02) Live run on the user's mail after #794: the 88 Amazon.de
+  "Ordered:" mails were written by the parser, the other 19 by Sonnet. User: "I think
+  I'm happy with this, even those with the mismatch cost total are the best we can get."
