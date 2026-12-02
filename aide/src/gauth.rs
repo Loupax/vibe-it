@@ -95,7 +95,7 @@ pub fn post_token(fields: &Fields) -> Result<Tokens> {
 }
 
 /// 48 random bytes as URL-safe text.
-fn random_token() -> Result<String> {
+pub fn random_token() -> Result<String> {
     let mut bytes = [0u8; 48];
     getrandom::fill(&mut bytes).map_err(|e| anyhow!("no random numbers: {e}"))?;
     Ok(BASE64_URL_SAFE_NO_PAD.encode(bytes))

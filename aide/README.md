@@ -128,6 +128,7 @@ is safe to run again after adding a rule.
 | `src/images.rs` | turns photos upright and downscales them before they are sent |
 | `src/claude.rs` | `send()`, the only code that talks to a model |
 | `src/files.rs` | where things live, how files are written (whole or not at all, owner only), and how other programs are run |
+| `src/view/` | `aide view`: the local page over the mails (below); its HTML, CSS and JavaScript are built into the program |
 
 The instructions and `routes.toml` are built into the program, so rebuild after
 changing them.
@@ -150,6 +151,7 @@ plain to involved:
 | `src/process.rs` | traits derived for types, `dyn Fn`, falling back on an error |
 | `src/gauth.rs` | a custom error type, a tiny web server, closures |
 | `src/unpack.rs` | recursion over a tree, borrowing and lifetimes (`'a`), `Cow` |
+| `src/view/` | a small web server on `std::net`, threads sharing state with `Arc` |
 
 `cargo doc --document-private-items --open` shows the comments as web pages.
 
@@ -230,6 +232,55 @@ To try the steps without touching your own folders:
 
     aide unpack --work /tmp/aide/work
     aide process --records /tmp/aide/records /tmp/aide/work/<id>
+
+### Looking through the mails: `aide view`
+
+    aide view
+
+prints an address such as `http://127.0.0.1:41215/<token>/` and opens it in
+the browser (`--no-open` only prints it). Ctrl-C stops it. The page lists every
+mail aide has, newest first: date, sender, subject, labels, `labelled_by`,
+`processed_by`, how far aide got (not unpacked, unpacked, labelled, processed)
+and the outcome:
+
+- for a mail whose route has a parser: `read`, `read: total differs`, `read:
+  items unknown` or `failed: <reason>`. The failure a record keeps wins;
+  otherwise the parser is run on the mail in memory, as `aide process
+  --check-parser` does, also for mails not processed yet;
+- for the others: `processed`, `not processed` or `not unpacked`.
+
+Filter by sender, label, handler (`processed_by`), outcome and free text (the
+subject, sender, order numbers, the text aide extracted and the record's
+text); sort by date; group by subject (without "Re:" and the like) or by order
+number, to see the same subject or order in several mails. The filters are
+kept in the address, so Back from a mail keeps them.
+
+A mail's page shows its headers, the text aide extracted (`message.txt`), the
+HTML part, its attachments by name, a link to it in Gmail, and beside it the
+record: its front matter and text, as in the file.
+
+It only reads: it unpacks nothing, writes nothing, and never calls Gmail or a
+model. A mail not unpacked yet is taken apart in memory from
+`~/.cache/aide/raw/<id>.eml`; a mail missing from some of the three places is
+shown with what there is. `--raw`, `--work`, `--records` and `--routes` read
+other folders.
+
+What keeps it private:
+
+- It listens on 127.0.0.1 only, on a port the system picks, and answers only
+  addresses that start with the random token printed, so neither another user
+  of the machine nor a web page can guess them.
+- It answers only GET, and only when the browser asked for 127.0.0.1 or
+  localhost with that port, so a web page cannot reach it under a name of its
+  own (DNS rebinding).
+- What comes from a mail is untrusted. The list puts it on the page as text
+  only, and the mail's page escapes it. The HTML part is shown in a sandboxed
+  frame without scripts, under a Content-Security-Policy that loads nothing
+  from anywhere: no tracking pixels, no fonts, no styles from elsewhere. Images
+  the mail carries itself (`cid:`) are shown; scripts, forms, frames and event
+  attributes are taken out first as well. A link in the mail opens only when
+  clicked.
+- The pages send no referrer, so a link clicked does not reveal the address.
 
 ### Rules for known senders
 

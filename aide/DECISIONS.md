@@ -198,3 +198,46 @@ Not in the issue, decided while building it:
   the exit status; only failures do.
 - Coverage after the fix, on the downloaded mails: 321 of 321 read; 205
   plainly, 92 with a total that differs, 24 with items unknown; none failed.
+
+## 2026-12-02: `aide view`, a local read-only page (AD-VIEW)
+
+User: "an easy way to visualize our work ... a web ui that shows the raw emails
+along with their labeling and processed results", to find patterns in the
+mails. Read-only, on this machine only, never published.
+
+Not in the request, decided while building it:
+
+- No new crate. The server is `std::net` with a thread per connection (a
+  browser opens connections it may not use, so one at a time would stall),
+  like the sign-in server in `gauth.rs`. The token comes from `getrandom`, as
+  for the sign-in; the HTML part is cleaned with `html5gum`, which `unpack`
+  already uses.
+- The token is the first part of the path (`/<token>/...`), not a query, so
+  the page's own links, script and frame carry it without code. A wrong token
+  is a plain 404. A Host other than 127.0.0.1 or localhost with the port is a
+  403, before anything else.
+- The list is one JSON request built on every page load (about 0.15 s for 500
+  made-up mails in a debug build), filtered, sorted and grouped in the browser.
+  The free text search covers up to 20,000 characters of each text. The mail
+  page is written in Rust, with every value escaped, and needs no script.
+- The HTML part is served on its own address under a policy of
+  `default-src 'none'` with images only as `data:` and inline styles, and the
+  `sandbox` directive, and shown in an `<iframe sandbox="">`. It is also cleaned
+  before it is served: scripts, frames, objects, forms, meta, link and base
+  elements, event attributes, `srcset`, `ping` and script links are taken out,
+  and anything that loads (`src`, `background`, ...) is kept only for the
+  mail's own `cid:` images, which become `data:` URLs. The policy alone would
+  block the loads; the cleaning keeps them from being tried.
+- The outcome: a parser failure kept in a processed record wins; otherwise a
+  mail whose route has a parser is read by it in memory, processed or not, as
+  `--check-parser` does. Other mails say `processed`, `not processed` or `not
+  unpacked`. The stage (not unpacked, unpacked, labelled, processed) is a
+  column of its own.
+- Order numbers for grouping: Amazon's `123-1234567-1234567` anywhere, and a
+  number after "order", "Bestellung" or "Bestellnummer" followed by "#", ":",
+  "no." and the like, in the subject, the text aide extracted and the record's
+  text.
+- A mail is listed if any of the three places has it. Only names of letters,
+  digits, `-` and `_` count as ids, so an id is safe in a path and an address.
+- `unpack` was split so the same code takes a mail apart in memory
+  (`unpack::read`) and on disk; parsers got `read_text` for text in memory.

@@ -174,7 +174,7 @@ pub fn table(path: Option<&Path>) -> Result<Vec<Route>> {
 }
 
 /// The address in a From header, in lower case.
-fn address(sender: &str) -> Option<String> {
+pub fn address(sender: &str) -> Option<String> {
     let header = format!("From: {}\r\n\r\n", sender.replace(['\r', '\n'], " "));
     let message = MessageParser::default().parse_headers(&header)?;
     Some(message.from()?.first()?.address.as_deref()?.to_lowercase())
