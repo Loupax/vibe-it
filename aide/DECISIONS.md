@@ -140,3 +140,7 @@ than one order, we should tweak our script to be able to handle them."
   items are not listed. A failure now means the parser does not understand the mail,
   which is what the loud warning is for. Also fixed: "N x" quantities in the older
   layout (F3).
+- (later, 2026-12-02) A mail with totals but no item list: "classify them as unknown".
+  Asked what that means, the user chose: it stays `receipt` (the totals count toward
+  spending) and the text says "Items: unknown", with nothing taken from the subject
+  (AD-AMAZON F6, replacing F2's subject lines).

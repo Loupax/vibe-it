@@ -39,6 +39,9 @@ is approved yet: never schedule one that says WAITING FOR USER.
       F4 Still a loud failure: no order number, no total, an unrecognised layout, orders that cannot
          be paired, an amount that cannot be read. --check-parser prints "read", "read: total
          differs", "read: items not listed" or "failed: <reason>"; the run summary counts each.
+      F6 (user, 2026-12-02) A mail with totals but no item list stays `receipt`, and its text says
+         "Items: unknown" instead of any line from the subject (replaces F2's subject lines and the
+         "the subject says N items" variant). --check-parser and the summary say "items unknown".
       F5 Tests with made-up mails for F1..F4; README and DECISIONS updated; --check-parser on the
          downloaded mails reported as counts only (expected: all 321 read, or each failure explained).
 
