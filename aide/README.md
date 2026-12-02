@@ -280,42 +280,53 @@ A failure never sends more of the mail than the route allows. An unknown
 parser name, or a parser on a route without a model, is an error when the
 routes are read.
 
-A parser is all or nothing: the order numbers, every item with its price, the
-total and the currency, and the figures add up (shipping, discounts and VAT
-shown in the mail count). Otherwise it fails with a short reason that quotes
-nothing from the mail. The text it writes has the vendor, the order date if
-the mail states one (then also the record's `date`), each order number with
-its items, one per line with the price, the shipping, discounts and VAT shown,
-the total, and the payment method if stated. With several orders in a mail,
-each item is put under its own order's number; a layout it cannot pair is a
-failure.
+A parser reads what the mail has, or fails: the order number(s), a total and
+the currency, every item listed with its price, and figures that agree with
+each other. The text it writes has the vendor, the order date if the mail
+states one (then also the record's `date`), each order number with its items,
+one per line with the price ("3 at 2.00 EUR each: 6.00 EUR" with a quantity),
+every figure the mail shows (item subtotal, shipping, discounts, subtotal
+before VAT, VAT), the total, and the payment method if stated. With several
+orders in a mail, each item is put under its own order's number.
 
-A parser's failure is loud, also when the stand-in succeeds:
+Two gaps in a mail itself are read and said in the text, not failed, since a
+model reading the same mail would not know more either:
+
+- **total differs:** the total is not what the items, shipping and discounts
+  shown add up to (Amazon leaves out a coupon or the shipping at times). That
+  order's total line reads `Total 18.81 EUR differs from the items (19.80 EUR)
+  by -0.99 EUR; the mail does not say why`.
+- **items not listed:** an order summary with figures only. The text says
+  `Items not listed in the mail`, with what the subject says of them: a name
+  as written and how many more, or how many items.
+
+A failure means the parser does not understand the mail: no order number, no
+total, a layout it does not know, orders it cannot pair with their items, an
+amount it cannot read, or figures that contradict each other. The reason
+quotes nothing from the mail. A failure is loud, also when the stand-in
+succeeds:
 
 - a line on stderr naming the mail and the reason,
 - `parser_failed = "<reason>"` in the record (gone once a parser reads it),
 - under each record written, the line naming what wrote it, such as
-  `by parser amazon.de, no model` or
-  `by claude-haiku-5-5 (parser amazon.de failed: <reason>): ... tokens`,
-- a count at the end of the run, and
+  `by parser amazon.de, no model`, `by parser amazon.de (total differs), no
+  model` or `by claude-haiku-5-5 (parser amazon.de failed: <reason>): ...
+  tokens`,
+- a count at the end of the run, which also counts each kind of gap, and
 - the exit status: 1 if a mail could not be processed, 2 if a parser failed,
-  3 for both.
+  3 for both. Gaps do not change it.
 
 To see how a parser does on the mails you have, without a model or writing
 anything:
 
     aide process --check-parser
 
-prints `<id>: read` or `<id>: failed: <reason>` for each unpacked mail whose
-route has a parser, and exits with 2 if any failed.
+prints `<id>: read`, `<id>: read: total differs`, `<id>: read: items not
+listed` or `<id>: failed: <reason>` for each unpacked mail whose route has a
+parser, counts each at the end, and exits with 2 if any failed.
 
 The Amazon.de parser knows two layouts, described at the top of
 `src/parsers/amazon_de.rs`; every place that knows them is marked `LAYOUT:`.
-Some mails cannot be read by any parser, and their model fills in:
-
-- a total that is not the sum of the items, with no shipping or discount line
-  to explain it (Amazon leaves out a coupon or the shipping at times),
-- an order summary that lists no items.
 
 ## Things to know
 

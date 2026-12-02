@@ -168,12 +168,34 @@ Not in the issue, decided while building it:
 - With VAT shown (older order summaries), the subtotal and shipping are before
   VAT: the total must be the amount before VAT plus the VAT, and the items
   (which include VAT) must lie between the subtotal and the total.
-- A total that is not the sum of the items, with no line saying why, fails
-  (about 30% of the mails: Amazon leaves out a coupon or the shipping). The
-  reason says so, so these are told apart from layouts the parser does not
-  know.
+- (Superseded by F1 and F2 below.) A total that is not the sum of the items
+  failed at first, and so did an order summary without items.
 - `--check-parser` exits with 2 when a parser failed; `aide process` exits with
   1 for a mail it could not process, 2 for a parser failure, 3 for both.
 - stdout of `aide process` stays one record path per line, for scripts; what
   wrote each record goes on the stderr line under it, where the token counts
   were.
+- F1, F2 (the fix): the gaps are read. The figures the mail shows still must
+  agree with each other: with VAT shown, the amount before VAT plus the VAT
+  must be the total, and items listed must agree with an item subtotal;
+  otherwise it is a failure. The difference line compares the total with the
+  items plus the shipping and minus the discounts shown.
+- F2: the subject is the only place that names items left out. Besides a name
+  and how many more, some subjects only count them ("order #... of 4 items");
+  the text then says "the subject says 4 items" rather than nothing (not in
+  the item's wording, which only covers names). Every figure the mail shows is
+  written, in every order, not only for summaries.
+- F3: in the older layout "3 x Name" is a quantity, and the price shown is for
+  one. Five of the downloaded mails have such items; neither their text, nor
+  their HTML (which has no quantity lines in this layout), nor their subjects
+  say which it is. The figures do: in one mail the items add up to the total
+  exactly only with price times quantity, and in the other four price times
+  quantity comes closer to the total than the price taken for the whole line.
+  The newer layout gives the price of one too. So the parser multiplies, and
+  writes "3 at 2.00 EUR each: 6.00 EUR". A "Quantity:" line in the older layout
+  is a layout it does not know: a failure.
+- F4: an amount next to "EUR" that cannot be read as a number is a failure
+  rather than text, so an item is never dropped quietly. Gaps do not change
+  the exit status; only failures do.
+- Coverage after the fix, on the downloaded mails: 321 of 321 read; 205
+  plainly, 92 with a total that differs, 24 with items not listed; none failed.

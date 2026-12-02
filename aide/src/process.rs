@@ -27,7 +27,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::label;
-use crate::parsers::{Parsed, Parser};
+use crate::parsers::{Gap, Parsed, Parser};
 use crate::record::{Label, Part, Record, sorted};
 use crate::routes::{self, Handler, Route, View};
 use crate::unpack::{Attachment, Metadata};
@@ -375,6 +375,8 @@ struct Done {
     skipped: Vec<String>,
     answer: Answer,
     usage: Value,
+    /// Gaps in the mail a parser read and said in the text.
+    gaps: Vec<Gap>,
 }
 
 /// Have a model read the mail.
@@ -396,6 +398,7 @@ fn ask(
         skipped,
         answer,
         usage: response["usage"].clone(),
+        gaps: Vec::new(),
     })
 }
 
@@ -424,6 +427,7 @@ fn follow(
                 skipped: Vec::new(),
                 answer,
                 usage: Value::Null,
+                gaps: Vec::new(),
             })
         }
     }
@@ -452,6 +456,7 @@ fn from_parser(parser: Parser, parsed: Parsed, view: View, metadata: &Metadata) 
             text: parsed.text,
         },
         usage: Value::Null,
+        gaps: parsed.gaps,
     }
 }
 
@@ -466,6 +471,7 @@ struct ParserFailure {
 struct Written {
     by: String,
     usage: Value,
+    gaps: Vec<Gap>,
 }
 
 /// Put an answer into the record. Labels it was not asked for stay.
@@ -561,7 +567,7 @@ fn process(
     let mut routed = None;
     if let Some(route) = route {
         if let Some(parser) = route.parser {
-            match parser.read(folder) {
+            match parser.read(folder, metadata.subject.as_deref()) {
                 Ok(parsed) => routed = Some(from_parser(parser, parsed, route.view, &metadata)),
                 Err(reason) => {
                     eprintln!(
@@ -604,6 +610,7 @@ fn process(
     let written = Written {
         by: done.by.clone(),
         usage: done.usage.clone(),
+        gaps: done.gaps.clone(),
     };
     fill(&mut record, &metadata, done);
     record.front.parser_failed = parser_failed.as_ref().map(|f| f.reason.clone());
@@ -615,7 +622,7 @@ fn process(
 /// they read it. Nothing from the mail is printed, no model is asked and
 /// nothing is written.
 fn check(table: &[Route], folders: &[PathBuf]) -> ExitCode {
-    let (mut read, mut failed, mut errors) = (0, 0, 0);
+    let (mut read, mut failed, mut errors) = (Read::default(), 0, 0);
     for folder in folders {
         let metadata = match label::metadata(folder) {
             Ok(metadata) => metadata,
@@ -630,10 +637,10 @@ fn check(table: &[Route], folders: &[PathBuf]) -> ExitCode {
         let Some(parser) = route.and_then(|route| route.parser) else {
             continue;
         };
-        match parser.read(folder) {
-            Ok(_) => {
-                println!("{}: read", metadata.id);
-                read += 1;
+        match parser.read(folder, metadata.subject.as_deref()) {
+            Ok(parsed) => {
+                println!("{}: {}", metadata.id, read_as(&parsed.gaps));
+                read.count(&parsed.gaps);
             }
             Err(reason) => {
                 println!("{}: failed: {reason}", metadata.id);
@@ -641,8 +648,44 @@ fn check(table: &[Route], folders: &[PathBuf]) -> ExitCode {
             }
         }
     }
-    eprintln!("{read} read by a parser, {failed} failed, {errors} errors");
+    eprintln!("{}, {failed} failed, {errors} errors", read.summary());
     exit_status(errors > 0, failed > 0)
+}
+
+/// "read", or "read: " and the gaps in the mail.
+fn read_as(gaps: &[Gap]) -> String {
+    if gaps.is_empty() {
+        return "read".to_string();
+    }
+    let names: Vec<&str> = gaps.iter().map(|gap| gap.name()).collect();
+    format!("read: {}", names.join(", "))
+}
+
+/// Mails a parser read, and the gaps among them.
+#[derive(Default)]
+struct Read {
+    mails: usize,
+    total_differs: usize,
+    items_not_listed: usize,
+}
+
+impl Read {
+    fn count(&mut self, gaps: &[Gap]) {
+        self.mails += 1;
+        for gap in gaps {
+            match gap {
+                Gap::TotalDiffers => self.total_differs += 1,
+                Gap::ItemsNotListed => self.items_not_listed += 1,
+            }
+        }
+    }
+
+    fn summary(&self) -> String {
+        format!(
+            "{} read by a parser ({} total differs, {} items not listed)",
+            self.mails, self.total_differs, self.items_not_listed
+        )
+    }
 }
 
 /// 1 when a mail could not be processed, 2 when a parser failed, 3 for both.
@@ -653,6 +696,10 @@ fn exit_status(failed: bool, parser_failed: bool) -> ExitCode {
 /// The line under each record written: what wrote it.
 fn handled(written: &Written, parser_failed: Option<&ParserFailure>) -> String {
     let mut line = format!("by {}", written.by);
+    if !written.gaps.is_empty() {
+        let names: Vec<&str> = written.gaps.iter().map(|gap| gap.name()).collect();
+        line.push_str(&format!(" ({})", names.join(", ")));
+    }
     if let Some(failure) = parser_failed {
         let name = failure.parser.name();
         line.push_str(&format!(" (parser {name} failed: {})", failure.reason));
@@ -705,7 +752,7 @@ pub fn run(options: Options) -> Result<ExitCode> {
     if options.check_parser {
         return Ok(check(&table, &folders));
     }
-    let (mut done, mut by_parser, mut skipped, mut failed) = (0, 0, 0, 0);
+    let (mut done, mut by_parser, mut skipped, mut failed) = (0, Read::default(), 0, 0);
     let mut parsers_failed = 0;
     for folder in folders {
         let mut parser_failed = None;
@@ -732,7 +779,7 @@ pub fn run(options: Options) -> Result<ExitCode> {
                 eprintln!("  {}", handled(&written, parser_failed.as_ref()));
                 done += 1;
                 if written.by.starts_with("parser ") {
-                    by_parser += 1;
+                    by_parser.count(&written.gaps);
                 }
             }
             Ok((_, None)) => skipped += 1,
@@ -743,7 +790,8 @@ pub fn run(options: Options) -> Result<ExitCode> {
         }
     }
     eprintln!(
-        "{done} written ({by_parser} by a parser), {skipped} already processed, {failed} failed"
+        "{done} written, {}; {skipped} already processed, {failed} failed",
+        by_parser.summary()
     );
     if parsers_failed > 0 {
         eprintln!("aide: a parser failed on {parsers_failed} mails, named above");
@@ -1332,6 +1380,51 @@ mod tests {
             ExitCode::SUCCESS
         );
         assert!(!good.target.exists() && !bad.target.exists());
+    }
+
+    #[test]
+    fn a_gap_in_the_mail_is_read_said_and_counted_not_failed() {
+        let mail = order_mail(&ORDER.replace("Total\n4.5 EUR", "Total\n8.49 EUR"));
+        let fail = |_: &Value| bail!("must not be called");
+        let mut failure = None;
+        let table = parser_route();
+        let written = process(
+            &mail.folder,
+            &mail.target,
+            None,
+            false,
+            &fail,
+            &table,
+            &mut failure,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(failure, None);
+        assert_eq!(written.gaps, [Gap::TotalDiffers]);
+        assert_eq!(
+            handled(&written, None),
+            "by parser amazon.de (total differs), no model"
+        );
+        let front = mail.record().front;
+        assert_eq!(front.parser_failed, None);
+        assert!(
+            mail.record()
+                .text
+                .contains("by +3.99 EUR; the mail does not say why")
+        );
+        let mut read = Read::default();
+        read.count(&written.gaps);
+        read.count(&[]);
+        assert_eq!(
+            read.summary(),
+            "2 read by a parser (1 total differs, 0 items not listed)"
+        );
+        assert_eq!(read_as(&written.gaps), "read: total differs");
+        assert_eq!(read_as(&[]), "read");
+        assert_eq!(
+            check(&table, std::slice::from_ref(&mail.folder)),
+            ExitCode::SUCCESS
+        );
     }
 
     #[test]

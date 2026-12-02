@@ -20,7 +20,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use super::Parsed;
+use super::{Gap, Parsed};
 
 /// Compile a pattern the first time it is used, then keep it.
 macro_rules! regex {
@@ -45,6 +45,15 @@ impl Money {
         let sign = if self.cents < 0 { "-" } else { "" };
         let cents = self.cents.abs();
         format!("{sign}{}.{:02} {}", cents / 100, cents % 100, self.currency)
+    }
+
+    /// With a sign either way: "+3.99 EUR", "-0.99 EUR".
+    fn show_signed(self) -> String {
+        if self.cents < 0 {
+            self.show()
+        } else {
+            format!("+{}", self.show())
+        }
     }
 }
 
@@ -98,20 +107,21 @@ enum Form {
 }
 
 /// The amounts in a line, written the layout's way. Others, such as "€250"
-/// in a product's name, are part of the text.
-fn amounts(line: &str, form: Form) -> Vec<Found> {
+/// in a product's name, are part of the text. A number next to the currency
+/// that is not one, such as "EUR 1.23.4", is a failure.
+fn amounts(line: &str, form: Form) -> Result<Vec<Found>, String> {
     let (pattern, sign, symbol, number) = match form {
         Form::CurrencyFirst => (regex!(r"(-)?(EUR)\s?(\d[\d.,]*)"), 1, 2, 3),
         Form::CurrencyLast => (regex!(r"(-)?\b(\d[\d.,]*)\s?(EUR)\b"), 1, 3, 2),
     };
     pattern
         .captures_iter(line)
-        .filter_map(|caps| {
+        .map(|caps| {
             let whole = caps.get(0).expect("always there");
-            let currency = currency(&caps[symbol])?;
-            let cents = cents(&caps[number])?;
+            let currency = currency(&caps[symbol]).ok_or("an amount that cannot be read")?;
+            let cents = cents(&caps[number]).ok_or("an amount that cannot be read")?;
             let negative = caps.get(sign).is_some();
-            Some(Found {
+            Ok(Found {
                 money: Money {
                     cents: if negative { -cents } else { cents },
                     currency,
@@ -316,8 +326,12 @@ struct Item {
 struct Order {
     number: Option<String>,
     date: Option<String>,
+    /// Empty in an order summary that lists none.
     items: Vec<Item>,
     figures: Vec<(Figure, Money)>,
+    /// What the items, shipping and discounts shown add up to, when that is
+    /// not the total and the mail does not say why.
+    differs: Option<Money>,
 }
 
 impl Order {
@@ -395,7 +409,6 @@ fn read_older(lines: &[&str]) -> Result<Receipt, String> {
         let mut in_items = false;
         // LAYOUT: an item's name is the one line before its price.
         let mut name: Option<&str> = None;
-        let mut count = None;
         let mut label: Option<Figure> = None;
         let mut waiting_for_payment = false;
         for &line in chunk.iter() {
@@ -439,11 +452,11 @@ fn read_older(lines: &[&str]) -> Result<Receipt, String> {
                 order.date = Some(date(&line[at..]).ok_or("cannot read the order date")?);
                 continue;
             }
-            if let Some(n) = quantity(line) {
-                count = Some(n);
-                continue;
+            // LAYOUT: the older layout writes "3 x Name", never such a line.
+            if quantity(line).is_some() {
+                return Err("a quantity line in the older layout".into());
             }
-            let found = amounts(line, Form::CurrencyFirst);
+            let found = amounts(line, Form::CurrencyFirst)?;
             if found.len() > 1 {
                 return Err("a line with several amounts".into());
             }
@@ -474,13 +487,7 @@ fn read_older(lines: &[&str]) -> Result<Receipt, String> {
                         ("", Some(name)) => name,
                         (glued, _) => glued,
                     };
-                    // LAYOUT: the older layout's text has no quantities.
-                    order.items.push(Item {
-                        name: name.to_string(),
-                        quantity: count.take(),
-                        price: found.money,
-                        each: None,
-                    });
+                    order.items.push(older_item(name, found.money));
                 }
                 (None, _) => {
                     if in_items {
@@ -496,6 +503,34 @@ fn read_older(lines: &[&str]) -> Result<Receipt, String> {
     }
     pair(&mut receipt.orders, listed)?;
     Ok(receipt)
+}
+
+/// An item of the older layout. LAYOUT: a quantity is written before the
+/// name, "3 x Name", and the price shown is for one. Of the five mails with
+/// one, a single item's price times its quantity is the only reading under
+/// which one mail adds up exactly, and it brings the four others closer to
+/// their totals than the price taken for the line (DECISIONS.md).
+fn older_item(name: &str, price: Money) -> Item {
+    if let Some(caps) = regex!(r"^(\d+) x (.+)$").captures(name)
+        && let Ok(quantity) = caps[1].parse::<u32>()
+        && quantity > 0
+    {
+        return Item {
+            name: caps[2].trim().to_string(),
+            quantity: Some(quantity),
+            price: Money {
+                cents: price.cents * i64::from(quantity),
+                ..price
+            },
+            each: (quantity > 1).then_some(price),
+        };
+    }
+    Item {
+        name: name.to_string(),
+        quantity: None,
+        price,
+        each: None,
+    }
 }
 
 /// Give the older layout's sections their order numbers. A section without
@@ -584,7 +619,7 @@ fn read_newer(lines: &[&str]) -> Result<Receipt, String> {
             receipt.payment = receipt.payment.or_else(|| payment(rest));
             continue;
         }
-        let found = amounts(line, Form::CurrencyLast);
+        let found = amounts(line, Form::CurrencyLast)?;
         if found.len() > 1 {
             return Err("a line with several amounts".into());
         }
@@ -643,8 +678,11 @@ fn read_newer(lines: &[&str]) -> Result<Receipt, String> {
     Ok(receipt)
 }
 
-/// Every order has items and a total, and they add up.
-fn check(receipt: &Receipt) -> Result<(), String> {
+/// Every order has a total, and the figures the mail shows agree with each
+/// other. Two gaps in a mail are read and said, not failed: a total that the
+/// items, shipping and discounts shown do not add up to (`Order::differs`),
+/// and an order summary that lists no items.
+fn check(receipt: &mut Receipt) -> Result<(), String> {
     if receipt.orders.is_empty() {
         return Err("no order".into());
     }
@@ -659,10 +697,10 @@ fn check(receipt: &Receipt) -> Result<(), String> {
     if currencies.windows(2).any(|pair| pair[0] != pair[1]) {
         return Err("mixed currencies".into());
     }
-    for (index, order) in receipt.orders.iter().enumerate() {
+    for (index, order) in receipt.orders.iter_mut().enumerate() {
         let n = index + 1;
-        if order.items.is_empty() {
-            return Err(format!("order {n}: the mail lists no items"));
+        if order.number.is_none() {
+            return Err(format!("order {n}: no order number"));
         }
         if order.items.iter().any(|item| item.price.cents < 0) {
             return Err(format!("order {n}: a negative price"));
@@ -685,9 +723,12 @@ fn check(receipt: &Receipt) -> Result<(), String> {
                 return Err(format!("order {n}: the figures do not add up to the total"));
             }
             let subtotal = order.one(Figure::Subtotal, n)?.map_or(0, |m| m.cents);
-            if items < subtotal || items > total.cents + discounts {
+            if !order.items.is_empty() && (items < subtotal || items > total.cents + discounts) {
                 return Err(format!("order {n}: the items do not fit the subtotal"));
             }
+            continue;
+        }
+        if order.items.is_empty() {
             continue;
         }
         if let Some(subtotal) = order.one(Figure::Subtotal, n)?
@@ -697,28 +738,73 @@ fn check(receipt: &Receipt) -> Result<(), String> {
                 "order {n}: the items do not add up to the subtotal"
             ));
         }
-        if items + shipping - discounts != total.cents {
-            let explained = order.figures.iter().any(|(figure, _)| {
-                matches!(
-                    figure,
-                    Figure::Shipping | Figure::Discount | Figure::Subtotal
-                )
-            });
-            return Err(if explained {
-                format!("order {n}: the figures do not add up to the total")
-            } else {
-                // Amazon leaves out a coupon or the shipping at times.
-                format!(
-                    "order {n}: the total is not the sum of the items, and the mail does not say why"
-                )
+        // Amazon leaves out a coupon or the shipping at times: then the mail
+        // has a gap, which the text says, rather than a layout to fix.
+        let expected = items + shipping - discounts;
+        if expected != total.cents {
+            order.differs = Some(Money {
+                cents: expected,
+                ..total
             });
         }
     }
     Ok(())
 }
 
+/// What the subject says of the items: the name of one, as written, and how
+/// many more; or only how many. LAYOUT: `Your Amazon.de order of "Name" and
+/// 2 more item(s)`, `Deine Amazon.de Bestellung von "Name" und 1 andere(r)
+/// Artikel.`, `Ordered: ‘Name’ and 1 more item` (the 1 between invisible marks), `Your Amazon.de order
+/// #... of 4 items`.
+#[derive(Debug, PartialEq)]
+enum Named {
+    One { name: String, more: u32 },
+    Count(u32),
+    Nothing,
+}
+
+fn named(subject: &str) -> Named {
+    // Amazon puts numbers between invisible direction marks at times.
+    let subject: String = subject
+        .chars()
+        .filter(|c| !matches!(c, '\u{2066}'..='\u{2069}'))
+        .collect();
+    let quoted = regex!(r#"["‘“](.+)["’”](?:\s+(?:and|und)\s+(\d+)\s+(?:more|andere))?"#);
+    if let Some(caps) = quoted.captures(&subject) {
+        let more = caps
+            .get(2)
+            .and_then(|m| m.as_str().parse().ok())
+            .unwrap_or(0);
+        return Named::One {
+            name: caps[1].to_string(),
+            more,
+        };
+    }
+    match regex!(r"\bof (\d+) items?\b").captures(&subject) {
+        Some(caps) => caps[1].parse().map_or(Named::Nothing, Named::Count),
+        None => Named::Nothing,
+    }
+}
+
+/// The line for an order whose items the mail does not list.
+fn not_listed(subject: Option<&str>) -> String {
+    match subject.map_or(Named::Nothing, named) {
+        Named::One { name, more: 0 } => {
+            format!("Items not listed in the mail; the subject names \"{name}\"")
+        }
+        Named::One { name, more } => {
+            format!("Items not listed in the mail; the subject names \"{name}\" and {more} more")
+        }
+        Named::Count(count) => {
+            let items = if count == 1 { "item" } else { "items" };
+            format!("Items not listed in the mail; the subject says {count} {items}")
+        }
+        Named::Nothing => "Items not listed in the mail.".to_string(),
+    }
+}
+
 /// The record's text, in the shape the instructions give for receipts.
-fn text(receipt: &Receipt, date: Option<&str>) -> String {
+fn text(receipt: &Receipt, date: Option<&str>, subject: Option<&str>) -> String {
     let mut out = vec![VENDOR.to_string()];
     if let Some(date) = date {
         out.push(format!("Order date: {date}"));
@@ -744,19 +830,43 @@ fn text(receipt: &Receipt, date: Option<&str>) -> String {
             };
             out.push(format!("{}{quantity}: {}", item.name, item.price.show()));
         }
+        if order.items.is_empty() {
+            out.push(not_listed(subject));
+        }
+        // Every figure the mail shows, once, in its order; the total last.
         let net = order.figures.iter().any(|(f, _)| *f == Figure::Net);
-        for (figure, money) in &order.figures {
+        let mut shown: Vec<(Figure, Money)> = Vec::new();
+        for &(figure, money) in &order.figures {
+            if figure == Figure::Total || shown.contains(&(figure, money)) {
+                continue;
+            }
+            shown.push((figure, money));
             let label = match figure {
+                Figure::Subtotal if net => "Item subtotal (before VAT)",
+                Figure::Subtotal => "Item subtotal",
                 Figure::Shipping if net => "Shipping (before VAT)",
                 Figure::Shipping => "Shipping",
                 Figure::Discount => "Discount",
+                Figure::Net => "Subtotal before VAT",
                 Figure::Vat => "VAT (included)",
-                Figure::Subtotal | Figure::Net | Figure::Total => continue,
+                Figure::Total => unreachable!("skipped above"),
             };
             out.push(format!("{label}: {}", money.show()));
         }
         if let Some((_, total)) = order.figures.iter().find(|(f, _)| *f == Figure::Total) {
-            out.push(format!("Total: {}", total.show()));
+            match order.differs {
+                Some(sum) => out.push(format!(
+                    "Total {} differs from the items ({}) by {}; the mail does not say why",
+                    total.show(),
+                    sum.show(),
+                    Money {
+                        cents: total.cents - sum.cents,
+                        ..*total
+                    }
+                    .show_signed()
+                )),
+                None => out.push(format!("Total: {}", total.show())),
+            }
         }
     }
     if receipt.orders.len() > 1 {
@@ -768,26 +878,35 @@ fn text(receipt: &Receipt, date: Option<&str>) -> String {
     out.join("\n") + "\n"
 }
 
-/// Read an Amazon.de order confirmation, all or nothing.
-pub fn read(message: &str) -> Result<Parsed, String> {
+/// Read an Amazon.de order confirmation, all or nothing. The subject names
+/// the items an order summary leaves out.
+pub fn read(message: &str, subject: Option<&str>) -> Result<Parsed, String> {
     let lines: Vec<&str> = message
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
         .collect();
-    let receipt = if lines.iter().any(|line| is_rule(line)) {
+    let mut receipt = if lines.iter().any(|line| is_rule(line)) {
         read_older(&lines)?
     } else {
         read_newer(&lines)?
     };
-    check(&receipt)?;
+    check(&mut receipt)?;
     // One date for the mail if the orders state the same one.
     let mut dates = receipt.orders.iter().map(|order| order.date.as_deref());
     let first = dates.next().flatten();
     let event_date = dates.all(|other| other == first).then_some(first).flatten();
+    let mut gaps = Vec::new();
+    if receipt.orders.iter().any(|order| order.differs.is_some()) {
+        gaps.push(Gap::TotalDiffers);
+    }
+    if receipt.orders.iter().any(|order| order.items.is_empty()) {
+        gaps.push(Gap::ItemsNotListed);
+    }
     Ok(Parsed {
         event_date: event_date.map(str::to_string),
-        text: text(&receipt, event_date),
+        text: text(&receipt, event_date, subject),
+        gaps,
     })
 }
 
@@ -912,7 +1031,11 @@ mod tests {
     #[test]
     fn amounts_in_each_layouts_form() {
         let found = |line, form| -> Vec<i64> {
-            amounts(line, form).iter().map(|f| f.money.cents).collect()
+            amounts(line, form)
+                .unwrap()
+                .iter()
+                .map(|f| f.money.cents)
+                .collect()
         };
         assert_eq!(found("TassenEUR 7,01", Form::CurrencyFirst), [701]);
         assert_eq!(found("Promotion: -EUR 3,99", Form::CurrencyFirst), [-399]);
@@ -923,6 +1046,19 @@ mod tests {
         assert_eq!(found("6.5 EUR", Form::CurrencyLast), [650]);
         assert!(found("EUR 9,99", Form::CurrencyLast).is_empty());
         assert!(found("302-1234567-1234567", Form::CurrencyFirst).is_empty());
+    }
+
+    #[test]
+    fn subjects_name_items() {
+        assert_eq!(
+            named("Ordered: 2 \u{2018}Tea \"cup\"\u{2019}"),
+            Named::One {
+                name: "Tea \"cup\"".into(),
+                more: 0
+            }
+        );
+        assert_eq!(named("Ordered: 1 item"), Named::Nothing);
+        assert_eq!(named("Your Amazon.de order #1 of 1 item"), Named::Count(1));
     }
 
     #[test]
@@ -940,7 +1076,7 @@ mod tests {
 
     #[test]
     fn older_layout_pairs_sections_with_the_listed_numbers() {
-        let parsed = read(&older_two_orders()).unwrap();
+        let parsed = read(&older_two_orders(), None).unwrap();
         assert_eq!(parsed.event_date, None);
         assert_eq!(
             parsed.text,
@@ -957,7 +1093,7 @@ mod tests {
 
     #[test]
     fn older_layout_in_german_with_lines_run_together() {
-        let parsed = read(&older_german_glued()).unwrap();
+        let parsed = read(&older_german_glued(), None).unwrap();
         assert_eq!(
             parsed.text,
             "Amazon.de\nOrder 302-3333333-3333333\n\
@@ -968,20 +1104,24 @@ mod tests {
 
     #[test]
     fn older_summary_gives_date_vat_and_payment() {
-        let parsed = read(&older_summary(SUMMARY_ITEMS)).unwrap();
+        let parsed = read(&older_summary(SUMMARY_ITEMS), None).unwrap();
         assert_eq!(parsed.event_date.as_deref(), Some("2021-02-09"));
+        assert!(parsed.gaps.is_empty());
         assert_eq!(
             parsed.text,
             "Amazon.de\nOrder date: 2021-02-09\nOrder 303-4444444-4444444\n\
              Paperback book: 10.50 EUR\n\
-             Shipping (before VAT): 2.81 EUR\nVAT (included): 0.69 EUR\n\
+             Item subtotal (before VAT): 10.00 EUR\n\
+             Shipping (before VAT): 2.81 EUR\n\
+             Subtotal before VAT: 12.81 EUR\n\
+             VAT (included): 0.69 EUR\n\
              Total: 13.50 EUR\nPayment: Visa\n"
         );
     }
 
     #[test]
     fn newer_layout_with_quantities_and_deliveries() {
-        let parsed = read(NEWER).unwrap();
+        let parsed = read(NEWER, None).unwrap();
         assert_eq!(parsed.event_date, None);
         assert_eq!(
             parsed.text,
@@ -999,7 +1139,7 @@ mod tests {
 
     /// A failure's reason, which must quote nothing from the mail.
     fn reason(mail: &str) -> String {
-        let reason = read(mail).unwrap_err();
+        let reason = read(mail, None).unwrap_err();
         for content in ["30", "Wool", "Tea", "Alex", "EUR"] {
             assert!(!reason.contains(content), "{reason}");
         }
@@ -1007,12 +1147,47 @@ mod tests {
     }
 
     #[test]
-    fn a_total_that_is_not_the_sum_fails() {
-        let newer = NEWER.replace("Total\n181 EUR", "Total\n180 EUR");
-        assert_eq!(
-            reason(&newer),
-            "order 1: the total is not the sum of the items, and the mail does not say why"
+    fn a_total_the_items_do_not_add_up_to_is_read_and_said() {
+        // A coupon the mail does not show.
+        let newer = NEWER.replace("Total\n181 EUR", "Total\n178.5 EUR");
+        let parsed = read(&newer, None).unwrap();
+        assert_eq!(parsed.gaps, [Gap::TotalDiffers]);
+        assert!(
+            parsed.text.contains(
+                "Tea cup in blue: 168.00 EUR\n\
+                 Total 178.50 EUR differs from the items (181.00 EUR) by -2.50 EUR; \
+                 the mail does not say why\n\n"
+            ),
+            "{}",
+            parsed.text
         );
+        // The other order adds up and says so plainly.
+        assert!(parsed.text.contains("Pencil: 1.01 EUR\nTotal: 5.00 EUR\n"));
+        // Shipping the mail does not show; shipping it shows still counts.
+        let older = older_two_orders().replace(
+            "Including VAT:                      EUR 20,00\n",
+            "Including VAT:                      EUR 23,99\n",
+        );
+        let parsed = read(&older, None).unwrap();
+        assert!(parsed.text.contains(
+            "Total 23.99 EUR differs from the items (20.00 EUR) by +3.99 EUR; \
+             the mail does not say why\n"
+        ));
+        let shown = older_two_orders().replace(
+            "Order Total Including VAT:                      EUR 20,00\n",
+            "Delivery and Handling: EUR 3,99\nOrder Total Including VAT: EUR 23,99\n",
+        );
+        let parsed = read(&shown, None).unwrap();
+        assert!(parsed.gaps.is_empty(), "{}", parsed.text);
+        assert!(
+            parsed
+                .text
+                .contains("Shipping: 3.99 EUR\nTotal: 23.99 EUR\n")
+        );
+    }
+
+    #[test]
+    fn figures_that_contradict_each_other_fail() {
         let older = older_summary(SUMMARY_ITEMS).replace("VAT: EUR 0,69", "VAT: EUR 0,70");
         assert_eq!(
             reason(&older),
@@ -1021,10 +1196,73 @@ mod tests {
     }
 
     #[test]
-    fn a_summary_without_items_fails() {
-        assert_eq!(
-            reason(&older_summary("")),
-            "order 1: the mail lists no items"
+    fn a_summary_without_items_is_read_with_its_figures() {
+        let mail = older_summary("").replace(
+            "Delivery and Handling: EUR 2,81\n",
+            "Delivery and Handling: EUR 3,51\n     Promotion Applied:     -EUR 0,70\n",
+        );
+        let subjects = [
+            (
+                Some("Your Amazon.de order of \"Wool socks\" and 2 more item(s)"),
+                "Items not listed in the mail; the subject names \"Wool socks\" and 2 more",
+            ),
+            (
+                Some("Deine Amazon.de Bestellung von \"Socken\"."),
+                "Items not listed in the mail; the subject names \"Socken\"",
+            ),
+            (
+                Some("Ordered: \u{2018}Tea cup\u{2019} and \u{2066}1\u{2069} more item"),
+                "Items not listed in the mail; the subject names \"Tea cup\" and 1 more",
+            ),
+            (
+                Some("Your Amazon.de order #303-4444444-4444444 of 4 items"),
+                "Items not listed in the mail; the subject says 4 items",
+            ),
+            (
+                Some("Your Amazon.de order."),
+                "Items not listed in the mail.",
+            ),
+            (None, "Items not listed in the mail."),
+        ];
+        for (subject, line) in subjects {
+            let parsed = read(&mail, subject).unwrap();
+            assert_eq!(parsed.gaps, [Gap::ItemsNotListed]);
+            assert_eq!(
+                parsed.text,
+                format!(
+                    "Amazon.de\nOrder date: 2021-02-09\nOrder 303-4444444-4444444\n\
+                     {line}\n\
+                     Item subtotal (before VAT): 10.00 EUR\n\
+                     Shipping (before VAT): 3.51 EUR\n\
+                     Discount: -0.70 EUR\n\
+                     Subtotal before VAT: 12.81 EUR\n\
+                     VAT (included): 0.69 EUR\n\
+                     Total: 13.50 EUR\nPayment: Visa\n"
+                ),
+                "{subject:?}"
+            );
+        }
+        // Without a total there is nothing to read.
+        let no_total = older_summary("").replace("Order Total Including VAT: EUR 13,50\n", "");
+        assert_eq!(reason(&no_total), "order 1: no total");
+    }
+
+    #[test]
+    fn older_layout_quantity_before_the_name_is_for_one() {
+        let mail = older_two_orders()
+            .replace("Tea cup, fits 2 EUR coins", "3 x Tea cup")
+            .replace("EUR 7,01", "EUR 2,00")
+            .replace("Wool socks, 3 pairs", "1 x Wool socks")
+            .replace("EUR 20,00", "EUR 18,99");
+        let parsed = read(&mail, None).unwrap();
+        assert!(parsed.gaps.is_empty(), "{}", parsed.text);
+        assert!(
+            parsed.text.contains(
+                "Wool socks: 12.99 EUR\nTea cup, 3 at 2.00 EUR each: 6.00 EUR\n\
+                 Total: 18.99 EUR\n"
+            ),
+            "{}",
+            parsed.text
         );
     }
 
@@ -1058,5 +1296,14 @@ mod tests {
         assert_eq!(reason("Hello\n"), "no order");
         let two_prices = older_two_orders().replace("EUR 7,01", "EUR 7,01 EUR 7,01");
         assert_eq!(reason(&two_prices), "a line with several amounts");
+        let unreadable = older_two_orders().replace("EUR 7,01", "EUR 7.0.1");
+        assert_eq!(reason(&unreadable), "an amount that cannot be read");
+        let quantity_line = older_two_orders().replace("EUR 7,01\n", "Qty: 1\nEUR 7,01\n");
+        assert_eq!(
+            reason(&quantity_line),
+            "a quantity line in the older layout"
+        );
+        let before_number = NEWER.replacen("Order #\n304-5555555-5555555", "", 1);
+        assert_eq!(reason(&before_number), "an item before any order number");
     }
 }
