@@ -144,3 +144,7 @@ than one order, we should tweak our script to be able to handle them."
   Asked what that means, the user chose: it stays `receipt` (the totals count toward
   spending) and the text says "Items: unknown", with nothing taken from the subject
   (AD-AMAZON F6, replacing F2's subject lines).
+- (later, 2026-12-02) The user approved merging #792 once AD-VIEW is done: "Once it's
+  done merge it and I'll go back and forth viewing results between parsers." Merge
+  order: #792 first, then AD-VIEW on top; the user reviews the parser's results in
+  the viewer.

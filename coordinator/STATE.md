@@ -745,3 +745,4 @@ Also fixed in #729: stale Ctrl+Shift page modifiers after Ctrl-^ cancelled plain
 - 2026-12-02 AD-AMAZON F6 (user): item-less summaries stay receipt, text says "Items: unknown"; sent to the agent on #792.
 - 2026-12-02 AD-AMAZON F6 pushed to #792 (a183e696): 205 read, 92 total differs, 24 items unknown, 0 failed; coordinator re-ran 97 tests, clippy, fmt; no real order number in the diff; PR build installed for the user's test. Still waits for the user's review.
 - 2026-12-02 AD-VIEW filed from chat (aide view: local read-only web UI over raw mails, labels, records, parser outcomes). Opus agent started, stacked on aide/ad-amazon (#792 waits for the user's review).
+- 2026-12-02 user approved: when AD-VIEW is done, merge #792 (AD-AMAZON) first, then AD-VIEW, then install aide.
