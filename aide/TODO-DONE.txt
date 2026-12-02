@@ -62,3 +62,19 @@ aide — finished items
          "the subject says N items" variant). --check-parser and the summary say "items unknown".
       F5 Tests with made-up mails for F1..F4; README and DECISIONS updated; --check-parser on the
          downloaded mails reported as counts only (expected: all 321 read, or each failure explained).
+
+=== from TODO.txt: --- (no header)
+- [x] AD-VIEW DONE 782c067 #793 [M] [WIP] (user, 2026-12-02: "an easy way to visualize our work ... a web ui that shows
+      the raw emails along with their labeling and processed results", to find patterns in the mails)
+      `aide view`: a read-only local web page served by aide on 127.0.0.1 (random port, a random token in
+      the URL, Host header checked), opened in the browser. Never published, never sent anywhere.
+      - List: every downloaded mail with date, sender, subject, labels, labelled_by, processed_by and the
+        parser outcome (read / total differs / items unknown / failed: reason / not processed). Filter by
+        sender, label, handler, outcome and free text; sort by date; group by subject or by order number
+        (the patterns the user looks for: repeated subjects, the same order in several mails).
+      - One mail: headers, the text aide extracted (message.txt), the HTML part rendered in a sandboxed
+        iframe with a CSP that blocks every remote load and script (no tracking pixels), attachments by
+        name, and next to it the record: front matter and text. A link to the mail in Gmail.
+      - Works with an empty or partial cache and records; unpacks nothing and writes nothing.
+      - Rust in aide, no JS build step (HTML/JS embedded in the binary). Tests with made-up mails only.
+      Stacked on #792 (AD-AMAZON, which the user reviews first): branch from aide/ad-amazon.
