@@ -148,3 +148,32 @@ than one order, we should tweak our script to be able to handle them."
   done merge it and I'll go back and forth viewing results between parsers." Merge
   order: #792 first, then AD-VIEW on top; the user reviews the parser's results in
   the viewer.
+
+Not in the issue, decided while building it:
+
+- A parser needs a `model` on its route, the stand-in; a parser with a script,
+  or alone, is an error when the routes load.
+- The parser reads only `message.txt`, the text `aide unpack` made. It quotes
+  nothing from the mail in a failure's reason (order numbers, names and
+  amounts stay out), so reasons are safe to print, keep and count.
+- The layout was learnt from the downloaded mails (322 from Amazon.de, 2017 to
+  2026): an older text layout and the newer "Ordered:" layout. In the older one
+  a mail with several orders lists the numbers at the top and has one section
+  per order without its number; the sections come in the order of the list,
+  which the mails' HTML part confirmed for all 64 such mails. So they are
+  paired by position, and a count that differs is a failure.
+- In the newer layout an order sent in several deliveries repeats its number
+  over each and has one total at the end; the price shown is for one, so the
+  line costs price times quantity.
+- With VAT shown (older order summaries), the subtotal and shipping are before
+  VAT: the total must be the amount before VAT plus the VAT, and the items
+  (which include VAT) must lie between the subtotal and the total.
+- A total that is not the sum of the items, with no line saying why, fails
+  (about 30% of the mails: Amazon leaves out a coupon or the shipping). The
+  reason says so, so these are told apart from layouts the parser does not
+  know.
+- `--check-parser` exits with 2 when a parser failed; `aide process` exits with
+  1 for a mail it could not process, 2 for a parser failure, 3 for both.
+- stdout of `aide process` stays one record path per line, for scripts; what
+  wrote each record goes on the stderr line under it, where the token counts
+  were.

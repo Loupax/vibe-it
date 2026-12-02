@@ -2,7 +2,8 @@
 //!
 //! | The record                | Who writes it                                  |
 //! |---------------------------|------------------------------------------------|
-//! | labels set (by a rule)    | the route's model or script: date and text     |
+//! | labels set (by a rule)    | the route's parser, model or script: date and text |
+//! | the route's parser fails  | the route's model: date and text; labels stay  |
 //! | labels empty              | the default model: labels, date and text       |
 //! | the route fails           | the default model: date and text; labels stay  |
 //! | `processed_by` set        | nobody: skipped, unless `--force`              |
@@ -11,6 +12,10 @@
 //! `process` limits what its model sees. A mail with several attachments shown
 //! is asked about in parts: each gets its own labels and date, and the mail's
 //! labels are their union.
+//!
+//! A parser that fails is loud: a line on stderr, `parser_failed` in the
+//! record, a count at the end of the run and a non-zero exit status, even
+//! when the model standing in succeeds.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -22,6 +27,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::label;
+use crate::parsers::{Parsed, Parser};
 use crate::record::{Label, Part, Record, sorted};
 use crate::routes::{self, Handler, Route, View};
 use crate::unpack::{Attachment, Metadata};
@@ -423,6 +429,45 @@ fn follow(
     }
 }
 
+/// What a parser read, as if a model had answered for the mail as a whole.
+fn from_parser(parser: Parser, parsed: Parsed, view: View, metadata: &Metadata) -> Done {
+    Done {
+        by: format!("parser {}", parser.name()),
+        // The labels come from the rule.
+        ask: Ask {
+            labels: false,
+            view,
+            parts: Vec::new(),
+        },
+        // A parser reads only the text of the mail.
+        skipped: metadata
+            .attachments
+            .iter()
+            .map(|item| item.file.clone())
+            .collect(),
+        answer: Answer {
+            labels: Vec::new(),
+            event_date: parsed.event_date,
+            parts: Vec::new(),
+            text: parsed.text,
+        },
+        usage: Value::Null,
+    }
+}
+
+/// Why a route's parser could not read a mail.
+#[derive(Debug, Clone, PartialEq)]
+struct ParserFailure {
+    parser: Parser,
+    reason: String,
+}
+
+/// Who wrote a record, and what it cost.
+struct Written {
+    by: String,
+    usage: Value,
+}
+
 /// Put an answer into the record. Labels it was not asked for stay.
 fn fill(record: &mut Record, metadata: &Metadata, done: Done) {
     let Done {
@@ -479,12 +524,13 @@ fn fill(record: &mut Record, metadata: &Metadata, done: Done) {
     record.text = format!("{}\n", answer.text.trim());
 }
 
-/// Fill in the record of one unpacked mail; return the token usage, or None
-/// if it was processed already.
+/// Fill in the record of one unpacked mail; return who wrote it, or None if
+/// it was processed already.
 ///
 /// A model given here is used as it is. Otherwise the route for the sender
-/// and subject in `table` applies, and the default model if there is none or
-/// it fails.
+/// and subject in `table` applies: its parser, then its model, then the
+/// default model. Without a route, the default model. A parser's failure is
+/// put in `parser_failed`, also when no model can stand in.
 fn process(
     folder: &Path,
     target: &Path,
@@ -492,7 +538,8 @@ fn process(
     force: bool,
     send: &SendFn,
     table: &[Route],
-) -> Result<Option<Value>> {
+    parser_failed: &mut Option<ParserFailure>,
+) -> Result<Option<Written>> {
     let metadata = label::metadata(folder)?;
     let (mut record, _) = label::labelled(&metadata, target, table)?;
     if record.front.processed_by.is_some() && !force {
@@ -511,15 +558,28 @@ fn process(
         Some(_) => None,
         None => routes::find(table, from, subject),
     };
-    let routed = route.and_then(
-        |route| match follow(route, folder, &metadata, &record, send) {
-            Ok(done) => Some(done),
-            Err(e) => {
-                eprintln!("aide: {folder_name}: route failed, using {MODEL}: {e:#}");
-                None
+    let mut routed = None;
+    if let Some(route) = route {
+        if let Some(parser) = route.parser {
+            match parser.read(folder) {
+                Ok(parsed) => routed = Some(from_parser(parser, parsed, route.view, &metadata)),
+                Err(reason) => {
+                    eprintln!(
+                        "aide: {folder_name}: parser {} failed: {reason}; \
+                         the route's model stands in",
+                        parser.name()
+                    );
+                    *parser_failed = Some(ParserFailure { parser, reason });
+                }
             }
-        },
-    );
+        }
+        if routed.is_none() {
+            match follow(route, folder, &metadata, &record, send) {
+                Ok(done) => routed = Some(done),
+                Err(e) => eprintln!("aide: {folder_name}: route failed, using {MODEL}: {e:#}"),
+            }
+        }
+    }
     // A model route's `process` holds for the default model that stands in
     // for it, so a failure never sends more of the mail.
     let view = match route {
@@ -541,10 +601,70 @@ fn process(
             send,
         )?,
     };
-    let usage = done.usage.clone();
+    let written = Written {
+        by: done.by.clone(),
+        usage: done.usage.clone(),
+    };
     fill(&mut record, &metadata, done);
+    record.front.parser_failed = parser_failed.as_ref().map(|f| f.reason.clone());
     record.save(target)?;
-    Ok(Some(usage))
+    Ok(Some(written))
+}
+
+/// `--check-parser`: try the routes' parsers on each mail and say whether
+/// they read it. Nothing from the mail is printed, no model is asked and
+/// nothing is written.
+fn check(table: &[Route], folders: &[PathBuf]) -> ExitCode {
+    let (mut read, mut failed, mut errors) = (0, 0, 0);
+    for folder in folders {
+        let metadata = match label::metadata(folder) {
+            Ok(metadata) => metadata,
+            Err(e) => {
+                eprintln!("aide: {}: {e:#}", folder.display());
+                errors += 1;
+                continue;
+            }
+        };
+        let from = metadata.from.as_deref();
+        let route = routes::find(table, from, metadata.subject.as_deref());
+        let Some(parser) = route.and_then(|route| route.parser) else {
+            continue;
+        };
+        match parser.read(folder) {
+            Ok(_) => {
+                println!("{}: read", metadata.id);
+                read += 1;
+            }
+            Err(reason) => {
+                println!("{}: failed: {reason}", metadata.id);
+                failed += 1;
+            }
+        }
+    }
+    eprintln!("{read} read by a parser, {failed} failed, {errors} errors");
+    exit_status(errors > 0, failed > 0)
+}
+
+/// 1 when a mail could not be processed, 2 when a parser failed, 3 for both.
+fn exit_status(failed: bool, parser_failed: bool) -> ExitCode {
+    ExitCode::from(u8::from(failed) | (u8::from(parser_failed) << 1))
+}
+
+/// The line under each record written: what wrote it.
+fn handled(written: &Written, parser_failed: Option<&ParserFailure>) -> String {
+    let mut line = format!("by {}", written.by);
+    if let Some(failure) = parser_failed {
+        let name = failure.parser.name();
+        line.push_str(&format!(" (parser {name} failed: {})", failure.reason));
+    }
+    let usage = &written.usage;
+    if usage.is_null() {
+        line.push_str(", no model");
+    } else {
+        let (input, output) = (&usage["input_tokens"], &usage["output_tokens"]);
+        line.push_str(&format!(": {input} tokens in, {output} out"));
+    }
+    line
 }
 
 /// The command line of `aide process`.
@@ -565,6 +685,10 @@ pub struct Options {
     /// Redo the date and text of processed records; their labels stay
     #[arg(long)]
     force: bool,
+    /// Only try the routes' parsers: print "<id>: read" or "<id>: failed:
+    /// <reason>" per mail. No model, nothing written
+    #[arg(long, conflicts_with_all = ["records", "model", "force"])]
+    check_parser: bool,
 }
 
 pub fn run(options: Options) -> Result<ExitCode> {
@@ -578,28 +702,38 @@ pub fn run(options: Options) -> Result<ExitCode> {
     } else {
         options.folders
     };
-    let (mut done, mut skipped, mut failed) = (0, 0, 0);
+    if options.check_parser {
+        return Ok(check(&table, &folders));
+    }
+    let (mut done, mut by_parser, mut skipped, mut failed) = (0, 0, 0, 0);
+    let mut parsers_failed = 0;
     for folder in folders {
-        let one = || -> Result<(PathBuf, Option<Value>)> {
+        let mut parser_failed = None;
+        let mut one = || -> Result<(PathBuf, Option<Written>)> {
             let target = label::target(&folder, &records)?;
-            let usage = process(
+            let written = process(
                 &folder,
                 &target,
                 options.model.as_deref(),
                 options.force,
                 &claude::send,
                 &table,
+                &mut parser_failed,
             )?;
-            Ok((target, usage))
+            Ok((target, written))
         };
-        match one() {
-            Ok((target, Some(usage))) => {
+        let result = one();
+        if parser_failed.is_some() {
+            parsers_failed += 1;
+        }
+        match result {
+            Ok((target, Some(written))) => {
                 println!("{}", target.display());
-                eprintln!(
-                    "  {} tokens in, {} out",
-                    usage["input_tokens"], usage["output_tokens"]
-                );
+                eprintln!("  {}", handled(&written, parser_failed.as_ref()));
                 done += 1;
+                if written.by.starts_with("parser ") {
+                    by_parser += 1;
+                }
             }
             Ok((_, None)) => skipped += 1,
             Err(e) => {
@@ -608,12 +742,13 @@ pub fn run(options: Options) -> Result<ExitCode> {
             }
         }
     }
-    eprintln!("{done} written, {skipped} already processed, {failed} failed");
-    Ok(if failed > 0 {
-        ExitCode::FAILURE
-    } else {
-        ExitCode::SUCCESS
-    })
+    eprintln!(
+        "{done} written ({by_parser} by a parser), {skipped} already processed, {failed} failed"
+    );
+    if parsers_failed > 0 {
+        eprintln!("aide: a parser failed on {parsers_failed} mails, named above");
+    }
+    Ok(exit_status(failed > 0, parsers_failed > 0))
 }
 
 #[cfg(test)]
@@ -669,8 +804,16 @@ mod tests {
 
     impl Mail {
         fn process(&self, model: Option<&str>, send: &SendFn, table: &[Route]) -> Result<Value> {
-            process(&self.folder, &self.target, model, false, send, table)
-                .map(|usage| usage.expect("processed"))
+            process(
+                &self.folder,
+                &self.target,
+                model,
+                false,
+                send,
+                table,
+                &mut None,
+            )
+            .map(|written| written.expect("processed").usage)
         }
 
         fn content(&self) -> String {
@@ -689,6 +832,7 @@ mod tests {
             subject: Some(vec!["your order".into()]),
             labels: vec![Label::Receipt],
             handler,
+            parser: None,
             view: View::ALL,
         }]
     }
@@ -1032,20 +1176,203 @@ mod tests {
         answer(json!({"text": ""}))
     }
 
+    /// A made-up Amazon.de order in the newer layout.
+    const ORDER: &str = "Order #\n304-5555555-5555555\n* Tea cup\n  Quantity: 1\n  4.5 EUR\n\
+                         Total\n4.5 EUR\n";
+
+    /// The shop's route with the Amazon.de parser, headers and body only.
+    fn parser_route() -> Vec<Route> {
+        let mut table = shop(Handler::Model("cheap".into()));
+        table[0].parser = Some(Parser::AmazonDe);
+        narrow(&mut table, true, true);
+        table
+    }
+
+    fn order_mail(text: &str) -> Mail {
+        let mail = mail();
+        fs::write(mail.folder.join("message.txt"), text).unwrap();
+        mail
+    }
+
+    #[test]
+    fn a_parser_writes_the_text_without_a_model() {
+        let mail = order_mail(ORDER);
+        let sent = bodies(&mail, &parser_route(), good);
+        assert!(sent.is_empty());
+        let record = mail.record();
+        let front = &record.front;
+        assert_eq!(front.processed_by.as_deref(), Some("parser amazon.de"));
+        assert_eq!(front.labels, [Label::Receipt]);
+        assert_eq!(front.labelled_by.as_deref(), Some(BY_RULE));
+        assert_eq!(front.parser_failed, None);
+        assert_eq!(front.date.as_deref(), Some("2026-11-29T17:22:46+01:00"));
+        assert_eq!(front.not_processed, ["01-a.pdf", "02-b.zip"]);
+        assert_eq!(
+            record.text,
+            "Amazon.de\nOrder 304-5555555-5555555\nTea cup: 4.50 EUR\nTotal: 4.50 EUR\n"
+        );
+    }
+
+    #[test]
+    fn a_failed_parser_is_recorded_and_the_route_model_sees_no_more() {
+        let mail = order_mail("lunch\n");
+        let sent = RefCell::new(Vec::new());
+        let send = |body: &Value| {
+            sent.borrow_mut().push(body.clone());
+            Ok(date_and_text(""))
+        };
+        let mut failure = None;
+        let written = process(
+            &mail.folder,
+            &mail.target,
+            None,
+            false,
+            &send,
+            &parser_route(),
+            &mut failure,
+        )
+        .unwrap()
+        .unwrap();
+        let sent = sent.into_inner();
+        assert_eq!(models(&sent), ["cheap"]);
+        assert_eq!(
+            sent[0]["messages"][0]["content"].as_array().unwrap().len(),
+            1
+        );
+        let failure = failure.unwrap();
+        assert_eq!(failure.reason, "no order");
+        let front = mail.record().front;
+        assert_eq!(front.parser_failed.as_deref(), Some("no order"));
+        assert_eq!(front.processed_by.as_deref(), Some("cheap"));
+        assert!(
+            mail.content().contains("\nparser_failed = \"no order\"\n"),
+            "{}",
+            mail.content()
+        );
+        let line = handled(&written, Some(&failure));
+        assert!(
+            line.starts_with("by cheap (parser amazon.de failed: no order): 1 tokens in"),
+            "{line}"
+        );
+    }
+
+    #[test]
+    fn after_the_parser_and_the_route_model_the_default_sees_no_more() {
+        let reply = |model: &str| match model {
+            "cheap" => bail_reply(),
+            _ => date_and_text(model),
+        };
+        let mail = order_mail("lunch\n");
+        let sent = bodies(&mail, &parser_route(), reply);
+        assert_eq!(models(&sent), ["cheap", MODEL]);
+        for body in &sent {
+            assert_eq!(body["messages"][0]["content"].as_array().unwrap().len(), 1);
+        }
+        let front = mail.record().front;
+        assert_eq!(front.processed_by.as_deref(), Some(MODEL));
+        assert_eq!(front.parser_failed.as_deref(), Some("no order"));
+    }
+
+    #[test]
+    fn a_parser_failure_counts_when_no_model_can_stand_in() {
+        let mail = order_mail("lunch\n");
+        let fail = |_: &Value| bail!("no network");
+        let mut failure = None;
+        let result = process(
+            &mail.folder,
+            &mail.target,
+            None,
+            false,
+            &fail,
+            &parser_route(),
+            &mut failure,
+        );
+        assert!(result.is_err());
+        assert!(failure.is_some());
+        assert_eq!(mail.record().front.processed_by, None);
+    }
+
+    #[test]
+    fn force_clears_an_old_parser_failure() {
+        let mail = order_mail("lunch\n");
+        bodies(&mail, &parser_route(), date_and_text);
+        assert!(mail.record().front.parser_failed.is_some());
+        fs::write(mail.folder.join("message.txt"), ORDER).unwrap();
+        let fail = |_: &Value| bail!("must not be called");
+        let table = parser_route();
+        process(
+            &mail.folder,
+            &mail.target,
+            None,
+            true,
+            &fail,
+            &table,
+            &mut None,
+        )
+        .unwrap();
+        let front = mail.record().front;
+        assert_eq!(front.parser_failed, None);
+        assert_eq!(front.processed_by.as_deref(), Some("parser amazon.de"));
+    }
+
+    #[test]
+    fn check_parser_says_read_or_failed_and_writes_nothing() {
+        let good = order_mail(ORDER);
+        let bad = order_mail("lunch\n");
+        let table = parser_route();
+        assert_eq!(
+            check(&table, std::slice::from_ref(&good.folder)),
+            ExitCode::SUCCESS
+        );
+        let both = [good.folder.clone(), bad.folder.clone()];
+        assert_eq!(check(&table, &both), exit_status(false, true));
+        // A mail without a parser route is not tried.
+        assert_eq!(
+            check(&[], std::slice::from_ref(&bad.folder)),
+            ExitCode::SUCCESS
+        );
+        assert!(!good.target.exists() && !bad.target.exists());
+    }
+
+    #[test]
+    fn exit_status_tells_failures_apart() {
+        assert_eq!(exit_status(false, false), ExitCode::SUCCESS);
+        assert_eq!(exit_status(true, false), ExitCode::FAILURE);
+        assert_eq!(exit_status(false, true), ExitCode::from(2));
+        assert_eq!(exit_status(true, true), ExitCode::from(3));
+    }
+
     #[test]
     fn processed_records_are_skipped_and_force_keeps_their_labels() {
         let mail = mail();
         let first = |_: &Value| Ok(answer(json!({"labels": ["notes"]})));
         mail.process(None, &first, &[]).unwrap();
         let fail = |_: &Value| bail!("must not be called");
-        let again = process(&mail.folder, &mail.target, None, false, &fail, &[]);
+        let again = process(
+            &mail.folder,
+            &mail.target,
+            None,
+            false,
+            &fail,
+            &[],
+            &mut None,
+        );
         assert!(again.unwrap().is_none());
 
         let second = |body: &Value| {
             assert!(!asks_for_labels(body));
             Ok(date_and_text(MODEL))
         };
-        process(&mail.folder, &mail.target, None, true, &second, &[]).unwrap();
+        process(
+            &mail.folder,
+            &mail.target,
+            None,
+            true,
+            &second,
+            &[],
+            &mut None,
+        )
+        .unwrap();
         let record = mail.record();
         assert_eq!(record.front.labels, [Label::Notes]);
         assert_eq!(record.text, "5 EUR\n");
@@ -1060,7 +1387,18 @@ mod tests {
         fs::write(&mail.target, old).unwrap();
         let fail = |_: &Value| bail!("must not be called");
         for force in [false, true] {
-            assert!(process(&mail.folder, &mail.target, None, force, &fail, &[]).is_err());
+            assert!(
+                process(
+                    &mail.folder,
+                    &mail.target,
+                    None,
+                    force,
+                    &fail,
+                    &[],
+                    &mut None
+                )
+                .is_err()
+            );
         }
         assert_eq!(mail.content(), old);
     }
@@ -1232,7 +1570,16 @@ mod tests {
             assert!(!asks_for_labels_of_parts(body));
             Ok(in_parts(body))
         };
-        process(&mail.folder, &mail.target, None, true, &again, &[]).unwrap();
+        process(
+            &mail.folder,
+            &mail.target,
+            None,
+            true,
+            &again,
+            &[],
+            &mut None,
+        )
+        .unwrap();
         assert_eq!(mail.record().front, first);
     }
 
