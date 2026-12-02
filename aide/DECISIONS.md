@@ -132,3 +132,11 @@ than one order, we should tweak our script to be able to handle them."
 - (later, 2026-12-02) The user reviews the AD-AMAZON PR before it merges: "this
   parser will dictate how aide is going to grow". The coordinator does not merge it
   until the user approves it.
+- (later, 2026-12-02) Every one of the 117 parser failures was a gap in the mail
+  itself, checked in text and HTML: 93 totals differ from the items with no line
+  saying why (shipping or a coupon), and 24 older summaries list no items at all.
+  A model sees the same text and cannot know more. The user accepted reading both
+  (AD-AMAZON F1, F2): the record says the total differs and by how much, or that the
+  items are not listed. A failure now means the parser does not understand the mail,
+  which is what the loud warning is for. Also fixed: "N x" quantities in the older
+  layout (F3).

@@ -740,3 +740,4 @@ Also fixed in #729: stale Ctrl+Shift page modifiers after Ctrl-^ cancelled plain
 - 2026-12-02 AD-AMAZON: user reviews the PR before merge; do not merge without their approval.
 - 2026-12-02 AD-AMAZON PR #792 ready (agent done). Coordinator re-ran 94 tests, clippy, fmt (clean); no real order number in the diff. Coverage 204/321 read; 93 unexplained totals, 24 without items. NOT merged: waits for the user's review and the all-or-nothing decision. Progress page republished.
 - 2026-12-02 19:38 installed aide from PR #792 (c744acd1) into ~/.cargo/bin at the user's request, for testing before review. Not merged. If #792 is closed, reinstall from main.
+- 2026-12-02 AD-AMAZON fixes F1..F5 filed (accept unexplained totals and item-less summaries with explicit lines; "N x" quantities); sent to the agent on PR #792. Still waits for the user's review before merge.

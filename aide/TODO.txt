@@ -21,6 +21,26 @@ is approved yet: never schedule one that says WAITING FOR USER.
       line names what handled it. `aide process --check-parser`: per cached mail "read" or "failed:
       <reason>", no content, no API call, writes nothing. Layout from the user's scrubbed samples
       (never committed); tests with made-up mails in English, German and "Ordered:" forms.
+      FIX (user, 2026-12-02, same PR #792; coverage was 204/321, every failure was the mail's own gap):
+      F1 Unexplained total: items and total both present but disagreeing (93 mails: shipping or a
+         coupon the mail never shows, in text or HTML) is READ, not failed. Per order, one text line:
+         "Total <T> EUR differs from the items (<S> EUR) by <+/-D> EUR; the mail does not say why".
+         No model call, no loud warning. Shipping/discount/VAT lines the mail does show still count.
+      F2 No item list: older figures-only summaries (24 mails) are READ when the order number and the
+         total are found. The text gives every figure the mail shows (item subtotal, delivery,
+         promotion, subtotal before VAT, VAT, total), payment method, and "Items not listed in the
+         mail; the subject names "<name as written>" and <N> more" (or "Items not listed in the mail."
+         when the subject names none). Ads ("Customers Who Bought...", "Inspired by your search
+         history") are never items.
+      F3 "N x <name>" in the older layout (5 mails): quantity N, name without the prefix. Find from
+         the mails (text, HTML, subject) whether the price shown is for one or for the line; if they
+         cannot tell, write the price as shown with "price for one or for all N not stated" and do
+         not multiply. Record the finding in DECISIONS.md.
+      F4 Still a loud failure: no order number, no total, an unrecognised layout, orders that cannot
+         be paired, an amount that cannot be read. --check-parser prints "read", "read: total
+         differs", "read: items not listed" or "failed: <reason>"; the run summary counts each.
+      F5 Tests with made-up mails for F1..F4; README and DECISIONS updated; --check-parser on the
+         downloaded mails reported as counts only (expected: all 321 read, or each failure explained).
 
 - [ ] AD-RUN [XS] WAITING FOR USER One command for the three steps (fetch, unpack every new
       mail, process), usable from cron later (user, 2026-11-29: "I can later put it in a cron
