@@ -65,8 +65,13 @@ impl Parser {
     pub fn read(self, folder: &Path) -> Result<Parsed, String> {
         let text = fs::read_to_string(folder.join("message.txt"))
             .map_err(|_| "cannot read message.txt".to_string())?;
+        self.read_text(&text)
+    }
+
+    /// Read the text of message.txt, given in memory.
+    pub fn read_text(self, text: &str) -> Result<Parsed, String> {
         match self {
-            Parser::AmazonDe => amazon_de::read(&text),
+            Parser::AmazonDe => amazon_de::read(text),
         }
     }
 }

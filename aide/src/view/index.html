@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>aide view</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>aide view</h1>
+  <p id="summary">Loading the mails…</p>
+</header>
+<form id="filters" autocomplete="off">
+  <label>Sender <select id="sender"><option value="">all</option></select></label>
+  <label>Label <select id="label"><option value="">all</option></select></label>
+  <label>Handler <select id="handler"><option value="">all</option></select></label>
+  <label>Outcome <select id="outcome"><option value="">all</option></select></label>
+  <label>Text <input id="text" type="search" placeholder="subject, sender, text, order number"></label>
+  <label>Group by <select id="group">
+    <option value="">nothing</option>
+    <option value="subject">subject</option>
+    <option value="order">order number</option>
+  </select></label>
+  <label><input id="repeated" type="checkbox"> only groups of 2 or more</label>
+  <button id="clear" type="button">Clear</button>
+</form>
+<table id="mails">
+  <thead>
+    <tr>
+      <th><button id="sort" type="button" title="Sort by date">Date ↓</button></th>
+      <th>Sender</th>
+      <th>Subject</th>
+      <th>Labels</th>
+      <th>Labelled by</th>
+      <th>Processed by</th>
+      <th>Stage</th>
+      <th>Outcome</th>
+    </tr>
+  </thead>
+  <tbody></tbody>
+</table>
+</body>
+</html>

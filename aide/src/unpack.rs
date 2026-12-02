@@ -344,22 +344,27 @@ fn message_ids(value: &HeaderValue) -> Vec<String> {
         .collect()
 }
 
-/// Write the parts of the mail in `source` to the directory `out`.
-pub fn unpack(source: &Path, out: &Path) -> Result<Metadata> {
-    let bytes = fs::read(source).with_context(|| format!("cannot read {}", source.display()))?;
-    let message = MessageParser::default()
-        .parse(&bytes)
+/// A mail taken apart in memory: what `unpack` writes, before it is written.
+pub struct Unpacked {
+    pub metadata: Metadata,
+    /// The text of message.txt.
+    pub text: String,
+    /// The attachments' bytes, in the order of `metadata.attachments`.
+    pub files: Vec<Vec<u8>>,
+}
+
+/// Parse the bytes of a mail; None if they are not one.
+pub fn parse(bytes: &[u8]) -> Option<Message<'_>> {
+    MessageParser::default()
+        .parse(bytes)
         // Every mail has at least one of these.
         .filter(|m| m.from().is_some() || m.date().is_some() || m.subject().is_some())
-        .with_context(|| format!("{} is not a mail", source.display()))?;
-    // Replace only what an earlier run made.
-    if out.exists() && !out.join("metadata.json").is_file() {
-        let empty = out.is_dir() && fs::read_dir(out)?.next().is_none();
-        if !empty {
-            bail!("{} exists and was not made by unpack", out.display());
-        }
-    }
+}
 
+/// Take a mail apart in memory, as `unpack` does, and write nothing.
+/// `aide view` uses it for a mail that is not unpacked yet.
+pub fn read(bytes: &[u8], id: &str) -> Result<Unpacked> {
+    let message = parse(bytes).context("not a mail")?;
     let mut texts = Vec::new();
     let mut attachments = Vec::new();
     split(&message, 0, &mut texts, &mut attachments);
@@ -369,7 +374,7 @@ pub fn unpack(source: &Path, out: &Path) -> Result<Metadata> {
         .parse_headers(&joined)
         .context("cannot read the headers")?;
     let mut metadata = Metadata {
-        id: files::stem(source)?,
+        id: id.to_string(),
         date: iso_date(&message),
         from: addresses(headers.from()),
         to: addresses(headers.to()),
@@ -379,6 +384,49 @@ pub fn unpack(source: &Path, out: &Path) -> Result<Metadata> {
         references: message_ids(message.references()),
         attachments: Vec::new(),
     };
+    let mut files = Vec::new();
+    for (index, part) in attachments.iter().enumerate() {
+        let content = raw_content(&message, part);
+        metadata.attachments.push(Attachment {
+            file: file_name(index + 1, part),
+            original_name: part.attachment_name().map(String::from),
+            kind: content_type(part),
+            bytes: content.len(),
+        });
+        files.push(content.into_owned());
+    }
+    let texts: Vec<&str> = texts
+        .iter()
+        .map(|text| text.trim())
+        .filter(|text| !text.is_empty())
+        .collect();
+    let mut text = texts.join("\n\n").replace("\r\n", "\n");
+    if !text.is_empty() {
+        text.push('\n');
+    }
+    Ok(Unpacked {
+        metadata,
+        text,
+        files,
+    })
+}
+
+/// Write the parts of the mail in `source` to the directory `out`.
+pub fn unpack(source: &Path, out: &Path) -> Result<Metadata> {
+    let bytes = fs::read(source).with_context(|| format!("cannot read {}", source.display()))?;
+    let Unpacked {
+        metadata,
+        text,
+        files: contents,
+    } = read(&bytes, &files::stem(source)?)
+        .with_context(|| format!("{} is not a mail", source.display()))?;
+    // Replace only what an earlier run made.
+    if out.exists() && !out.join("metadata.json").is_file() {
+        let empty = out.is_dir() && fs::read_dir(out)?.next().is_none();
+        if !empty {
+            bail!("{} exists and was not made by unpack", out.display());
+        }
+    }
 
     let parent = match out.parent() {
         Some(parent) if !parent.as_os_str().is_empty() => parent,
@@ -392,25 +440,8 @@ pub fn unpack(source: &Path, out: &Path) -> Result<Metadata> {
         .permissions(fs::Permissions::from_mode(0o700))
         .tempdir_in(parent)?;
 
-    for (index, part) in attachments.iter().enumerate() {
-        let name = file_name(index + 1, part);
-        let content = raw_content(&message, part);
-        files::save(&building.path().join(&name), &content)?;
-        metadata.attachments.push(Attachment {
-            file: name,
-            original_name: part.attachment_name().map(String::from),
-            kind: content_type(part),
-            bytes: content.len(),
-        });
-    }
-    let texts: Vec<&str> = texts
-        .iter()
-        .map(|text| text.trim())
-        .filter(|text| !text.is_empty())
-        .collect();
-    let mut text = texts.join("\n\n").replace("\r\n", "\n");
-    if !text.is_empty() {
-        text.push('\n');
+    for (attachment, content) in metadata.attachments.iter().zip(&contents) {
+        files::save(&building.path().join(&attachment.file), content)?;
     }
     files::save(&building.path().join("message.txt"), text.as_bytes())?;
     let json = serde_json::to_string_pretty(&metadata)? + "\n";

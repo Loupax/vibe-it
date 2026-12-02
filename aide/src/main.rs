@@ -13,6 +13,7 @@ mod process;
 mod record;
 mod routes;
 mod unpack;
+mod view;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -47,6 +48,8 @@ enum Command {
     Label(label::Options),
     /// Have a model or script write the text of each mail's record.
     Process(process::Options),
+    /// Show the mails, labels and records on a local web page, read-only.
+    View(view::Options),
 }
 
 fn main() -> ExitCode {
@@ -72,6 +75,7 @@ fn run(command: Command) -> Result<ExitCode> {
         Command::Unpack(options) => return unpack::run(options),
         Command::Label(options) => return label::run(options),
         Command::Process(options) => return process::run(options),
+        Command::View(options) => return view::run(options),
     }
     Ok(ExitCode::SUCCESS)
 }
