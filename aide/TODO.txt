@@ -13,7 +13,7 @@ is approved yet: never schedule one that says WAITING FOR USER.
 
 
 
-- [ ] AD-AMAZON [M] [WIP] Read Amazon.de order mails with a parser built into aide, no model
+- [ ] AD-AMAZON [M] [WIP] USER REVIEWS THE PR BEFORE MERGE Read Amazon.de order mails with a parser built into aide, no model
       (user, 2026-12-02; DECISIONS.md "Amazon.de order mails are read by a parser"). Route key
       `parser = "amazon.de"` beside `model` (the stand-in) and `process`; parser -> route model
       (same view) -> Sonnet (same view). All or nothing; several orders per mail handled. Failure

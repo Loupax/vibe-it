@@ -737,3 +737,4 @@ Also fixed in #729: stale Ctrl+Shift page modifiers after Ctrl-^ cancelled plain
 
 - 2026-12-02 AD-AMAZON filed from chat (Amazon.de parser, no model; decisions in aide/DECISIONS.md). Opus agent started on the plumbing; the layout waits for the user's scrubbed samples (never committed).
 - 2026-12-02 user allows reading ~/.cache/aide/raw/*.eml for AD-AMAZON (322 of 490 are from bestellbestaetigung@amazon.de); passed to the agent. Nothing from them is committed or quoted.
+- 2026-12-02 AD-AMAZON: user reviews the PR before merge; do not merge without their approval.

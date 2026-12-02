@@ -129,3 +129,6 @@ than one order, we should tweak our script to be able to handle them."
   those files; `~/.config/aide`, `~/.local/share/aide` and the rest of the cache
   stay off limits, and nothing from the mails is committed or quoted in a PR or
   issue (the repo is public). Tests still use made-up mails copying the structure.
+- (later, 2026-12-02) The user reviews the AD-AMAZON PR before it merges: "this
+  parser will dictate how aide is going to grow". The coordinator does not merge it
+  until the user approves it.
