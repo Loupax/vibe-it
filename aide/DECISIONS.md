@@ -100,3 +100,27 @@ Not in the issue, decided while building it:
 - With `process` leaving out attachments, the model is not told their names
   either; the record still lists them under `not_processed`.
 - A script prints `event_date` and `text`; its labels come from the route.
+
+## 2026-12-02: Amazon.de order mails are read by a parser, not a model (AD-AMAZON)
+
+The user expected rule-routed Amazon receipts to cost nothing; since #791 a rule
+only labels them, and Haiku still writes the text (about 2.5k tokens in per mail).
+User: "failure for emails we expect to be processed for free, should be loud and
+visible even if we delegate to the next model. If we encounter emails with more
+than one order, we should tweak our script to be able to handle them."
+
+- A parser built into aide (Rust, `parser = "amazon.de"` on the route), not an
+  external script: routes.toml is built in, and the parser is tested by `cargo test`.
+- Order: parser, then the route's model with the route's `process`, then Sonnet with
+  the same view. A failure never sends more of the mail than the route allows.
+- The parser is all or nothing: order number(s), every item with its price, total and
+  currency, and the figures add up; otherwise it fails with a reason.
+- A parser failure is loud: a stderr line naming the mail and the reason, a
+  `parser_failed` field in the record, a summary line at the end of the run, and a
+  non-zero exit status, even when the model that stands in succeeds.
+- Mails with several orders are handled by the parser (items paired to their order
+  number); a layout it cannot pair is a parser failure to fix, not a normal path.
+- Layout: the user provides scrubbed sample mails (English, German, "Ordered:"). They
+  are never committed; the tests use made-up mails with the same structure.
+- Old records: the user purges them once the parser lands and reprocesses; no code
+  for keeping or comparing old Haiku texts.

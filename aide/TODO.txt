@@ -13,6 +13,15 @@ is approved yet: never schedule one that says WAITING FOR USER.
 
 
 
+- [ ] AD-AMAZON [M] [WIP] Read Amazon.de order mails with a parser built into aide, no model
+      (user, 2026-12-02; DECISIONS.md "Amazon.de order mails are read by a parser"). Route key
+      `parser = "amazon.de"` beside `model` (the stand-in) and `process`; parser -> route model
+      (same view) -> Sonnet (same view). All or nothing; several orders per mail handled. Failure
+      is loud (stderr line, `parser_failed` in the record, run summary, non-zero exit). The per-mail
+      line names what handled it. `aide process --check-parser`: per cached mail "read" or "failed:
+      <reason>", no content, no API call, writes nothing. Layout from the user's scrubbed samples
+      (never committed); tests with made-up mails in English, German and "Ordered:" forms.
+
 - [ ] AD-RUN [XS] WAITING FOR USER One command for the three steps (fetch, unpack every new
       mail, process), usable from cron later (user, 2026-11-29: "I can later put it in a cron
       job, but don't bother with that yet").
