@@ -180,11 +180,10 @@ Not in the issue, decided while building it:
   must be the total, and items listed must agree with an item subtotal;
   otherwise it is a failure. The difference line compares the total with the
   items plus the shipping and minus the discounts shown.
-- F2: the subject is the only place that names items left out. Besides a name
-  and how many more, some subjects only count them ("order #... of 4 items");
-  the text then says "the subject says 4 items" rather than nothing (not in
-  the item's wording, which only covers names). Every figure the mail shows is
-  written, in every order, not only for summaries.
+- F2, as changed by F6: an order summary without items is read with every
+  figure it shows and the line "Items: unknown"; nothing is taken from the
+  subject, so the parser reads only `message.txt`. Every figure the mail shows
+  is written, in every order, not only for summaries.
 - F3: in the older layout "3 x Name" is a quantity, and the price shown is for
   one. Five of the downloaded mails have such items; neither their text, nor
   their HTML (which has no quantity lines in this layout), nor their subjects
@@ -198,4 +197,4 @@ Not in the issue, decided while building it:
   rather than text, so an item is never dropped quietly. Gaps do not change
   the exit status; only failures do.
 - Coverage after the fix, on the downloaded mails: 321 of 321 read; 205
-  plainly, 92 with a total that differs, 24 with items not listed; none failed.
+  plainly, 92 with a total that differs, 24 with items unknown; none failed.

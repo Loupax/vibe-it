@@ -567,7 +567,7 @@ fn process(
     let mut routed = None;
     if let Some(route) = route {
         if let Some(parser) = route.parser {
-            match parser.read(folder, metadata.subject.as_deref()) {
+            match parser.read(folder) {
                 Ok(parsed) => routed = Some(from_parser(parser, parsed, route.view, &metadata)),
                 Err(reason) => {
                     eprintln!(
@@ -637,7 +637,7 @@ fn check(table: &[Route], folders: &[PathBuf]) -> ExitCode {
         let Some(parser) = route.and_then(|route| route.parser) else {
             continue;
         };
-        match parser.read(folder, metadata.subject.as_deref()) {
+        match parser.read(folder) {
             Ok(parsed) => {
                 println!("{}: {}", metadata.id, read_as(&parsed.gaps));
                 read.count(&parsed.gaps);
@@ -666,7 +666,7 @@ fn read_as(gaps: &[Gap]) -> String {
 struct Read {
     mails: usize,
     total_differs: usize,
-    items_not_listed: usize,
+    items_unknown: usize,
 }
 
 impl Read {
@@ -675,15 +675,15 @@ impl Read {
         for gap in gaps {
             match gap {
                 Gap::TotalDiffers => self.total_differs += 1,
-                Gap::ItemsNotListed => self.items_not_listed += 1,
+                Gap::ItemsUnknown => self.items_unknown += 1,
             }
         }
     }
 
     fn summary(&self) -> String {
         format!(
-            "{} read by a parser ({} total differs, {} items not listed)",
-            self.mails, self.total_differs, self.items_not_listed
+            "{} read by a parser ({} total differs, {} items unknown)",
+            self.mails, self.total_differs, self.items_unknown
         )
     }
 }
@@ -1417,10 +1417,16 @@ mod tests {
         read.count(&[]);
         assert_eq!(
             read.summary(),
-            "2 read by a parser (1 total differs, 0 items not listed)"
+            "2 read by a parser (1 total differs, 0 items unknown)"
         );
         assert_eq!(read_as(&written.gaps), "read: total differs");
         assert_eq!(read_as(&[]), "read");
+        assert_eq!(read_as(&[Gap::ItemsUnknown]), "read: items unknown");
+        read.count(&[Gap::ItemsUnknown]);
+        assert!(
+            read.summary()
+                .ends_with("(1 total differs, 1 items unknown)")
+        );
         assert_eq!(
             check(&table, std::slice::from_ref(&mail.folder)),
             ExitCode::SUCCESS

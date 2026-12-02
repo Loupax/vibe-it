@@ -34,15 +34,15 @@ pub struct Parsed {
 pub enum Gap {
     /// A total the items and figures shown do not add up to.
     TotalDiffers,
-    /// An order whose items the mail does not list.
-    ItemsNotListed,
+    /// An order whose items the mail does not list: "Items: unknown".
+    ItemsUnknown,
 }
 
 impl Gap {
     pub fn name(self) -> &'static str {
         match self {
             Gap::TotalDiffers => "total differs",
-            Gap::ItemsNotListed => "items not listed",
+            Gap::ItemsUnknown => "items unknown",
         }
     }
 }
@@ -61,13 +61,12 @@ impl Parser {
         Parser::ALL.into_iter().find(|parser| parser.name() == name)
     }
 
-    /// Read an unpacked mail's text (`message.txt`) and its subject. The
-    /// error is the reason.
-    pub fn read(self, folder: &Path, subject: Option<&str>) -> Result<Parsed, String> {
+    /// Read an unpacked mail's text (`message.txt`). The error is the reason.
+    pub fn read(self, folder: &Path) -> Result<Parsed, String> {
         let text = fs::read_to_string(folder.join("message.txt"))
             .map_err(|_| "cannot read message.txt".to_string())?;
         match self {
-            Parser::AmazonDe => amazon_de::read(&text, subject),
+            Parser::AmazonDe => amazon_de::read(&text),
         }
     }
 }
@@ -87,7 +86,7 @@ mod tests {
     #[test]
     fn a_missing_text_is_a_failure() {
         let tmp = tempfile::tempdir().unwrap();
-        let reason = Parser::AmazonDe.read(tmp.path(), None).unwrap_err();
+        let reason = Parser::AmazonDe.read(tmp.path()).unwrap_err();
         assert_eq!(reason, "cannot read message.txt");
     }
 }

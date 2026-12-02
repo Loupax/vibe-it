@@ -751,60 +751,8 @@ fn check(receipt: &mut Receipt) -> Result<(), String> {
     Ok(())
 }
 
-/// What the subject says of the items: the name of one, as written, and how
-/// many more; or only how many. LAYOUT: `Your Amazon.de order of "Name" and
-/// 2 more item(s)`, `Deine Amazon.de Bestellung von "Name" und 1 andere(r)
-/// Artikel.`, `Ordered: ‘Name’ and 1 more item` (the 1 between invisible marks), `Your Amazon.de order
-/// #... of 4 items`.
-#[derive(Debug, PartialEq)]
-enum Named {
-    One { name: String, more: u32 },
-    Count(u32),
-    Nothing,
-}
-
-fn named(subject: &str) -> Named {
-    // Amazon puts numbers between invisible direction marks at times.
-    let subject: String = subject
-        .chars()
-        .filter(|c| !matches!(c, '\u{2066}'..='\u{2069}'))
-        .collect();
-    let quoted = regex!(r#"["‘“](.+)["’”](?:\s+(?:and|und)\s+(\d+)\s+(?:more|andere))?"#);
-    if let Some(caps) = quoted.captures(&subject) {
-        let more = caps
-            .get(2)
-            .and_then(|m| m.as_str().parse().ok())
-            .unwrap_or(0);
-        return Named::One {
-            name: caps[1].to_string(),
-            more,
-        };
-    }
-    match regex!(r"\bof (\d+) items?\b").captures(&subject) {
-        Some(caps) => caps[1].parse().map_or(Named::Nothing, Named::Count),
-        None => Named::Nothing,
-    }
-}
-
-/// The line for an order whose items the mail does not list.
-fn not_listed(subject: Option<&str>) -> String {
-    match subject.map_or(Named::Nothing, named) {
-        Named::One { name, more: 0 } => {
-            format!("Items not listed in the mail; the subject names \"{name}\"")
-        }
-        Named::One { name, more } => {
-            format!("Items not listed in the mail; the subject names \"{name}\" and {more} more")
-        }
-        Named::Count(count) => {
-            let items = if count == 1 { "item" } else { "items" };
-            format!("Items not listed in the mail; the subject says {count} {items}")
-        }
-        Named::Nothing => "Items not listed in the mail.".to_string(),
-    }
-}
-
 /// The record's text, in the shape the instructions give for receipts.
-fn text(receipt: &Receipt, date: Option<&str>, subject: Option<&str>) -> String {
+fn text(receipt: &Receipt, date: Option<&str>) -> String {
     let mut out = vec![VENDOR.to_string()];
     if let Some(date) = date {
         out.push(format!("Order date: {date}"));
@@ -831,7 +779,8 @@ fn text(receipt: &Receipt, date: Option<&str>, subject: Option<&str>) -> String 
             out.push(format!("{}{quantity}: {}", item.name, item.price.show()));
         }
         if order.items.is_empty() {
-            out.push(not_listed(subject));
+            // The totals still count; nothing is guessed about the items.
+            out.push("Items: unknown".to_string());
         }
         // Every figure the mail shows, once, in its order; the total last.
         let net = order.figures.iter().any(|(f, _)| *f == Figure::Net);
@@ -878,9 +827,8 @@ fn text(receipt: &Receipt, date: Option<&str>, subject: Option<&str>) -> String 
     out.join("\n") + "\n"
 }
 
-/// Read an Amazon.de order confirmation, all or nothing. The subject names
-/// the items an order summary leaves out.
-pub fn read(message: &str, subject: Option<&str>) -> Result<Parsed, String> {
+/// Read an Amazon.de order confirmation, all or nothing.
+pub fn read(message: &str) -> Result<Parsed, String> {
     let lines: Vec<&str> = message
         .lines()
         .map(str::trim)
@@ -901,11 +849,11 @@ pub fn read(message: &str, subject: Option<&str>) -> Result<Parsed, String> {
         gaps.push(Gap::TotalDiffers);
     }
     if receipt.orders.iter().any(|order| order.items.is_empty()) {
-        gaps.push(Gap::ItemsNotListed);
+        gaps.push(Gap::ItemsUnknown);
     }
     Ok(Parsed {
         event_date: event_date.map(str::to_string),
-        text: text(&receipt, event_date, subject),
+        text: text(&receipt, event_date),
         gaps,
     })
 }
@@ -1049,19 +997,6 @@ mod tests {
     }
 
     #[test]
-    fn subjects_name_items() {
-        assert_eq!(
-            named("Ordered: 2 \u{2018}Tea \"cup\"\u{2019}"),
-            Named::One {
-                name: "Tea \"cup\"".into(),
-                more: 0
-            }
-        );
-        assert_eq!(named("Ordered: 1 item"), Named::Nothing);
-        assert_eq!(named("Your Amazon.de order #1 of 1 item"), Named::Count(1));
-    }
-
-    #[test]
     fn dates_in_english_and_german() {
         assert_eq!(date("9. February 2021").as_deref(), Some("2021-02-09"));
         assert_eq!(
@@ -1076,7 +1011,7 @@ mod tests {
 
     #[test]
     fn older_layout_pairs_sections_with_the_listed_numbers() {
-        let parsed = read(&older_two_orders(), None).unwrap();
+        let parsed = read(&older_two_orders()).unwrap();
         assert_eq!(parsed.event_date, None);
         assert_eq!(
             parsed.text,
@@ -1093,7 +1028,7 @@ mod tests {
 
     #[test]
     fn older_layout_in_german_with_lines_run_together() {
-        let parsed = read(&older_german_glued(), None).unwrap();
+        let parsed = read(&older_german_glued()).unwrap();
         assert_eq!(
             parsed.text,
             "Amazon.de\nOrder 302-3333333-3333333\n\
@@ -1104,7 +1039,7 @@ mod tests {
 
     #[test]
     fn older_summary_gives_date_vat_and_payment() {
-        let parsed = read(&older_summary(SUMMARY_ITEMS), None).unwrap();
+        let parsed = read(&older_summary(SUMMARY_ITEMS)).unwrap();
         assert_eq!(parsed.event_date.as_deref(), Some("2021-02-09"));
         assert!(parsed.gaps.is_empty());
         assert_eq!(
@@ -1121,7 +1056,7 @@ mod tests {
 
     #[test]
     fn newer_layout_with_quantities_and_deliveries() {
-        let parsed = read(NEWER, None).unwrap();
+        let parsed = read(NEWER).unwrap();
         assert_eq!(parsed.event_date, None);
         assert_eq!(
             parsed.text,
@@ -1139,7 +1074,7 @@ mod tests {
 
     /// A failure's reason, which must quote nothing from the mail.
     fn reason(mail: &str) -> String {
-        let reason = read(mail, None).unwrap_err();
+        let reason = read(mail).unwrap_err();
         for content in ["30", "Wool", "Tea", "Alex", "EUR"] {
             assert!(!reason.contains(content), "{reason}");
         }
@@ -1150,7 +1085,7 @@ mod tests {
     fn a_total_the_items_do_not_add_up_to_is_read_and_said() {
         // A coupon the mail does not show.
         let newer = NEWER.replace("Total\n181 EUR", "Total\n178.5 EUR");
-        let parsed = read(&newer, None).unwrap();
+        let parsed = read(&newer).unwrap();
         assert_eq!(parsed.gaps, [Gap::TotalDiffers]);
         assert!(
             parsed.text.contains(
@@ -1168,7 +1103,7 @@ mod tests {
             "Including VAT:                      EUR 20,00\n",
             "Including VAT:                      EUR 23,99\n",
         );
-        let parsed = read(&older, None).unwrap();
+        let parsed = read(&older).unwrap();
         assert!(parsed.text.contains(
             "Total 23.99 EUR differs from the items (20.00 EUR) by +3.99 EUR; \
              the mail does not say why\n"
@@ -1177,7 +1112,7 @@ mod tests {
             "Order Total Including VAT:                      EUR 20,00\n",
             "Delivery and Handling: EUR 3,99\nOrder Total Including VAT: EUR 23,99\n",
         );
-        let parsed = read(&shown, None).unwrap();
+        let parsed = read(&shown).unwrap();
         assert!(parsed.gaps.is_empty(), "{}", parsed.text);
         assert!(
             parsed
@@ -1196,52 +1131,24 @@ mod tests {
     }
 
     #[test]
-    fn a_summary_without_items_is_read_with_its_figures() {
+    fn a_summary_without_items_is_read_with_items_unknown() {
         let mail = older_summary("").replace(
             "Delivery and Handling: EUR 2,81\n",
             "Delivery and Handling: EUR 3,51\n     Promotion Applied:     -EUR 0,70\n",
         );
-        let subjects = [
-            (
-                Some("Your Amazon.de order of \"Wool socks\" and 2 more item(s)"),
-                "Items not listed in the mail; the subject names \"Wool socks\" and 2 more",
-            ),
-            (
-                Some("Deine Amazon.de Bestellung von \"Socken\"."),
-                "Items not listed in the mail; the subject names \"Socken\"",
-            ),
-            (
-                Some("Ordered: \u{2018}Tea cup\u{2019} and \u{2066}1\u{2069} more item"),
-                "Items not listed in the mail; the subject names \"Tea cup\" and 1 more",
-            ),
-            (
-                Some("Your Amazon.de order #303-4444444-4444444 of 4 items"),
-                "Items not listed in the mail; the subject says 4 items",
-            ),
-            (
-                Some("Your Amazon.de order."),
-                "Items not listed in the mail.",
-            ),
-            (None, "Items not listed in the mail."),
-        ];
-        for (subject, line) in subjects {
-            let parsed = read(&mail, subject).unwrap();
-            assert_eq!(parsed.gaps, [Gap::ItemsNotListed]);
-            assert_eq!(
-                parsed.text,
-                format!(
-                    "Amazon.de\nOrder date: 2021-02-09\nOrder 303-4444444-4444444\n\
-                     {line}\n\
-                     Item subtotal (before VAT): 10.00 EUR\n\
-                     Shipping (before VAT): 3.51 EUR\n\
-                     Discount: -0.70 EUR\n\
-                     Subtotal before VAT: 12.81 EUR\n\
-                     VAT (included): 0.69 EUR\n\
-                     Total: 13.50 EUR\nPayment: Visa\n"
-                ),
-                "{subject:?}"
-            );
-        }
+        let parsed = read(&mail).unwrap();
+        assert_eq!(parsed.gaps, [Gap::ItemsUnknown]);
+        assert_eq!(
+            parsed.text,
+            "Amazon.de\nOrder date: 2021-02-09\nOrder 303-4444444-4444444\n\
+             Items: unknown\n\
+             Item subtotal (before VAT): 10.00 EUR\n\
+             Shipping (before VAT): 3.51 EUR\n\
+             Discount: -0.70 EUR\n\
+             Subtotal before VAT: 12.81 EUR\n\
+             VAT (included): 0.69 EUR\n\
+             Total: 13.50 EUR\nPayment: Visa\n"
+        );
         // Without a total there is nothing to read.
         let no_total = older_summary("").replace("Order Total Including VAT: EUR 13,50\n", "");
         assert_eq!(reason(&no_total), "order 1: no total");
@@ -1254,7 +1161,7 @@ mod tests {
             .replace("EUR 7,01", "EUR 2,00")
             .replace("Wool socks, 3 pairs", "1 x Wool socks")
             .replace("EUR 20,00", "EUR 18,99");
-        let parsed = read(&mail, None).unwrap();
+        let parsed = read(&mail).unwrap();
         assert!(parsed.gaps.is_empty(), "{}", parsed.text);
         assert!(
             parsed.text.contains(

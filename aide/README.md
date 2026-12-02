@@ -296,9 +296,9 @@ model reading the same mail would not know more either:
   shown add up to (Amazon leaves out a coupon or the shipping at times). That
   order's total line reads `Total 18.81 EUR differs from the items (19.80 EUR)
   by -0.99 EUR; the mail does not say why`.
-- **items not listed:** an order summary with figures only. The text says
-  `Items not listed in the mail`, with what the subject says of them: a name
-  as written and how many more, or how many items.
+- **items unknown:** an order summary with figures only. It stays a
+  `receipt`, with every figure it shows, and the text says `Items: unknown`
+  where the items would be. Nothing is taken from the subject.
 
 A failure means the parser does not understand the mail: no order number, no
 total, a layout it does not know, orders it cannot pair with their items, an
@@ -321,8 +321,8 @@ anything:
 
     aide process --check-parser
 
-prints `<id>: read`, `<id>: read: total differs`, `<id>: read: items not
-listed` or `<id>: failed: <reason>` for each unpacked mail whose route has a
+prints `<id>: read`, `<id>: read: total differs`, `<id>: read: items
+unknown` or `<id>: failed: <reason>` for each unpacked mail whose route has a
 parser, counts each at the end, and exits with 2 if any failed.
 
 The Amazon.de parser knows two layouts, described at the top of
