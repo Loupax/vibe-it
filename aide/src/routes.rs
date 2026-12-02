@@ -1,5 +1,5 @@
 //! Rules for known senders: routes.toml. A route gives a mail its labels and
-//! picks the model or script that writes its text.
+//! picks the parser, model or script that writes its text.
 
 use std::fs;
 use std::path::{self, Path, PathBuf};
@@ -12,6 +12,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::files;
+use crate::parsers::Parser;
 use crate::record::{Label, sorted};
 
 /// The routes.toml of the repository, built into the program.
@@ -32,6 +33,9 @@ pub struct Route {
     pub subject: Option<Vec<String>>,
     pub labels: Vec<Label>,
     pub handler: Handler,
+    /// Reads the mail before the model is asked, which then only stands in
+    /// when the parser fails.
+    pub parser: Option<Parser>,
     /// What a model sees. Scripts get the whole folder.
     pub view: View,
 }
@@ -82,6 +86,7 @@ struct Entry {
     labels: Vec<Label>,
     model: Option<String>,
     script: Option<String>,
+    parser: Option<String>,
     process: Option<Vec<Show>>,
 }
 
@@ -94,6 +99,17 @@ fn parse(text: &str, directory: &Path) -> Result<Vec<Route>> {
             (Some(model), None) if !model.is_empty() => Handler::Model(model.clone()),
             (None, Some(script)) if !script.is_empty() => Handler::Script(directory.join(script)),
             _ => bail!("a route needs from, and model or script: {entry:?}"),
+        };
+        // A parser's stand-in is a model, which `process` limits.
+        let parser = match (&entry.parser, &handler) {
+            (None, _) => None,
+            (Some(name), Handler::Model(_)) => match Parser::named(name) {
+                Some(parser) => Some(parser),
+                None => bail!("unknown parser {name:?}: {entry:?}"),
+            },
+            (Some(_), Handler::Script(_)) => {
+                bail!("a parser needs a model, not a script: {entry:?}")
+            }
         };
         if entry.from.is_empty() {
             bail!("a route has an empty from: {entry:?}");
@@ -126,6 +142,7 @@ fn parse(text: &str, directory: &Path) -> Result<Vec<Route>> {
             subject,
             labels: sorted(entry.labels),
             handler,
+            parser,
             view,
         });
     }
@@ -246,6 +263,10 @@ mod tests {
             );
         }
         assert!(amazon("Your parcel is on its way").is_none());
+        let route = amazon("Ordered: \"Socks\"").unwrap();
+        assert_eq!(route.parser, Some(Parser::AmazonDe));
+        assert_eq!(route.handler, Handler::Model("claude-haiku-5-5".into()));
+        assert!(!route.view.attachments);
     }
 
     #[test]
@@ -316,6 +337,23 @@ mod tests {
             attachments: false,
         };
         assert_eq!(table[0].view, view);
+    }
+
+    #[test]
+    fn a_parser_goes_with_a_model() {
+        let text = "[[route]]\nfrom = \"a@b\"\nlabels = [\"receipt\"]\nmodel = \"m\"\n\
+                    parser = \"amazon.de\"\n";
+        let table = parse(text, Path::new("/")).unwrap();
+        assert_eq!(table[0].parser, Some(Parser::AmazonDe));
+        for wrong in [
+            "parser = \"amazon.com\"\nmodel = \"m\"\n",
+            "parser = \"\"\nmodel = \"m\"\n",
+            "parser = \"amazon.de\"\nscript = \"s\"\n",
+            "parser = \"amazon.de\"\n",
+        ] {
+            let text = format!("[[route]]\nfrom = \"a@b\"\nlabels = [\"receipt\"]\n{wrong}");
+            assert!(parse(&text, Path::new("/")).is_err(), "{wrong}");
+        }
     }
 
     #[test]

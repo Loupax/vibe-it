@@ -83,6 +83,10 @@ pub struct Front {
     /// been processed yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub processed_by: Option<String>,
+    /// Why the route's parser could not read the mail, so a model wrote the
+    /// text instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parser_failed: Option<String>,
     /// Attachments the model never saw.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub not_processed: Vec<String>,
@@ -139,6 +143,7 @@ impl Record {
                 labelled_by: None,
                 date: None,
                 processed_by: None,
+                parser_failed: None,
                 not_processed: Vec::new(),
                 part: Vec::new(),
             },

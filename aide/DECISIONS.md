@@ -148,3 +148,53 @@ than one order, we should tweak our script to be able to handle them."
   done merge it and I'll go back and forth viewing results between parsers." Merge
   order: #792 first, then AD-VIEW on top; the user reviews the parser's results in
   the viewer.
+
+Not in the issue, decided while building it:
+
+- A parser needs a `model` on its route, the stand-in; a parser with a script,
+  or alone, is an error when the routes load.
+- The parser reads only `message.txt`, the text `aide unpack` made. It quotes
+  nothing from the mail in a failure's reason (order numbers, names and
+  amounts stay out), so reasons are safe to print, keep and count.
+- The layout was learnt from the downloaded mails (322 from Amazon.de, 2017 to
+  2026): an older text layout and the newer "Ordered:" layout. In the older one
+  a mail with several orders lists the numbers at the top and has one section
+  per order without its number; the sections come in the order of the list,
+  which the mails' HTML part confirmed for all 64 such mails. So they are
+  paired by position, and a count that differs is a failure.
+- In the newer layout an order sent in several deliveries repeats its number
+  over each and has one total at the end; the price shown is for one, so the
+  line costs price times quantity.
+- With VAT shown (older order summaries), the subtotal and shipping are before
+  VAT: the total must be the amount before VAT plus the VAT, and the items
+  (which include VAT) must lie between the subtotal and the total.
+- (Superseded by F1 and F2 below.) A total that is not the sum of the items
+  failed at first, and so did an order summary without items.
+- `--check-parser` exits with 2 when a parser failed; `aide process` exits with
+  1 for a mail it could not process, 2 for a parser failure, 3 for both.
+- stdout of `aide process` stays one record path per line, for scripts; what
+  wrote each record goes on the stderr line under it, where the token counts
+  were.
+- F1, F2 (the fix): the gaps are read. The figures the mail shows still must
+  agree with each other: with VAT shown, the amount before VAT plus the VAT
+  must be the total, and items listed must agree with an item subtotal;
+  otherwise it is a failure. The difference line compares the total with the
+  items plus the shipping and minus the discounts shown.
+- F2, as changed by F6: an order summary without items is read with every
+  figure it shows and the line "Items: unknown"; nothing is taken from the
+  subject, so the parser reads only `message.txt`. Every figure the mail shows
+  is written, in every order, not only for summaries.
+- F3: in the older layout "3 x Name" is a quantity, and the price shown is for
+  one. Five of the downloaded mails have such items; neither their text, nor
+  their HTML (which has no quantity lines in this layout), nor their subjects
+  say which it is. The figures do: in one mail the items add up to the total
+  exactly only with price times quantity, and in the other four price times
+  quantity comes closer to the total than the price taken for the whole line.
+  The newer layout gives the price of one too. So the parser multiplies, and
+  writes "3 at 2.00 EUR each: 6.00 EUR". A "Quantity:" line in the older layout
+  is a layout it does not know: a failure.
+- F4: an amount next to "EUR" that cannot be read as a number is a failure
+  rather than text, so an item is never dropped quietly. Gaps do not change
+  the exit status; only failures do.
+- Coverage after the fix, on the downloaded mails: 321 of 321 read; 205
+  plainly, 92 with a total that differs, 24 with items unknown; none failed.

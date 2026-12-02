@@ -16,7 +16,7 @@ Gmail (label "Note to self")
   │  aide label    labels by rule      offline: routes.toml
   ▼
 ~/.local/share/aide/records/<id>.txt   front matter, no text yet
-  │  aide process  label + extract     online: Claude API
+  │  aide process  label + extract     a parser (offline), or the Claude API
   ▼
 ~/.local/share/aide/records/<id>.txt   front matter and text, one file per mail
   │
@@ -48,7 +48,8 @@ One file per mail, TOML front matter and then the text:
     labels = ["receipt"]
     labelled_by = "rule"            # "rule", or the model that chose them
     date = "2026-11-28"             # only once processed
-    processed_by = "claude-haiku-5-5"
+    processed_by = "claude-haiku-5-5"  # or "parser amazon.de"
+    parser_failed = "order 1: no total"  # only if the route's parser failed
     not_processed = ["02-b.zip"]    # attachments the model never saw
     +++
 
@@ -91,11 +92,12 @@ is safe to run again after adding a rule.
 
 ### Processing: `src/process.rs`
 
-**One model call per mail**, or one script run.
+**One model call per mail**, or one script run, or none when a parser reads it.
 
 | The record | Result |
 |---|---|
-| labels set by a rule | the route's model (or script), asked only for date and text |
+| labels set by a rule | the route's parser, model (or script); a model is asked only for date and text |
+| the route's parser fails | the route's model writes date and text; the failure is loud (below) |
 | labels empty | the default model (Sonnet), asked for labels, date and text |
 | the route's model fails or answers unusably | Sonnet writes date and text; the rule's labels stay |
 | `processed_by` present | skipped |
@@ -122,6 +124,7 @@ is safe to run again after adding a rule.
 | `src/main.rs` | the command line; calls into the modules below |
 | `src/unpack.rs` | splits a mail into `message.txt`, `metadata.json` (with the headers that link a reply to its thread) and its attachments, byte for byte |
 | `src/routes.rs` | finds the route for a sender and subject in `routes.toml` |
+| `src/parsers/` | parsers built into aide: `amazon_de.rs` reads Amazon.de order mails |
 | `src/images.rs` | turns photos upright and downscales them before they are sent |
 | `src/claude.rs` | `send()`, the only code that talks to a model |
 | `src/files.rs` | where things live, how files are written (whole or not at all, owner only), and how other programs are run |
@@ -230,8 +233,8 @@ To try the steps without touching your own folders:
 
 ### Rules for known senders
 
-`routes.toml` gives the mails of a known sender their labels, and a model or
-script that writes the text. The one in this folder is built into the program.
+`routes.toml` gives the mails of a known sender their labels, and a parser,
+model or script that writes the text. The one in this folder is built into the program.
 To change routes without rebuilding, copy it to `~/.config/aide/routes.toml`,
 which then replaces it:
 
@@ -253,8 +256,9 @@ which then replaces it:
   others are still named under `not_processed`). Without it, all three. An
   empty list or another value is an error. A route can only narrow what is sent,
   so a forged sender gets at most its own mail mislabelled or left out.
-- Steam, GOG and Amazon.de order mails go to Haiku, with headers and body only.
-  Everything else uses the default.
+- Steam and GOG order mails go to Haiku, with headers and body only. Amazon.de
+  order mails are read by a parser, with Haiku standing in. Everything else
+  uses the default.
 - If a route fails (an error, or an unusable answer), the default model writes
   the text, the rule's labels stay, and `aide process` says so. For a model
   route it sees no more than the route allows. A wrong but well-formed answer
@@ -264,6 +268,65 @@ which then replaces it:
   `text`, and exits with 0. The labels come from the route.
 - `--model` ignores the routes; labels already in a record still count. Routes
   apply to mails processed from then on; use `--force` to redo a record.
+
+**Parsers.** `parser = "amazon.de"` on a route with a `model` has code built
+into aide read the mail, with no model and no cost. The model is the stand-in:
+
+1. the parser reads `message.txt`, the text `aide unpack` made;
+2. if it fails, the route's model, seeing what `process` allows;
+3. if that fails too, Sonnet, seeing the same.
+
+A failure never sends more of the mail than the route allows. An unknown
+parser name, or a parser on a route without a model, is an error when the
+routes are read.
+
+A parser reads what the mail has, or fails: the order number(s), a total and
+the currency, every item listed with its price, and figures that agree with
+each other. The text it writes has the vendor, the order date if the mail
+states one (then also the record's `date`), each order number with its items,
+one per line with the price ("3 at 2.00 EUR each: 6.00 EUR" with a quantity),
+every figure the mail shows (item subtotal, shipping, discounts, subtotal
+before VAT, VAT), the total, and the payment method if stated. With several
+orders in a mail, each item is put under its own order's number.
+
+Two gaps in a mail itself are read and said in the text, not failed, since a
+model reading the same mail would not know more either:
+
+- **total differs:** the total is not what the items, shipping and discounts
+  shown add up to (Amazon leaves out a coupon or the shipping at times). That
+  order's total line reads `Total 18.81 EUR differs from the items (19.80 EUR)
+  by -0.99 EUR; the mail does not say why`.
+- **items unknown:** an order summary with figures only. It stays a
+  `receipt`, with every figure it shows, and the text says `Items: unknown`
+  where the items would be. Nothing is taken from the subject.
+
+A failure means the parser does not understand the mail: no order number, no
+total, a layout it does not know, orders it cannot pair with their items, an
+amount it cannot read, or figures that contradict each other. The reason
+quotes nothing from the mail. A failure is loud, also when the stand-in
+succeeds:
+
+- a line on stderr naming the mail and the reason,
+- `parser_failed = "<reason>"` in the record (gone once a parser reads it),
+- under each record written, the line naming what wrote it, such as
+  `by parser amazon.de, no model`, `by parser amazon.de (total differs), no
+  model` or `by claude-haiku-5-5 (parser amazon.de failed: <reason>): ...
+  tokens`,
+- a count at the end of the run, which also counts each kind of gap, and
+- the exit status: 1 if a mail could not be processed, 2 if a parser failed,
+  3 for both. Gaps do not change it.
+
+To see how a parser does on the mails you have, without a model or writing
+anything:
+
+    aide process --check-parser
+
+prints `<id>: read`, `<id>: read: total differs`, `<id>: read: items
+unknown` or `<id>: failed: <reason>` for each unpacked mail whose route has a
+parser, counts each at the end, and exits with 2 if any failed.
+
+The Amazon.de parser knows two layouts, described at the top of
+`src/parsers/amazon_de.rs`; every place that knows them is marked `LAYOUT:`.
 
 ## Things to know
 

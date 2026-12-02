@@ -8,6 +8,7 @@ mod files;
 mod gauth;
 mod images;
 mod label;
+mod parsers;
 mod process;
 mod record;
 mod routes;
