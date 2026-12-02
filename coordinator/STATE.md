@@ -738,3 +738,4 @@ Also fixed in #729: stale Ctrl+Shift page modifiers after Ctrl-^ cancelled plain
 - 2026-12-02 AD-AMAZON filed from chat (Amazon.de parser, no model; decisions in aide/DECISIONS.md). Opus agent started on the plumbing; the layout waits for the user's scrubbed samples (never committed).
 - 2026-12-02 user allows reading ~/.cache/aide/raw/*.eml for AD-AMAZON (322 of 490 are from bestellbestaetigung@amazon.de); passed to the agent. Nothing from them is committed or quoted.
 - 2026-12-02 AD-AMAZON: user reviews the PR before merge; do not merge without their approval.
+- 2026-12-02 AD-AMAZON PR #792 ready (agent done). Coordinator re-ran 94 tests, clippy, fmt (clean); no real order number in the diff. Coverage 204/321 read; 93 unexplained totals, 24 without items. NOT merged: waits for the user's review and the all-or-nothing decision. Progress page republished.
