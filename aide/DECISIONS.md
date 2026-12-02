@@ -124,3 +124,8 @@ than one order, we should tweak our script to be able to handle them."
   are never committed; the tests use made-up mails with the same structure.
 - Old records: the user purges them once the parser lands and reprocesses; no code
   for keeping or comparing old Haiku texts.
+- (later, 2026-12-02) The user allows reading the downloaded mails in
+  `~/.cache/aide/raw/*.eml`: "All those are picked for testing purposes." Only
+  those files; `~/.config/aide`, `~/.local/share/aide` and the rest of the cache
+  stay off limits, and nothing from the mails is committed or quoted in a PR or
+  issue (the repo is public). Tests still use made-up mails copying the structure.
