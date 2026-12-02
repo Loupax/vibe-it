@@ -78,3 +78,11 @@ aide — finished items
       - Works with an empty or partial cache and records; unpacks nothing and writes nothing.
       - Rust in aide, no JS build step (HTML/JS embedded in the binary). Tests with made-up mails only.
       Stacked on #792 (AD-AMAZON, which the user reviews first): branch from aide/ad-amazon.
+
+=== from TODO.txt: --- (no header)
+- [x] AD-ORDERED DONE 5c279d0 #794 [XS] [WIP] (user, 2026-12-02: "I was including too many emails from amazon. I should only
+      pick those whose subject starts with "Ordered". Make sure our relevant routes are up-to-date")
+      The built-in Amazon.de route takes only subjects starting with "Ordered:" (all 88 Amazon mails in the
+      re-downloaded cache do). The English/German "Your Amazon.de order", "Deine/Ihre Amazon.de Bestellung"
+      prefixes go; such a mail now falls to the default path with the "known sender, unknown subject"
+      warning. Tests, README and routes.toml comments follow. The parser keeps its older-layout code.
