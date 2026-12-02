@@ -749,3 +749,4 @@ Also fixed in #729: stale Ctrl+Shift page modifiers after Ctrl-^ cancelled plain
 - 2026-12-02 #792 AD-AMAZON merged (c0d0428), user-approved; first attempt hit a DECISIONS.md conflict, the author rebased. Archived (35c78986). #793 retargeted to main before deleting aide/ad-amazon; its author is rebasing it. aide not yet reinstalled (after #793).
 - 2026-12-02 #793 AD-VIEW merged (782c067); archived (02954529). aide installed from main (cargo install --path aide, 20:34). Worktrees/branches of #792 and #793 removed. No agents running.
 - 2026-12-02 AD-ORDERED filed from chat (Amazon.de route: "Ordered:" only). Sonnet agent started.
+- 2026-12-02 #794 AD-ORDERED merged (5c279d0), archived, aide reinstalled. User has no ~/.config/aide/routes.toml (existence checked only). No agents running.
