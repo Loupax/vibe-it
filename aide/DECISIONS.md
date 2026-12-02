@@ -241,3 +241,11 @@ Not in the request, decided while building it:
   digits, `-` and `_` count as ids, so an id is safe in a path and an address.
 - `unpack` was split so the same code takes a mail apart in memory
   (`unpack::read`) and on disk; parsers got `read_text` for text in memory.
+
+## 2026-12-02: the Amazon.de route takes only "Ordered:" subjects (AD-ORDERED)
+
+User: "I was including too many emails from amazon. I should only pick those whose
+subject starts with "Ordered"." The Gmail label now holds 88 Amazon.de mails, all
+"Ordered: ...". The route's subject list becomes `["Ordered:"]`; other Amazon.de
+subjects get the default path and the "known sender, unknown subject" warning.
+GOG and Steam routes stay as they are.
