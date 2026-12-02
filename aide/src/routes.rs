@@ -250,17 +250,16 @@ mod tests {
         assert!(gog("do-not-reply@email.gog.com").is_some());
         assert!(!gog("do_not_reply@gog.com").unwrap().view.attachments);
         let amazon = |subject| find(&table, Some("bestellbestaetigung@amazon.de"), Some(subject));
+        assert_eq!(
+            amazon("Ordered: \"Socks\"").unwrap().labels,
+            [Label::Receipt]
+        );
         for subject in [
             "Your Amazon.de order of \"Socks\"",
             "Deine Amazon.de Bestellung von \"Socken\"",
             "Ihre Amazon.de Bestellung",
-            "Ordered: \"Socks\"",
         ] {
-            assert_eq!(
-                amazon(subject).unwrap().labels,
-                [Label::Receipt],
-                "{subject}"
-            );
+            assert!(amazon(subject).is_none(), "{subject}");
         }
         assert!(amazon("Your parcel is on its way").is_none());
         let route = amazon("Ordered: \"Socks\"").unwrap();

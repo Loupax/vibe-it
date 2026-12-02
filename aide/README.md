@@ -308,7 +308,8 @@ which then replaces it:
   empty list or another value is an error. A route can only narrow what is sent,
   so a forged sender gets at most its own mail mislabelled or left out.
 - Steam and GOG order mails go to Haiku, with headers and body only. Amazon.de
-  order mails are read by a parser, with Haiku standing in. Everything else
+  mails whose subject starts with "Ordered:" are read by a parser, with Haiku
+  standing in; other Amazon.de subjects use the default. Everything else
   uses the default.
 - If a route fails (an error, or an unusable answer), the default model writes
   the text, the rule's labels stay, and `aide process` says so. For a model

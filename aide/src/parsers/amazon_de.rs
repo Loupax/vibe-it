@@ -5,7 +5,8 @@
 //! Two layouts are known:
 //!
 //! - The older one (to 2025; subjects "Your Amazon.de order of ...", "Deine
-//!   Amazon.de Bestellung von ..."): the order numbers are listed at the top,
+//!   Amazon.de Bestellung von ...", which the route no longer takes, it takes
+//!   only "Ordered:"): the order numbers are listed at the top,
 //!   one "Order #..." line each. Then comes one section per order, each ending
 //!   in a line of "=". A section does not repeat its number: the sections are
 //!   in the order of the list. Its items follow "Ordered item(s):", each a name

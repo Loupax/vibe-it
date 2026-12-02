@@ -38,12 +38,12 @@ labels  = ["receipt"]
 model   = "claude-haiku-5-5"
 process = ["headers", "body"]
 
-# Amazon.de: the same mail in English and German, and a shorter form. Read by
-# the parser; Haiku, then Sonnet, stand in, seeing only headers and body.
+# Amazon.de: only subjects starting with "Ordered:"; other Amazon.de mails
+# take the default path. Read by the parser; Haiku, then Sonnet, stand in,
+# seeing only headers and body.
 [[route]]
 from    = "bestellbestaetigung@amazon.de"
-subject = ["Your Amazon.de order", "Deine Amazon.de Bestellung",
-           "Ihre Amazon.de Bestellung", "Ordered:"]
+subject = ["Ordered:"]
 labels  = ["receipt"]
 parser  = "amazon.de"                                # model stands in when it fails
 model   = "claude-haiku-5-5"
