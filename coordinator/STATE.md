@@ -747,3 +747,4 @@ Also fixed in #729: stale Ctrl+Shift page modifiers after Ctrl-^ cancelled plain
 - 2026-12-02 AD-VIEW filed from chat (aide view: local read-only web UI over raw mails, labels, records, parser outcomes). Opus agent started, stacked on aide/ad-amazon (#792 waits for the user's review).
 - 2026-12-02 user approved: when AD-VIEW is done, merge #792 (AD-AMAZON) first, then AD-VIEW, then install aide.
 - 2026-12-02 #792 AD-AMAZON merged (c0d0428), user-approved; first attempt hit a DECISIONS.md conflict, the author rebased. Archived (35c78986). #793 retargeted to main before deleting aide/ad-amazon; its author is rebasing it. aide not yet reinstalled (after #793).
+- 2026-12-02 #793 AD-VIEW merged (782c067); archived (02954529). aide installed from main (cargo install --path aide, 20:34). Worktrees/branches of #792 and #793 removed. No agents running.
