@@ -755,3 +755,4 @@ Also fixed in #729: stale Ctrl+Shift page modifiers after Ctrl-^ cancelled plain
 - 2026-12-03 session start (local machine). No ready issues, no open PRs, no READY items (all open items USER/WAITING/PARKED/optional). No agents. Hourly issue check created (:17).
 
 - 2026-12-03 issue #795 -> C-MAPTIMEOUT-EACH filed (27b3151b) with decisions in web/DECISIONS.md; Sonnet agent started (web/c-maptimeout-each). PR waits for the user on the three "To decide" points.
+- 2026-12-03 PR #796 C-MAPTIMEOUT-EACH ready (a24ff81d): CI green, 667 tests, files checked. NOT merged: waits for the user on showcmd, Infinity in "i", the option name. Listed under Waiting on you.
