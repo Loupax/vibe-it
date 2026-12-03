@@ -756,3 +756,4 @@ Also fixed in #729: stale Ctrl+Shift page modifiers after Ctrl-^ cancelled plain
 
 - 2026-12-03 issue #795 -> C-MAPTIMEOUT-EACH filed (27b3151b) with decisions in web/DECISIONS.md; Sonnet agent started (web/c-maptimeout-each). PR waits for the user on the three "To decide" points.
 - 2026-12-03 PR #796 C-MAPTIMEOUT-EACH ready (a24ff81d): CI green, 667 tests, files checked. NOT merged: waits for the user on showcmd, Infinity in "i", the option name. Listed under Waiting on you.
+- 2026-12-03 issue #797 -> C-FOCUSEXISTING-POPUP filed (b0b0442a); step 1 (OnBeforePopup log) Sonnet agent started (web/c-focusexisting-popup-log). Step 2 waits for the user's Slack journal lines.
