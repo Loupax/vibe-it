@@ -751,3 +751,5 @@ Also fixed in #729: stale Ctrl+Shift page modifiers after Ctrl-^ cancelled plain
 - 2026-12-02 AD-ORDERED filed from chat (Amazon.de route: "Ordered:" only). Sonnet agent started.
 - 2026-12-02 #794 AD-ORDERED merged (5c279d0), archived, aide reinstalled. User has no ~/.config/aide/routes.toml (existence checked only). No agents running.
 - 2026-12-02 user ran aide on their mail: 88 by the parser, 19 by Sonnet; happy with it, mismatched totals accepted. AD-LABEL and AD-AMAZON live checks cleared from Waiting on you.
+
+- 2026-12-03 session start (local machine). No ready issues, no open PRs, no READY items (all open items USER/WAITING/PARKED/optional). No agents. Hourly issue check created (:17).
