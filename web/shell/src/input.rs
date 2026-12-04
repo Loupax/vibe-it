@@ -128,7 +128,8 @@ impl State {
                 // release reaches the page (the list was drawn over it).
                 if state == ButtonState::Pressed && self.keys.vim_mode == crate::keys::VimMode::Pick {
                     let pos = pointer.current_location();
-                    let over = crate::picker::current_rect(&self.keys, &self.layout).is_some_and(|r| r.to_f64().contains(pos));
+                    let layout = self.layout;
+                    let over = self.keys.pick_rect(&layout).is_some_and(|r| r.to_f64().contains(pos));
                     let swallow = self.keys.pick_click(over);
                     self.redraw();
                     if swallow {
@@ -237,6 +238,13 @@ impl State {
                         .map(|v| v / scale)
                         .unwrap_or_else(|| event.amount_v120(axis).unwrap_or(0.0) * 15.0 / 120.0)
                 };
+                // C-PICK-MIGRATE T255: the wheel over `:help`'s window scrolls the help, not the page.
+                let pos = self.seat.get_pointer().unwrap().current_location();
+                let layout = self.layout;
+                if self.keys.help_wheel(&layout, pos, amount(Axis::Vertical)) {
+                    self.redraw();
+                    return;
+                }
                 let mut frame = AxisFrame::new(Event::time_msec(&event)).source(source);
                 for axis in [Axis::Horizontal, Axis::Vertical] {
                     let value = amount(axis);

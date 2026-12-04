@@ -130,9 +130,7 @@ pub struct State {
     pub exit_code: i32,
     /// The status bar's pixels (C3).
     pub bar: crate::statusbar::Bar,
-    /// The picker's pixels (C-PICK).
-    pub pick_overlay: crate::picker::Overlay,
-    /// The floating windows' pixels (C-FLOATWIN).
+    /// The floating windows' pixels (C-FLOATWIN; C-PICK-MIGRATE: the picker's list too).
     pub float_overlays: crate::float::Overlays,
     /// C-FLOATPAGE: the pages the host was asked to keep drawing for a floating window (`set-visible`).
     pub preview_tabs: std::collections::BTreeSet<u64>,

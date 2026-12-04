@@ -326,15 +326,20 @@ def main():
         step(":refresh, :refresh hard", refresh)
 
         def help_page():
+            # C-PICK-MIGRATE (T250-T254): the help is a floating window over the page; `:q` closes it and
+            # nothing goes to the host (no open, no back).
             k = log.mark()
-            command("help", wait=1500)
-            title("web help", k)
+            command("help", wait=1000)
+            bar(r"FLOAT \|.* floats \[\d+\*\]", k)
             shot("help.png")
-            k = log.mark()
-            command("q", wait=1200)
-            log.wait(r'command: \{"cmd":"back"\}', k)
-            title("c3 ", k)
-            return ":help showed the help file; :q there went back"
+            inject("key:j", "wait:200", "key:j", "wait:300")
+            bar(r"FLOAT \|.* floats \[\d+\*\]", k)
+            command("q", wait=800)
+            bar(r"NORMAL \|(?!.* floats \[)", k)
+            sent = [l for l in log.lines[k:] if re.search(r'command: \{"cmd":"(open|back|forward)"', l)]
+            if sent:
+                raise Fail(f":help or :q sent {sent}")
+            return ":help opened a floating window (FLOAT), j scrolled it, :q closed it; no open/back sent"
         step(":help and :q on it", help_page)
 
         def let_yy():

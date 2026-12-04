@@ -578,9 +578,13 @@ web.command("Grep", async (args) => {
 Neovim's model (`nvim_create_buf` + `nvim_open_win`): a **text buffer** holds lines (and optionally a one-line
 prompt editor); a **floating window** shows a buffer in a rectangle over the page. Several windows may be open
 at once, and several may show one buffer. This is what a Telescope-style finder (a prompt window over a
-results window), a which-key popup or any other small UI is built from. The built-in pickers and `:help` do not
-use it yet (C-PICK-MIGRATE). A window can also show a page buffer, as a scaled picture of its page (below,
-"Page buffers in a floating window").
+results window), a which-key popup or any other small UI is built from. The built-in pickers and `:help` run on
+it too (C-PICK-MIGRATE, 2026-12-04): a picker's list is a window docked right above the status bar, on top of
+every script window and never focused (its keys are PICK's); `:help` is a focusable window like a script's
+(Esc or `:q` closes it). Their buffers and windows are the shell's: a script cannot show their buffers
+(`TypeError`, as a closed one), they are not in `web.buffers.list()`, `:source` leaves them, and they do not
+count toward the limits below (they do take window ids, so a script's ids may skip numbers). A window can also
+show a page buffer, as a scaled picture of its page (below, "Page buffers in a floating window").
 
 ```js
 // :Find: a prompt under a list; typing filters, Ctrl-n/Ctrl-p move, Enter shows the buffer.
@@ -654,7 +658,7 @@ The handle (frozen): `id`, `setBuffer(buf)` (show another buffer, text or page, 
 the rest stays, and in `preview` only `fit` or `scale` if only one is given), `focus()` (`TypeError` when it
 is not focusable), `blur()` (the keyboard goes to the window focused before it, or to the page), `close()`
 (nothing the second time). `setBuffer`, `update` and `focus` on a closed window throw `TypeError`.
-At most `FLOAT_MAX_WINDOWS` (64) windows and `FLOAT_MAX_BUFFERS` (256) buffers exist at once (`RangeError`).
+At most `FLOAT_MAX_WINDOWS` (64) windows and `FLOAT_MAX_BUFFERS` (256) buffers of the scripts exist at once (`RangeError`).
 
 #### Page buffers in a floating window (2026-12-04, user; C-FLOATPAGE)
 

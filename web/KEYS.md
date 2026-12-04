@@ -453,7 +453,9 @@ in every list (move, Enter runs the row, Esc closes) and a mode of its own").
 - **Drawn** at the window's scale like the bar (C6b): painted at the framebuffer's resolution with the bar's
   font and paddings; at most `PICKER_MAX_ROWS` (12) rows of `PICKER_ROW_H` (22) logical px under a header row
   of the same height, fewer when the page is shorter; the list scrolls to keep the selection shown. Colours
-  and sizes are `config.rs` `PICKER_*`.
+  and sizes are `config.rs` `PICKER_*`. Since C-PICK-MIGRATE (2026-12-04) the list is a floating window
+  (C-FLOATWIN) the shell owns: a text buffer with the rows shown, in a window docked right above the status
+  bar, on top of every script window, never focused (the keys stay PICK's); it looks as before (T257-T259).
 - **`:historySearch [filter]`**: the history file (STASH.md "History"): only URLs that have a line in it, one
   row per URL, ranked by that URL's own visits, ties newest first (no made-up site roots; the `:go` ranking is
   separate, C-HISTREAL). Label: the newest title recorded for exactly that URL (none: the URL, and no detail); detail: the URL. Matched on the URL without
@@ -564,7 +566,7 @@ contents, restoring buffers after a restart.
 | T88 | COMMAND | `forgot` (after `:forget-site`, `web --forget-site`) | none | same | every buffer whose page is on the forgotten site (the domain or a host under it) reloads, shown or not |
 | T89 | any | `crashed` | none | same | only that buffer's page is gone (the others keep running); the buffer stays. Current: as before, `web: the page crashed; :refresh loads it again`; in the background: `web: the page of buffer N crashed (the other buffers are fine)`, and switching to it shows the first message |
 | T90 | COMMAND | typing a command name | none | COMMAND | the ghost offers `bufferList`, `buffer`, `bufferNext`, ... but never `ls`, `b`, `bn`, `bp`, `bd`; a word that is an alias in full has no ghost text, so Enter runs it as typed (`:b` stays `:b`, not the first `b...` name); Tab still cycles the long names |
-| T91 | COMMAND | Enter on `:q` / `:quit` | not on `:help` | (exit) | the shell sends `close-all` (C-CLOSE-POLITE): every page closes politely (a "Leave site?" dialog may keep one open) and the host exits when the last one is gone; the shell opens no page meanwhile |
+| T91 | COMMAND | Enter on `:q` / `:quit` | no floating window is focused (T204; `:help` is one, T252) | (exit) | the shell sends `close-all` (C-CLOSE-POLITE): every page closes politely (a "Leave site?" dialog may keep one open) and the host exits when the last one is gone; the shell opens no page meanwhile |
 | T92 | any | Ctrl-click, Shift-click, Ctrl+Shift-click on a link | none | same | nothing opens (C-NOTAB stays): no buffer, no page, no navigation, in NORMAL as in INPUT. **Amended 2026-11-24 (C-MIDCLICK, user: "Middle click on links should basically do a :new")**: the middle-click is no longer in this row, see T105. In NORMAL a click with no modifier held also tells the page "none held" first, since a buffer switch (Ctrl-^) left the new page believing Ctrl+Shift was down. **C-NORMALMODS** (user 2026-11-23): in NORMAL a pointer click carries the modifiers actually held (the shell tells the page the held modifiers just before the press and puts them back, unmodified, after the release), so the host's rules apply there too; NORMAL's own keys still reach the page unmodified (`G` is End, T21). A middle-click: see T105. C-POPUPS kept this, see "Popups" |
 | T103 | COMMAND | Enter on `:new <url>` / `:bufferNew <url>` | one word | NORMAL | a new buffer (`new-tab` with the URL, as `:go` would resolve it: `https://` assumed, `/x` `./x` `#x` `?x` relative to the page on screen, a history URL minus its scheme keeps that scheme) becomes current (`show-tab` when its page exists); the buffer left becomes the alternate (`:bufferAlternate` returns). A word `:go` refuses (relative with no page): its message, no buffer. Two or more words: `web: usage: :new [url]`. The argument completes as `:go`'s |
 | T105 | NORMAL, INPUT | middle-click on a link (`a[href]`, `area[href]`; no modifier held) | the pointer is over the link | NORMAL | as `:new <url>` (T103) with the link's absolute URL: a new buffer, current at once, the old one the alternate (`:bufferAlternate` returns); the clicked page does not navigate; the new page has no `window.opener` and no popup blocking applies. From INPUT too: the new buffer starts in NORMAL. A middle-click on anything else does nothing (no paste, DECISIONS.md "No middle-click paste"); a middle-click with Ctrl/Shift/Alt held, a `javascript:` link, or a URL that is not `http:`/`https:`/`file:` opens nothing. The host tells Ctrl+click from middle-click by the DOM event (`auxclick` button 1), not by Chromium's disposition (the same for both). A middle-click ignores `web.buffers.focusExisting` (T170): it always opens a new buffer, even for a URL a buffer already shows (user 2026-11-26: the way around that setting) |
@@ -760,8 +762,8 @@ forwarded one does (C6).
 User, 2026-12-04 (issue #803; DECISIONS.md "Text buffers and floating windows"). A script's floating
 windows (SCRIPTING.md "Text buffers and floating windows": `web.buffers.create`, `web.win.open`) are drawn
 over the page. One of them may have the keyboard ("focused"; the status bar's mode reads `FLOAT`); then
-every key is the window's and the page gets none. The built-in picker and `:help` are not floating windows
-(yet: C-PICK-MIGRATE).
+every key is the window's and the page gets none. Since C-PICK-MIGRATE (2026-12-04) the built-in pickers are
+drawn as a floating window (never focused, "Picker") and `:help` is one ("Help", T250-T256).
 
 | ID | Mode | Key | Condition | Next | Action |
 |---|---|---|---|---|---|
@@ -769,7 +771,7 @@ every key is the window's and the page gets none. The built-in picker and `:help
 | T201 | FLOAT | `:` | the buffer is not editable, `onKey` did not take it | COMMAND | opens the `:` line for the window: Enter runs the line with the window still focused (so `:q` closes it, T204); Esc on the line goes back to FLOAT |
 | T202 | FLOAT | an editing key | the buffer is editable, `onKey` did not take it | FLOAT | the prompt editor edits as the `:` line does (T22, T26: Left/Right, Home/End, Backspace, Ctrl-w, Ctrl-u, paste, typed characters; `:` is typed); `onChange(text)` after each change. Enter and Tab type nothing (an `onKey` handles them) |
 | T203 | FLOAT | Esc | `onKey` did not take it (it returned anything but `true`, or threw) | FLOAT or NORMAL | the window closes (`onClose` runs). The safety hatch: a script with a broken `onKey` cannot keep the keyboard |
-| T204 | FLOAT | Enter on `:q` / `:quit` (typed or `web.cmd("q")`) | a floating window is focused | FLOAT or NORMAL | that window closes (`onClose` runs) and web does not quit (no T91). The keyboard goes to the window focused before it, else to the page (NORMAL). With no window focused, `:q` is as before (T91; on `:help` it goes back) |
+| T204 | FLOAT | Enter on `:q` / `:quit` (typed or `web.cmd("q")`) | a floating window is focused | FLOAT or NORMAL | that window closes (`onClose` runs) and web does not quit (no T91). The keyboard goes to the window focused before it, else to the page (NORMAL). With no window focused, `:q` is as before (T91). `:help`'s window is one (T252) |
 | T205 | any | mouse press | over a floating window (the picker not open) | same, or FLOAT | neither the press nor its release reaches the page; a focusable window clicked gets the keyboard |
 | T206 | FLOAT | mouse press | outside every floating window | as the click makes it | the focused window's `onOutsideClick` runs, or without one the window closes; the press then reaches the page as usual (T29 may enter INPUT) |
 | T207 | FLOAT | - | - | - | the notation `onKey` gets: a character as itself (`j`, `J`), `<lt>`, `<Space>`, `<CR>`, `<Esc>`, `<Tab>`, `<S-Tab>`, `<BS>`, `<Del>`, the arrows `<Up>` ..., `<Home>`, `<End>`, `<PageUp>`, `<PageDown>`, `<Insert>`, `<F1>`..`<F12>`; Ctrl and Alt as `<C-n>`, `<A-x>`, `<C-Down>`. A modifier's own press is not passed |
@@ -779,6 +781,28 @@ every key is the window's and the page gets none. The built-in picker and `:help
 
 C-FIELDEDIT: INPUT has one built-in mapping, `<C-e>` (T208). For T187 it is an `"i"` mapping (the matcher
 is consulted), but as one Ctrl chord it makes no other key wait: typing is exactly T1-T5.
+
+## Help (C-PICK-MIGRATE)
+
+User, 2026-12-04 (issue #806; DECISIONS.md "The pickers and `:help` on floating windows"): "Treat `:help` as
+its own window so `:q` closes it through the standard window-closing path instead of a hardcoded `help_url`
+`Back` check." `:help` no longer navigates the current buffer to the help page: the help is shown as text
+(the shell's own `help.html`, read into a text buffer and wrapped to the window, `help.rs`) in a focusable
+floating window over the page, 90% of the page area, titled with its keys. The page keeps its URL, scroll and
+state, and gets no key while the help is open. The rows T257-T259 are the pickers on the floating windows.
+
+| ID | Mode | Key | Condition | Next | Action |
+|---|---|---|---|---|---|
+| T250 | COMMAND | Enter on `:help` | none | FLOAT | the help opens in its own floating window, focused (the bar says `FLOAT`); nothing is sent to the host and the page is not navigated. Open already: it gets the keyboard again (no second window). Opened from INPUT: NORMAL underneath (T200) |
+| T251 | FLOAT (help) | `j`/Down/Ctrl-e/Ctrl-n, `k`/Up/Ctrl-y/Ctrl-p, Ctrl-d/Ctrl-u, Space/PageDown/Ctrl-f, PageUp/Ctrl-b, `gg`/Home, `G`/End | the help window is focused | FLOAT | the help scrolls a row, half a window, a window, to its top or to its bottom (the last row at the window's bottom; never past either end). Repeats (C-BARREPEAT). Any other key does nothing (`i` does not enter INPUT, `/` does not search); nothing reaches the page (T200) |
+| T252 | FLOAT (help) | Enter on `:q` / `:quit` | the help window is focused | NORMAL (or the window focused before) | the help closes through the floating windows' `:q` (T204): no `back`, web does not quit. The old special case (`:q` on the help page went back) is gone; with no window focused `:q` quits (T91) |
+| T253 | FLOAT (help) | Esc; a click outside it | the help window is focused | NORMAL | the help closes (T203, T206). Esc on a `:` line opened from the help closes only the line. A click on the help is kept from the page (T205) |
+| T254 | any | the help opens, scrolls and closes | none | as before | the page underneath is unchanged: no command to the host (no `open`, no `back`), no key or scroll reaches it, its URL, mode and scroll stay; after the help closes NORMAL's keys are the page's again |
+| T255 | FLOAT, NORMAL | the mouse wheel | over the help window | same | the help scrolls (three rows a notch) and the page does not; elsewhere the wheel is the page's as before |
+| T256 | - | - | - | - | what the help shows: `help.html`'s headings (coloured), paragraphs, list items (`• `, hanging indent), table rows (the key, three spaces, its effect, continuation rows indented), `code` and `b` coloured; wrapped at spaces to the window's width at its scale, again on a resize (the first paragraph shown stays at the top) |
+| T257 | PICK | a picker opens (`:historySearch`, `:bookmarkSearch`, `:ls`, `:popupSearch`, `:notifications`, `:messages`, the file chooser) | none | PICK | its list is a shell-owned floating window: docked on the status bar's top edge, the page's width, the header plus the rows shown tall (as T58-T68 always drew it), never focused, above every script window; not in the log's `floats [...]` (its ` pick ...` part says it) |
+| T258 | PICK | any picker key (T59-T65, T61a, T158-T163, T167, T173-T182, T236-T237) | none | as the key's row | the floating window shows the rows, selection and scroll the picker has after the key (the keys, the filter, `pick_msg`, the delete question and `"p"` mappings are unchanged); it closes with the picker (Enter, Esc, a click) at once |
+| T259 | any | - | - | - | the picker's and `:help`'s buffers and windows are the shell's: a script cannot show their buffers (`web.win.open` throws `TypeError` as for a closed buffer), `:source` leaves them, `FLOAT_MAX_WINDOWS`/`FLOAT_MAX_BUFFERS` count only the scripts'. A script window focused when a picker opens keeps its focus underneath and gets the keys back when the picker closes |
 
 ## Editing a field in an editor (C-FIELDEDIT)
 
@@ -819,6 +843,11 @@ Esc Esc, so there is nothing left to switch off, and Esc Esc cannot be locked ou
 
 ## Decision log
 
+- 2026-12-04 (user, C-PICK-MIGRATE, issue #806): "Dogfood the floating window + text buffer layer under the
+  existing built-in pickers"; "Treat `:help` as its own window so `:q` closes it through the standard
+  window-closing path instead of a hardcoded `help_url` `Back` check." T250-T259; T91 and T204 amended (the
+  C3 note below, "`:q` on it goes back", no longer holds). DECISIONS.md "The pickers and `:help` on floating
+  windows".
 - 2026-12-03 (user, C-MAPTIMEOUT-EACH): marks in `init.js` "sometimes work and sometimes don't": a letter typed after
   the 250 ms wait runs as a plain key. "I think it would be simpler to allow the user to set their own timeouts per
   mapping, with a default to the global setting ... (esc should be able to cancel timeouts for such cases)":

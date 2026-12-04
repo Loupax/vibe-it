@@ -660,10 +660,15 @@ fn keys_refresh_history_help_quit_and_unknown_commands() {
     assert_eq!(run(&mut k, "refresh hard"), vec![Effect::Send(Command::Reload { hard: true })]);
     assert_eq!(run(&mut k, "historyBack"), vec![Effect::Send(Command::Back)]);
     assert_eq!(run(&mut k, "historyFront"), vec![Effect::Send(Command::Forward)]);
-    assert_eq!(run(&mut k, "help"), vec![Effect::Send(Command::Open { url: HELP.into() })]);
-    // On the help page `:q` goes back to the page before it; elsewhere it quits.
+    // C-PICK-MIGRATE (T250, T252): `:help` opens a floating window, nothing goes to the host; `:q` closes
+    // it (no `back`, no quit); with no window left `:q` quits.
+    assert!(run(&mut k, "help").is_empty());
+    assert!(k.help_window().is_some());
+    assert!(run(&mut k, "q").is_empty());
+    assert!(k.help_window().is_none());
+    // The URL of the old help page is no special case any more.
     k.url = HELP.into();
-    assert_eq!(run(&mut k, "q"), vec![Effect::Send(Command::Back)]);
+    assert_eq!(run(&mut k, "q"), vec![Effect::Quit]);
     k.url = "https://example.com/".into();
     assert_eq!(run(&mut k, "q"), vec![Effect::Quit]);
     assert_eq!(run(&mut k, "quit"), vec![Effect::Quit]);

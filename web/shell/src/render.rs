@@ -36,6 +36,8 @@ impl State {
         // C-FLOATPAGE: the pages a floating window may show (none when no window shows a page).
         self.sync_previews();
         let pages = self.float_pages();
+        // C-PICK-MIGRATE: the open picker's floating window shows its rows in this layout.
+        self.keys.pick_float_sync(&self.layout);
         let mut float_log = Vec::new();
         let damage = {
             let Ok((renderer, mut framebuffer)) = self.backend.bind() else {
@@ -76,12 +78,9 @@ impl State {
                     Err(e) => eprintln!("[web] status bar: {e:?}"),
                 }
             }
-            // C-PICK: the picker's list over the page, right above the bar.
-            if let Some(e) = self.pick_overlay.element(renderer, &self.keys, &self.layout, &mut self.bar) {
-                elements.push(ShellElement::Bar(e));
-            }
             // C-FLOATWIN: the floating windows over the page, topmost first (C-FLOATPAGE: with the pictures
-            // of the pages they show).
+            // of the pages they show; C-PICK-MIGRATE: the picker's list is one of them, docked right above
+            // the bar and on top, `Keys::pick_float_sync` above).
             let floats = self
                 .float_overlays
                 .elements(renderer, &self.keys, &self.layout, &mut self.bar, &pages, &mut float_log);

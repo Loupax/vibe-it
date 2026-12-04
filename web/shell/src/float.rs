@@ -11,11 +11,16 @@
 //! - `Floats`, the pure model (buffers, windows, focus, geometry, what a window shows). It is shared
 //!   (`Rc<RefCell<_>>`) between `Keys` and the script runtime: `web.buffers.create` and the handle methods
 //!   change it directly, so `getText()` reads what is typed now. Nothing in it is JS: it outlives a
-//!   `:source`, and the shell itself can use it (C-PICK-MIGRATE moves the built-in pickers onto it).
+//!   `:source`, and the shell itself uses it (C-PICK-MIGRATE, below).
 //! - The script side (`install_create`, `install_win`, `Callbacks`): the handles and the script's callbacks
 //!   (`onKey`, `onChange`, `onClose`, `onOutsideClick`), kept by `Scripts` so they go with the runtime.
-//! - The shell side (`impl Keys`): the key dispatch, `:q`, clicks, and the drawing (`Overlays`, as the
-//!   picker's `Overlay`, one memory buffer per window).
+//! - The shell side (`impl Keys`): the key dispatch, `:q`, clicks, and the drawing (`Overlays`, one memory
+//!   buffer per window).
+//!
+//! C-PICK-MIGRATE: the shell uses it too. The built-in pickers' list is a shell-owned buffer in a window
+//! docked above the status bar (`FloatWin::dock`, `Look::Picker`; `picker.rs`), and `:help` is a focusable
+//! window over a document wrapped to its width (`TextBuf::doc`; `help.rs`). The shell's buffers are not the
+//! scripts' to show, and the scripts' limits do not count them.
 //!
 //! C-FLOATPAGE: a window may show a **page buffer** instead (`Content::Page`, its number from
 //! `web.buffers.list()`): a read-only picture of the page, scaled and cut as its `Preview` says
@@ -42,7 +47,7 @@ use tiny_skia::{Pixmap, PixmapPaint};
 
 use crate::config::{
     FLOAT_BORDER_FOCUSED, FLOAT_MAX_BUFFERS, FLOAT_MAX_LINES, FLOAT_MAX_WINDOWS, GHOST_FG, PICKER_BG, PICKER_ROW_H, PICKER_SEL_BG,
-    PREVIEW_MAX_SCALE, STATUS_BAR_FG, STATUS_BAR_MODE_FG, STATUS_BAR_PAD_X,
+    PREVIEW_MAX_SCALE, STATUS_BAR_FG, STATUS_BAR_GAP, STATUS_BAR_MODE_FG, STATUS_BAR_PAD_X,
 };
 use crate::keys::{is_modifier_sym, KeyInput, KeyMode, Keys, TextEditBuffer, VimMode};
 use crate::layout::Layout;
@@ -99,6 +104,23 @@ pub struct TextBuf {
     pub edit: TextEditBuffer,
     /// Made by a script: `:source` removes it.
     pub script: bool,
+    /// C-PICK-MIGRATE: how its lines are drawn (the shell's own buffers only; a script's are `Spans`).
+    pub look: Look,
+    /// C-PICK-MIGRATE: a document whose paragraphs are wrapped to the window's width (`:help`); `lines` are
+    /// then its rows, made again when the width changes (`Floats::reflow`).
+    pub doc: Option<crate::help::Doc>,
+}
+
+/// C-PICK-MIGRATE: how a text buffer's lines are drawn.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Look {
+    /// Each line is its spans, clipped at the right edge (every script buffer).
+    #[default]
+    Spans,
+    /// A built-in picker's list (`picker.rs`): `head` is the header row, its spans `STATUS_BAR_GAP` apart
+    /// (`PICK`, the source's name, `matches/total`); each line is a label (span 0) and a dimmed detail (span 1),
+    /// the label elided at its end, the detail in its middle; the rows tile the window at any scale.
+    Picker { head: Line },
 }
 
 /// A window's rectangle as ratios (0.0..=1.0) of the page area (`Layout::page`).
@@ -194,11 +216,16 @@ pub struct FloatWin {
     pub focusable: bool,
     /// Made by a script: `:source` removes it.
     pub script: bool,
+    /// C-PICK-MIGRATE: docked at the page's bottom edge (right above the status bar), the page's width and
+    /// this many `PICKER_ROW_H` rows tall, instead of `geom` (the built-in pickers).
+    pub dock: Option<usize>,
     /// When it was opened (ties of `z`: the later one is on top).
     seq: u64,
     /// The first line shown while the buffer's scroll is not pinned (kept so the list moves as little as
     /// possible, as the picker's).
     top: usize,
+    /// How many lines it showed last (`view_with`): a page of `:help` scrolling.
+    pub room: usize,
 }
 
 /// Every text buffer and floating window, and which window has the keyboard.
@@ -233,7 +260,8 @@ impl FloatWin {
 
 impl Floats {
     pub fn create_buf(&mut self, opts: BufOpts, script: bool) -> Result<u64, String> {
-        if self.bufs.len() >= FLOAT_MAX_BUFFERS {
+        // The limits are the scripts': the shell's own buffers and windows (a picker, `:help`) always open.
+        if script && self.bufs.values().filter(|b| b.script).count() >= FLOAT_MAX_BUFFERS {
             return Err(format!("at most FLOAT_MAX_BUFFERS ({FLOAT_MAX_BUFFERS}) text buffers"));
         }
         self.next_buf += 1;
@@ -248,6 +276,8 @@ impl Floats {
                 prompt: one_row(&opts.prompt),
                 edit: TextEditBuffer::default(),
                 script,
+                look: Look::Spans,
+                doc: None,
             },
         );
         Ok(id)
@@ -287,7 +317,7 @@ impl Floats {
     pub fn open_win(&mut self, content: impl Into<Content>, opts: WinOpts, script: bool) -> Result<u64, String> {
         let content = content.into();
         self.check(content)?;
-        if self.wins.len() >= FLOAT_MAX_WINDOWS {
+        if script && self.wins.iter().filter(|w| w.script).count() >= FLOAT_MAX_WINDOWS {
             return Err(format!("at most FLOAT_MAX_WINDOWS ({FLOAT_MAX_WINDOWS}) floating windows"));
         }
         self.next_win += 1;
@@ -303,8 +333,10 @@ impl Floats {
             z: opts.z,
             focusable: opts.focusable,
             script,
+            dock: None,
             seq: self.seq,
             top: 0,
+            room: 0,
         });
         if opts.focusable && opts.enter {
             self.focus.push(id);
@@ -368,6 +400,39 @@ impl Floats {
         true
     }
 
+    /// C-PICK-MIGRATE: docks window `id` at the page's bottom, `rows` rows tall (None: back to its `geom`).
+    pub fn dock(&mut self, id: u64, rows: Option<usize>) {
+        if let Ok(w) = self.win_mut(id) {
+            w.dock = rows;
+        }
+    }
+
+    /// C-PICK-MIGRATE: removes one of the shell's own windows and its buffer at once: no `onClose` is queued
+    /// (the shell has none) and the keyboard goes back as for any closed window.
+    pub fn remove_shell(&mut self, win: u64, buf: u64) {
+        self.wins.retain(|w| w.id != win);
+        self.focus.retain(|&x| x != win);
+        if self.bufs.get(&buf).is_some_and(|b| !b.script) {
+            self.bufs.remove(&buf);
+        }
+    }
+
+    /// C-PICK-MIGRATE: wraps a document buffer's paragraphs to `width` (physical px of text; `key` names the
+    /// width and scale, so an unchanged one is not wrapped again); the first paragraph shown stays the first.
+    pub fn reflow(&mut self, buf: u64, width: f32, key: (u32, u32), measure: &mut dyn FnMut(&str) -> f32) {
+        let Some(b) = self.bufs.get_mut(&buf) else { return };
+        let Some(doc) = b.doc.as_mut() else { return };
+        if doc.wrapped == Some(key) {
+            return;
+        }
+        let para = b.scroll.and_then(|t| doc.line_para.get(t).copied()).unwrap_or(0);
+        let (lines, line_para) = doc.wrap(width, measure);
+        b.lines = lines;
+        b.scroll = Some(line_para.iter().position(|&p| p >= para).unwrap_or(0));
+        doc.line_para = line_para;
+        doc.wrapped = Some(key);
+    }
+
     /// Gives window `id` the keyboard.
     pub fn focus(&mut self, id: u64) -> Result<(), String> {
         let w = self.win_mut(id)?;
@@ -423,7 +488,7 @@ impl Floats {
 
     /// Window `id`'s rectangle in this layout (None: closed, or nothing of it is on the page).
     pub fn rect(&self, layout: &Layout, id: u64) -> Option<Rectangle<i32, Logical>> {
-        win_rect(layout, self.win(id)?.geom)
+        rect_of(layout, self.win(id)?)
     }
 
     /// The topmost window under `p`.
@@ -451,7 +516,7 @@ impl Floats {
     ) -> Option<(Rectangle<i32, Logical>, WinView)> {
         let focused = self.focused() == Some(id);
         let i = self.wins.iter().position(|w| w.id == id)?;
-        let rect = win_rect(layout, self.wins[i].geom)?;
+        let rect = rect_of(layout, &self.wins[i])?;
         let w = &self.wins[i];
         let buf = match w.content {
             Content::Text(b) => b,
@@ -465,12 +530,14 @@ impl Floats {
                     rows: rows.into_iter().map(|l| (l, false)).collect(),
                     top: 0,
                     page: Some(n),
+                    look: Look::Spans,
                 };
                 return Some((rect, view));
             }
         };
         let b = self.bufs.get(&buf)?;
-        let room = line_rows(rect.size.h, !w.title.is_empty(), b.editable, w.border);
+        let head = !w.title.is_empty() || matches!(b.look, Look::Picker { .. });
+        let room = line_rows(rect.size.h, head, b.editable, w.border);
         let n = b.lines.len();
         let top = match b.scroll {
             Some(s) => s.min(n.saturating_sub(1)),
@@ -498,8 +565,10 @@ impl Floats {
             rows,
             top,
             page: None,
+            look: b.look.clone(),
         };
         self.wins[i].top = top;
+        self.wins[i].room = room;
         Some((rect, view))
     }
 
@@ -514,14 +583,15 @@ impl Floats {
     }
 
     /// The windows for the shell's log (the live check reads it): bottom to top, `*` the focused one.
-    /// Empty when none is open.
+    /// Empty when none is open. A docked picker is not listed (`Keys::pick_log` says it).
     pub fn log(&self) -> String {
-        if self.wins.is_empty() {
+        let docked = |id: u64| self.win(id).is_some_and(|w| w.dock.is_some());
+        let order: Vec<u64> = self.stacking().into_iter().filter(|&id| !docked(id)).collect();
+        if order.is_empty() {
             return String::new();
         }
         let f = self.focused();
-        let ids: Vec<String> = self
-            .stacking()
+        let ids: Vec<String> = order
             .into_iter()
             .map(|id| if Some(id) == f { format!("{id}*") } else { id.to_string() })
             .collect();
@@ -543,6 +613,8 @@ pub struct WinView {
     pub top: usize,
     /// C-FLOATPAGE: the page buffer shown (`rows` is then its placeholder, empty when its picture is drawn).
     pub page: Option<u32>,
+    /// C-PICK-MIGRATE: how the rows are drawn.
+    pub look: Look,
 }
 
 /// C-FLOATPAGE: what a window showing page buffer `num` paints itself, None when the page's picture is drawn
@@ -598,6 +670,28 @@ pub fn win_rect(layout: &Layout, g: Geom) -> Option<Rectangle<i32, Logical>> {
         return None;
     }
     Some(Rectangle::new((page.loc.x + x0, page.loc.y + y0).into(), (x1 - x0, y1 - y0).into()))
+}
+
+/// A window's rectangle in this layout: C-PICK-MIGRATE a docked one's (`dock_rect`), else its `geom`'s.
+fn rect_of(layout: &Layout, w: &FloatWin) -> Option<Rectangle<i32, Logical>> {
+    match w.dock {
+        Some(rows) => dock_rect(layout, rows),
+        None => win_rect(layout, w.geom),
+    }
+}
+
+/// C-PICK-MIGRATE (the picker's rectangle since C-PICK): the page's width, `rows` `PICKER_ROW_H` rows tall,
+/// its bottom on the page's bottom edge (right above the status bar). None when it is taller than the page.
+pub fn dock_rect(layout: &Layout, rows: usize) -> Option<Rectangle<i32, Logical>> {
+    let page = layout.page();
+    let h = rows as i32 * PICKER_ROW_H;
+    if h > page.size.h || rows == 0 {
+        return None;
+    }
+    Some(Rectangle::new(
+        (page.loc.x, page.loc.y + page.size.h - h).into(),
+        (page.size.w, h).into(),
+    ))
 }
 
 /// How many buffer lines fit in a window `h` logical px tall: whole `PICKER_ROW_H` rows inside the border,
@@ -717,6 +811,10 @@ impl Keys {
             }
             return;
         };
+        // C-PICK-MIGRATE (T251): `:help`'s window scrolls with the pager keys (it has no onKey).
+        if self.help_win.is_some_and(|(w, _)| w == win) && self.help_key(key) {
+            return;
+        }
         if let Some(notation) = key_notation(key) {
             let cb = self.scripts.as_ref().and_then(|s| s.float_callbacks().borrow().on_key(buf));
             if let Some(f) = cb {
@@ -803,6 +901,8 @@ impl Keys {
                 break;
             }
             for id in closed {
+                // C-PICK-MIGRATE: `:help`'s buffer goes with its window.
+                self.help_closed(id);
                 let cb = self
                     .scripts
                     .as_ref()
@@ -1113,7 +1213,8 @@ fn buf_arg(ctx: &Ctx<'_>, floats: &Shared, v: &Value<'_>, what: &str) -> rquickj
                 &format!("{what}: not a buffer (pass a text buffer from web.buffers.create() or a page buffer's number)"),
             )
         })? as u64;
-    if floats.borrow().buf(id).is_none() {
+    // The shell's own buffers (a picker's, `:help`'s) are not the scripts' to show.
+    if !floats.borrow().buf(id).is_some_and(|b| b.script) {
         return Err(type_error(ctx, &format!("{what}: text buffer {id} is closed")));
     }
     Ok(Content::Text(id))
@@ -1422,6 +1523,9 @@ fn fill(pm: &mut Pixmap, x: f32, y: f32, w: f32, h: f32, c: Rgb) {
 /// `FLOAT_BORDER_FOCUSED`), the title row, the prompt row (with the caret when focused), then the lines,
 /// the selected one on `PICKER_SEL_BG`; spans in their colours, clipped at the right edge.
 pub fn paint(painter: &mut Painter, view: &WinView, w: u32, h: u32, scale: f32) -> Option<Pixmap> {
+    if let Look::Picker { head } = &view.look {
+        return paint_picker(painter, head, &view.rows, w, h, scale);
+    }
     painter.scale = scale;
     let mut pm = Pixmap::new(w.max(1), h.max(1))?;
     let b = if view.border { scale.round().max(1.0) as u32 } else { 0 };
@@ -1506,6 +1610,57 @@ pub fn paint(painter: &mut Painter, view: &WinView, w: u32, h: u32, scale: f32) 
     Some(pm)
 }
 
+/// C-PICK-MIGRATE (C-PICK's drawing, moved here from `picker.rs`): a picker's pixels, `w` x `h` physical px
+/// at `scale` (sizes in config.rs are logical): the header row (`head`'s spans, `STATUS_BAR_GAP` apart, in
+/// their colours), then the rows, the selected one on `PICKER_SEL_BG`; each row is its label, then its detail
+/// dimmed, both elided to fit. Row i covers [edge(i), edge(i + 1)): the rows tile the window exactly.
+fn paint_picker(painter: &mut Painter, head: &Line, rows: &[(Line, bool)], w: u32, h: u32, scale: f32) -> Option<Pixmap> {
+    use crate::statusbar::{elide_end, elide_middle};
+    painter.scale = scale;
+    let mut pm = Pixmap::new(w.max(1), h.max(1))?;
+    pm.fill(tiny_skia::Color::from_rgba8(PICKER_BG.0, PICKER_BG.1, PICKER_BG.2, 255));
+    let n = rows.len() as u32 + 1;
+    let edge = |i: u32| ((i as f32 * h as f32 / n as f32).round()) as u32;
+    let (pad, gap) = (STATUS_BAR_PAD_X * scale, STATUS_BAR_GAP * scale);
+    let avail = (w as f32 - 2.0 * pad).max(0.0);
+    for i in 0..n {
+        let rh = edge(i + 1).saturating_sub(edge(i)).max(1);
+        let mut row = Pixmap::new(w.max(1), rh)?;
+        let selected = i > 0 && rows[i as usize - 1].1;
+        let bg = if selected { PICKER_SEL_BG } else { PICKER_BG };
+        row.fill(tiny_skia::Color::from_rgba8(bg.0, bg.1, bg.2, 255));
+        if i == 0 {
+            let mut x = pad;
+            for span in head {
+                let room = (pad + avail - x).max(0.0);
+                x += painter.text(&mut row, &span.text, x, room, color(span.fg.unwrap_or(STATUS_BAR_FG))) + gap;
+            }
+        } else {
+            let line = &rows[i as usize - 1].0;
+            let label = line.first().map(|s| s.text.as_str()).unwrap_or("");
+            let detail = line.get(1).map(|s| s.text.as_str()).unwrap_or("");
+            let label_max = if detail.is_empty() { avail } else { avail * 0.6 };
+            let label = elide_end(label, label_max, &mut |t| painter.measure(t));
+            let lw = painter.text(&mut row, &label, pad, label_max, color(STATUS_BAR_FG));
+            if !detail.is_empty() {
+                let x = pad + lw + gap;
+                let room = (pad + avail - x).max(0.0);
+                let detail = elide_middle(detail, room, &mut |t| painter.measure(t));
+                painter.text(&mut row, &detail, x, room + 0.5, color(GHOST_FG));
+            }
+        }
+        pm.draw_pixmap(
+            0,
+            edge(i) as i32,
+            row.as_ref(),
+            &PixmapPaint::default(),
+            tiny_skia::Transform::identity(),
+            None,
+        );
+    }
+    Some(pm)
+}
+
 /// One window's memory buffer and what it was painted with.
 struct Overlay {
     buffer: MemoryRenderBuffer,
@@ -1524,7 +1679,7 @@ pub struct Pages {
 }
 
 /// The floating windows as the compositor draws them: a memory buffer per window, repainted when its view,
-/// size or scale changes (as the picker's `Overlay`), and C-FLOATPAGE a page's picture over it.
+/// size or scale changes (the pickers' too, C-PICK-MIGRATE), and C-FLOATPAGE a page's picture over it.
 #[derive(Default)]
 pub struct Overlays {
     map: HashMap<u64, Overlay>,
@@ -1554,6 +1709,21 @@ impl Overlays {
         let mut out = Vec::new();
         let look = |n: u32| placeholder(n, pages.infos.iter().find(|b| b.number == n), pages.surfaces.contains_key(&n));
         for id in order.into_iter().rev() {
+            // C-PICK-MIGRATE: a document (`:help`) is wrapped to its window's width first.
+            let doc = floats.win(id).and_then(|w| match w.content {
+                Content::Text(b) => floats.buf(b).filter(|t| t.doc.is_some()).map(|_| (b, w.border)),
+                Content::Page(_) => None,
+            });
+            if let (Some((b, border)), Some(rect)) = (doc, floats.rect(layout, id)) {
+                let (_, px) = crate::picker::to_physical(rect, layout.scale);
+                let s = layout.scale as f32;
+                let edge = if border { s.round().max(1.0) } else { 0.0 };
+                let width = px.w as f32 - 2.0 * edge - 2.0 * STATUS_BAR_PAD_X * s;
+                let painter = bar.painter();
+                painter.scale = s;
+                let key = (px.w as u32, (layout.scale * 120.0).round() as u32);
+                floats.reflow(b, width, key, &mut |t| painter.measure(t));
+            }
             let Some((rect, view)) = floats.view_with(layout, id, &look) else {
                 continue;
             };

@@ -22,6 +22,7 @@ mod field_edit;
 mod filepick;
 mod float;
 mod forget;
+mod help;
 mod history;
 mod host;
 mod ime;
@@ -374,7 +375,6 @@ fn main() {
         closing: false,
         exit_code: 0,
         bar: statusbar::Bar::new(),
-        pick_overlay: picker::Overlay::new(),
         float_overlays: float::Overlays::new(),
         preview_tabs: Default::default(),
         swallowed_button: None,

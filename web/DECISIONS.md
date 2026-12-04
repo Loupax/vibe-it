@@ -2,6 +2,27 @@
 
 A newer decision overrides an older one; add new ones at the top with the date.
 
+## 2026-12-04 The pickers and `:help` on floating windows (C-PICK-MIGRATE)
+
+Issue #806 (planning session, 2026-12-04): "Once floating windows and scratch text buffers (`#803`) are
+implemented and proven in daily use, keeping a second parallel overlay renderer in `picker.rs` and a hardcoded
+`help_url` check in `:q` (`keys.rs`) is redundant." The user's decisions, quoted from the issue:
+
+- **"Dogfood the floating window + text buffer layer** under the existing built-in pickers."
+- **"Treat `:help` as its own window** so `:q` closes it through the standard window-closing path instead of a
+  hardcoded `help_url` `Back` check."
+- **"Leave for last & manually review before going live**: do not rewrite existing user-facing functionality
+  until the new primitives are stable, and require manual review sign-off before merging/installing."
+
+Built (agent's choices, open for the user in the PR): every picker (`:historySearch`, `:bookmarkSearch`, `:ls`,
+`:popupSearch`, `:notifications`, `:messages`, the file chooser) keeps its own matching, keys and PICK mode and
+puts the rows it shows into a shell-owned text buffer, drawn in a floating window docked right above the status
+bar, never focused, on top of every script window; the picker's look (header, elided label and dimmed detail)
+is a style of the floating windows' painter, so it looks exactly as before. `picker::Overlay` is gone.
+`:help` is the shell's `help.html` turned into wrapped text in a focusable floating window (no page buffer: a
+page in a floating window is a read-only picture without scrolling, C-FLOATPAGE, so the help page could not be
+read there without a host change). KEYS.md "Help" (T250-T259), SCRIPTING.md "Text buffers and floating windows".
+
 ## 2026-12-04 Searching the text of open buffers (C-BUFSEARCH)
 
 Issue #805 (planning session, 2026-12-04): "Expose an async streaming API (`web.buffers.searchContents`) to
