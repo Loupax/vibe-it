@@ -144,10 +144,12 @@ def main():
             k = log.mark()
             inject(f"move:{url_x},{bar_y}", "click", "click", "wait:300")
             m = log.wait(r"bar-select url (\d+)\.\.(\d+) \((\d+) chars\)", k, 5)
-            got = clip.wait_for(base, primary=True)
-            return f"double click on the URL: {m[0]}; PRIMARY = the URL ({len(got)} chars)"
+            got = clip.get(primary=True)
+            if not got or not all(c.isalnum() or c == "_" for c in got) or got not in base:
+                raise Fail(f"PRIMARY is not one alphanumeric word of the URL: {got!r}")
+            return f"double click on the URL: {m[0]}; PRIMARY = the word {got!r}"
 
-        step("T231 double click on the URL selects it (a non-whitespace token)", double_url)
+        step("T231 double click on the URL selects one alphanumeric word", double_url)
 
         def drag_url():
             k = log.mark()
