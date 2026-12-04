@@ -254,6 +254,7 @@ pub fn is_modifier_sym(sym: Keysym) -> bool {
 /// `web.map`'s `keys` (vim's notation): a character stands for itself, `<C-x>` is Ctrl with `x`,
 /// `<lt>` is `<`, `<Space>` a space, `<Leader>` the leader key (names are case-insensitive). Anything else in `<...>`, a `<` with no `>`, or no
 /// key at all is an error.
+#[cfg(test)]
 pub fn parse_map_keys(keys: &str) -> Result<Vec<MapKey>, String> {
     parse_map_keys_with(keys, Some(MapKey::new(DEFAULT_LEADER, false)))
 }
