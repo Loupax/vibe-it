@@ -772,3 +772,5 @@ Also fixed in #729: stale Ctrl+Shift page modifiers after Ctrl-^ cancelled plain
 
 ## 2026-12-04 13:xx hourly check: #800 answered
 - Loupax on #800 (13:12Z): no `:yank message` command; double click selects alphanumeric words. Sonnet agent applying it to PR #813 (branch web/c-barcopy); decision text goes into web/DECISIONS.md in that PR. Merge #813 once CI is green, then start C-PICK-MIGRATE (#806, Opus; user review gate before merge/install).
+- #813 C-BARCOPY MERGED 3e1cfcd (alphanumeric double-click word, no `:yank message`; 783 shell tests, CI green); archived (515ebb24); web installed 20261204-143126-515ebb24 (strings: new help text present); branch + worktree removed; #800 commented (closed by merge). Progress page republished.
+- C-PICK-MIGRATE (#806) started: Opus agent, branch web/c-pick-migrate, T250-T259. USER REVIEW GATE: do not merge or install until the user has tested :ls/:historySearch/:bookmarkSearch/file chooser/:help by hand.
