@@ -61,9 +61,12 @@ sources." The status bar is a painted pixmap and elides long text with `…`, so
   touching the mouse."
 - **Yank in PICK mode**: "`<C-y>` copies the selected row's value to `+` across all picker sources."
 
-Still open for the user (the issue's "To Decide", asked in the PR): whether a direct command such as
-`:yank message` (copy the last message without opening `:messages`) is wanted, and whether a double click
-selects non-whitespace runs (built, for paths and URLs) or alphanumeric words (`barcopy::is_token_char`).
+Decided by the user on issue #800 (2026-12-04), answering the PR's two open questions:
+
+- **No `:yank message` command**: "no, don't add it." Nothing was built; `:messages` + `<C-y>` is the way.
+- **Double click selects alphanumeric words**: "Go with alphanumeric words." `barcopy::is_token_char` is
+  `c.is_alphanumeric() || c == '_'`, so in `https://example.com/a_b` a double click selects `example` or
+  `a_b`; a click on punctuation or a space selects nothing. (A triple click still takes the whole segment.)
 
 ## 2026-12-04 Page previews in floating windows (C-FLOATPAGE)
 

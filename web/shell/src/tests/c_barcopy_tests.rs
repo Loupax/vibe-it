@@ -218,16 +218,25 @@ fn t231_the_elided_message_is_what_is_drawn_and_hit() {
 // ---------- tokens (double click) ----------
 
 #[test]
-fn t231_double_click_tokens_are_non_whitespace_runs() {
+fn t231_double_click_selects_alphanumeric_words() {
+    let word = |t: &str, at: usize| {
+        let (a, b) = token_at(t, at);
+        t[a..b].to_string()
+    };
     let t = "saved at /run/user/1000/web/edit-3.txt now";
-    let at = t.find("user").unwrap();
-    let (a, b) = token_at(t, at);
-    assert_eq!(&t[a..b], "/run/user/1000/web/edit-3.txt", "a path in one double click");
-    let u = "[1] https://example.com/a?b=c#d";
-    assert_eq!(token_at(u, 10), (4, u.len()), "a URL too");
+    assert_eq!(word(t, t.find("user").unwrap()), "user", "one path component, not the whole path");
+    assert_eq!(word(t, t.find("edit").unwrap()), "edit");
+    assert_eq!(word(t, t.find("3.txt").unwrap()), "3");
+    let u = "[1] https://example.com/a_b?c=d#e";
+    assert_eq!(word(u, u.find("example").unwrap() + 2), "example");
+    assert_eq!(word(u, u.find("a_b").unwrap() + 1), "a_b", "underscore is a word character");
+    assert_eq!(word(u, u.find("https").unwrap()), "https");
+    let colon = u.find("://").unwrap() + 1;
+    assert_eq!(token_at(u, colon), (colon, colon), "punctuation: nothing");
     let w = "hello, world";
-    assert_eq!(&w[token_at(w, 1).0..token_at(w, 1).1], "hello,");
-    assert_eq!(&w[token_at(w, 9).0..token_at(w, 9).1], "world");
+    assert_eq!(word(w, 1), "hello");
+    assert_eq!(word(w, 9), "world");
+    assert_eq!(token_at(w, 5), (5, 5), "on a comma: nothing");
     assert_eq!(token_at(w, 6), (6, 6), "on a space: nothing");
     assert_eq!(token_at(w, w.len()), (w.len(), w.len()), "past the end: nothing");
     assert_eq!(token_at("é ü", 3), (3, 5), "by characters, not bytes");
@@ -318,8 +327,8 @@ fn t231_double_and_triple_click_select_a_token_and_the_full_unelided_text() {
     k.bar_release();
     assert_eq!(
         primary(&cb).as_deref(),
-        Some("/run/user/10\u{2026}"),
-        "a double click copies what is drawn"
+        Some("run"),
+        "a double click copies the word under the pointer"
     );
     k.bar_press(Some((Seg::Message, shown.into(), at, at)), 3);
     assert_eq!(

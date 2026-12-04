@@ -4,7 +4,7 @@
 //! - The bar is painted into a pixmap (`statusbar.rs`), so the painter keeps where it drew the URL and
 //!   the message and the caret positions in each (`statusbar::SegHit`); the compositor (`input.rs`) maps
 //!   the pointer to a segment and a byte offset and calls `Keys::bar_press` / `bar_drag` / `bar_release`.
-//!   A drag selects a range, a double click a token (`is_token_char`), a triple click the whole segment
+//!   A drag selects a range, a double click an alphanumeric word (`is_token_char`), a triple click the whole segment
 //!   and copies the full, unelided URL or message. The release writes the desktop's PRIMARY; `y` and
 //!   Ctrl-C copy the selection to `+` (`bar_key`, `Keys::yank`).
 //! - `:messages [filter]`: the picker over this session's status-bar messages (memory only,
@@ -40,11 +40,11 @@ impl Seg {
     }
 }
 
-/// What a double click selects: a run of these characters around the click. "To decide" 2 (issue
-/// #800): non-whitespace runs (a path or URL in one double click); alphanumeric word boundaries would
-/// be `c.is_alphanumeric() || c == '_'`.
+/// What a double click selects: a run of these characters around the click, i.e. an alphanumeric word
+/// (letters, digits and `_`). Decided by the user on issue #800 (2026-12-04): "Go with alphanumeric
+/// words"; punctuation and spaces are not word characters, so a click on them selects nothing.
 pub fn is_token_char(c: char) -> bool {
-    !c.is_whitespace()
+    c.is_alphanumeric() || c == '_'
 }
 
 /// The byte range of the token around the character starting at byte `at` of `text` (empty when that
