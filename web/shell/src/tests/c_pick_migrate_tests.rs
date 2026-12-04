@@ -1,11 +1,13 @@
-//! C-PICK-MIGRATE (KEYS.md "Help", T250-T259; issue #806): `:help` in a floating window of its own, and the
-//! built-in pickers drawn by the floating windows. Each test names its row.
+//! C-PICK-MIGRATE (KEYS.md "Help and interactive page windows", T250-T259; issue #806 and the review of
+//! #818): `:help` as the real help page in an interactive floating window over the whole page area, in an
+//! unlisted buffer; interactive page windows; and the built-in pickers drawn by the floating windows. Each
+//! test names its row.
 
 use smithay::input::keyboard::Keysym;
 
+use crate::buffers::TabCreated;
 use crate::config::{PICKER_MAX_ROWS, PICKER_ROW_H};
-use crate::float::Look;
-use crate::help::{parse, wrap, Doc, Para};
+use crate::float::{Geom, Look};
 use crate::keys::*;
 use crate::layout::Layout;
 use crate::picker::overlay_rect;
@@ -14,6 +16,7 @@ use crate::protocol::Command;
 use super::c_script_tests::{press, sent, shell, type_line};
 
 const PAGE: &str = "https://a.test/";
+const HELP: &str = "file:///run/user/1000/web-1/help.html";
 
 /// (windows, buffers, focused).
 fn floats(k: &Keys) -> (usize, usize, Option<u64>) {
@@ -25,272 +28,282 @@ fn ctrl(c: char) -> KeyInput {
     KeyInput::ch(c).ctrl()
 }
 
-/// What a page could see: a command to the host, or a key or scroll given to the page.
-fn page_effects(k: &mut Keys) -> Vec<Effect> {
-    std::mem::take(&mut k.effects)
-        .into_iter()
-        .filter(|e| {
-            matches!(
-                e,
-                Effect::Send(_)
-                    | Effect::SendTo(..)
-                    | Effect::KeyDown(_)
-                    | Effect::KeyUp(_)
-                    | Effect::KeyDownMods(..)
-                    | Effect::Wheel(_)
-                    | Effect::Quit
-            )
-        })
-        .collect()
+/// A shell whose buffer 1 (tab 1) shows `PAGE`, with `src` as init.js and `HELP` as the help page.
+fn help_shell(src: &str) -> Keys {
+    let mut k = shell(src);
+    k.help_url = HELP.into();
+    k.script_ready();
+    k.effects.clear();
+    k
 }
 
-/// The help's rows as text.
-fn help_rows(k: &Keys) -> Vec<String> {
-    let (_, buf) = k.help_win.expect("the help is open");
-    let f = k.floats.borrow();
-    f.buf(buf)
-        .unwrap()
-        .lines
-        .iter()
-        .map(|l| l.iter().map(|s| s.text.as_str()).collect())
-        .collect()
+/// `:help`, and its page created as tab `tab` (the host's answer to its `new-tab`). Returns its buffer.
+fn open_help(k: &mut Keys, tab: u64) -> u32 {
+    k.effects.clear();
+    type_line(k, "help");
+    let req = sent(k)
+        .into_iter()
+        .find_map(|c| match c {
+            Command::NewTab { req, url } => {
+                assert_eq!(url.as_deref(), Some(HELP), "the real help page is loaded");
+                Some(req)
+            }
+            _ => None,
+        })
+        .expect("a new-tab for the help page");
+    let TabCreated::Buffer(n) = k.buffers.tab_created(tab, Some(req)) else {
+        panic!("the help's page is its buffer's")
+    };
+    n
 }
 
 // ---------- :help ----------
 
 #[test]
-fn t250_help_opens_a_focused_floating_window_over_the_page() {
-    let mut k = shell("");
-    k.effects.clear();
-    type_line(&mut k, "help");
-    let win = k.help_window().expect("a help window");
-    assert_eq!(floats(&k), (1, 1, Some(win)), "one window, focused");
-    assert_eq!(k.bar_view().mode, "FLOAT");
-    assert_eq!(k.url, PAGE, "the page is not navigated");
-    assert!(page_effects(&mut k).is_empty(), "nothing goes to the host or the page");
-    let w = k.floats.borrow().win(win).unwrap().clone();
-    assert!(w.focusable && w.border && w.dock.is_none());
-    assert!(w.title.starts_with("help"), "{}", w.title);
-    let rows = help_rows(&k);
-    assert_eq!(rows[0], "web", "the page's heading first");
-    assert!(rows.iter().any(|r| r == "Normal mode keys"), "{rows:?}");
-    assert!(rows.iter().any(|r| r.starts_with("• ")), "list items");
-    assert!(!rows.iter().any(|r| r.contains('<') && r.contains("</")), "no markup");
-    // `:help` again: the same window gets the keyboard, no second one.
-    press(&mut k, KeyInput::ch(':'));
-    for c in "help".chars() {
-        press(&mut k, KeyInput::ch(c));
-    }
-    press(&mut k, KeyInput::sym(Keysym::Delete));
-    press(&mut k, KeyInput::sym(Keysym::Return));
-    assert_eq!(floats(&k), (1, 1, Some(win)));
-}
-
-#[test]
-fn t251_help_scrolls_with_the_pager_keys_and_the_page_gets_none() {
-    let mut k = shell("");
-    type_line(&mut k, "help");
-    k.effects.clear();
-    let rows = help_rows(&k).len();
-    // Before a render the window's room is unknown: one row a page.
-    let l = Layout::new(1000, 824);
-    let win = k.help_window().unwrap();
-    let room = {
-        let mut f = k.floats.borrow_mut();
-        f.view(&l, win).unwrap();
-        f.win(win).unwrap().room
-    };
-    assert!(room > 5, "{room}");
-    assert_eq!(k.help_top(), Some(0));
-    press(&mut k, KeyInput::ch('j'));
-    press(&mut k, KeyInput::sym(Keysym::Down));
-    assert_eq!(k.help_top(), Some(2));
-    press(&mut k, KeyInput::ch('k'));
-    assert_eq!(k.help_top(), Some(1));
-    press(&mut k, ctrl('d'));
-    assert_eq!(k.help_top(), Some(1 + room / 2));
-    press(&mut k, ctrl('u'));
-    assert_eq!(k.help_top(), Some(1));
-    press(&mut k, KeyInput::sym(Keysym::Page_Down));
-    assert_eq!(k.help_top(), Some(1 + room));
-    press(&mut k, KeyInput::ch('G'));
-    assert_eq!(k.help_top(), Some(rows - room), "the last row at the bottom");
-    press(&mut k, KeyInput::ch('j'));
-    assert_eq!(k.help_top(), Some(rows - room), "not past it");
-    press(&mut k, KeyInput::ch('g'));
-    press(&mut k, KeyInput::ch('g'));
-    assert_eq!(k.help_top(), Some(0), "gg");
-    press(&mut k, KeyInput::ch('k'));
-    assert_eq!(k.help_top(), Some(0), "not above the first row");
-    // Keys that are not the pager's do nothing at all.
-    for c in ['i', '/', 'x', 'd'] {
-        press(&mut k, KeyInput::ch(c));
-    }
-    press(&mut k, KeyInput::sym(Keysym::Return));
-    assert_eq!(k.vim_mode, VimMode::Normal);
-    assert_eq!(k.key_mode, KeyMode::Normal, "`i` did not enter INPUT");
-    assert!(k.help_window().is_some());
-    assert!(page_effects(&mut k).is_empty(), "no key or scroll reached the page");
-}
-
-#[test]
-fn t252_q_closes_the_help_and_web_does_not_quit() {
-    let mut k = shell("");
-    type_line(&mut k, "help");
-    press(&mut k, KeyInput::ch('j'));
-    k.effects.clear();
-    type_line(&mut k, "q");
-    assert_eq!(floats(&k), (0, 0, None), "the window and its buffer are gone");
-    assert!(k.help_window().is_none());
-    let fx = page_effects(&mut k);
-    assert!(fx.is_empty(), "no back, no quit: {fx:?}");
-    assert_eq!(k.url, PAGE);
-    assert_eq!(k.bar_view().mode, "NORMAL");
-    // `:quit` too, and then `:q` quits.
-    type_line(&mut k, "help");
-    type_line(&mut k, "quit");
-    assert!(k.help_window().is_none());
-    assert!(page_effects(&mut k).is_empty());
-    type_line(&mut k, "q");
-    assert_eq!(page_effects(&mut k), vec![Effect::Quit]);
-}
-
-#[test]
-fn t253_esc_closes_the_help() {
-    let mut k = shell("");
-    type_line(&mut k, "help");
-    k.effects.clear();
-    press(&mut k, KeyInput::sym(Keysym::Escape));
-    assert_eq!(floats(&k), (0, 0, None));
-    assert!(page_effects(&mut k).is_empty(), "the Esc never reached the page");
-    // The `:` line opened from the help: Esc there goes back to the help, not closing it.
-    type_line(&mut k, "help");
-    press(&mut k, KeyInput::ch(':'));
-    assert_eq!(k.vim_mode, VimMode::Command);
-    press(&mut k, KeyInput::sym(Keysym::Escape));
-    assert_eq!(k.vim_mode, VimMode::Normal);
-    assert!(k.help_window().is_some(), "Esc closed the line only");
-    // A click outside closes it as any floating window without onOutsideClick (T206).
-    let l = Layout::new(1000, 824);
-    assert!(
-        k.float_click(&l, (500.0, 400.0).into()),
-        "a click on the help is kept from the page"
-    );
-    assert!(k.help_window().is_some());
-    assert!(!k.float_click(&l, (5.0, 5.0).into()), "outside: the page gets it");
-    assert!(k.help_window().is_none());
-}
-
-#[test]
-fn t254_the_page_underneath_is_unchanged() {
-    let mut k = shell("");
-    k.effects.clear();
-    let (url, mode) = (k.url.clone(), k.key_mode);
-    type_line(&mut k, "help");
-    for key in [KeyInput::ch('j'), ctrl('d'), KeyInput::ch('G'), KeyInput::sym(Keysym::Escape)] {
-        press(&mut k, key);
-    }
-    assert!(sent(&mut k).is_empty(), "no command to the host (no open, no back, no scroll)");
-    assert_eq!((k.url.clone(), k.key_mode, k.vim_mode), (url, mode, VimMode::Normal));
-    // After it closed, NORMAL's keys are the page's again.
-    press(&mut k, KeyInput::ch('j'));
-    assert!(!page_effects(&mut k).is_empty(), "j reached the page");
-    // Opened from INPUT: the help takes the keyboard (NORMAL underneath), and gives it back on close.
-    k.effects.clear();
-    k.set_key_mode(KeyMode::Input);
-    k.run_command_line("help");
-    k.float_sync();
-    assert_eq!(k.key_mode, KeyMode::Normal);
-    assert!(k.help_window().is_some());
-}
-
-#[test]
-fn t255_the_wheel_over_the_help_scrolls_it_not_the_page() {
-    let mut k = shell("");
-    type_line(&mut k, "help");
-    let l = Layout::new(1000, 824);
-    {
-        let win = k.help_window().unwrap();
-        k.floats.borrow_mut().view(&l, win).unwrap();
-    }
-    assert!(k.help_wheel(&l, (500.0, 400.0).into(), 15.0), "one notch over the help");
-    assert_eq!(k.help_top(), Some(3), "three rows a notch");
-    assert!(k.help_wheel(&l, (500.0, 400.0).into(), -15.0));
-    assert_eq!(k.help_top(), Some(0));
-    assert!(!k.help_wheel(&l, (5.0, 5.0).into(), 15.0), "outside it: the page's");
-    type_line(&mut k, "q");
-    assert!(!k.help_wheel(&l, (500.0, 400.0).into(), 15.0), "closed: the page's");
-}
-
-#[test]
-fn t256_the_help_document_and_its_wrapping() {
-    let html = "<!-- note --><html><head><title>x</title><style>p{}</style></head><body>\
-        <h1>web</h1><p>Press <code>j</code> &amp; <b>k</b>\n   to   scroll.</p>\
-        <ul><li>one</li><li>two &lt;3</li></ul>\
-        <table><tr><th>Key</th><th>Effect</th></tr><tr><td><code>gg</code></td><td>Top</td></tr></table></body></html>";
-    let paras = parse(html);
-    let text: Vec<String> = paras.iter().map(|p| p.spans.iter().map(|s| s.text.as_str()).collect()).collect();
+fn t250_help_opens_the_real_page_in_a_window_over_the_whole_page_area() {
+    let mut k = help_shell("");
+    let n = open_help(&mut k, 7);
+    let (win, num) = k.help.expect("the help window");
+    assert_eq!(num, n);
     assert_eq!(
-        text,
-        vec![
-            "web",
-            "",
-            "Press j & k to scroll.",
-            "",
-            "• one",
-            "• two <3",
-            "",
-            "Key   Effect",
-            "gg   Top"
-        ]
+        floats(&k),
+        (1, 0, Some(win)),
+        "one window, focused, on a page buffer (no text buffer)"
     );
-    assert_eq!(paras[2].spans[1].fg, Some(crate::config::HELP_CODE_FG), "code is coloured");
-    assert_eq!(paras[4].indent, 2, "a list item's rows hang");
-    // Wrapping, one unit a character: breaks at spaces, continuation rows indented, spaces at the break gone.
-    let p = Para {
-        spans: crate::float::plain("aaa bbb ccc dddd"),
-        indent: 2,
-    };
-    let rows: Vec<String> = wrap(&p, 8.0, &mut |t: &str| t.chars().count() as f32)
-        .iter()
-        .map(|l| l.iter().map(|s| s.text.as_str()).collect())
-        .collect();
-    assert_eq!(rows, vec!["aaa bbb", "  ccc", "  dddd"]);
-    // A word wider than the window has a row of its own; no width: not wrapped.
-    let long = Para {
-        spans: crate::float::plain("abcdefghij x"),
-        indent: 0,
-    };
-    assert_eq!(wrap(&long, 4.0, &mut |t: &str| t.chars().count() as f32).len(), 2);
-    assert_eq!(wrap(&long, 0.0, &mut |_| 1.0).len(), 1);
-    // Re-wrapping keeps the first paragraph shown at the top.
-    let mut k = shell("");
-    type_line(&mut k, "help");
-    let (win, buf) = k.help_win.unwrap();
-    let measure = |t: &str| t.chars().count() as f32;
-    k.floats.borrow_mut().reflow(buf, 40.0, (1, 1), &mut |t| measure(t));
-    let narrow = help_rows(&k).len();
-    for _ in 0..30 {
-        press(&mut k, KeyInput::ch('j'));
+    {
+        let f = k.floats.borrow();
+        let w = f.win(win).unwrap();
+        assert_eq!(
+            w.geom,
+            Geom {
+                x: 0.0,
+                y: 0.0,
+                w: 1.0,
+                h: 1.0
+            },
+            "the whole page area"
+        );
+        assert!(!w.border && w.title.is_empty() && w.interactive && w.focusable);
+        let l = Layout::new(1000, 824);
+        assert_eq!(f.inner_rect(&l, win), Some(l.page()), "its page fills the page area; the bar stays");
     }
-    let top_text = help_rows(&k)[k.help_top().unwrap()].clone();
-    k.floats.borrow_mut().reflow(buf, 400.0, (2, 1), &mut |t| measure(t));
-    assert!(help_rows(&k).len() < narrow, "wider: fewer rows");
-    let doc: Doc = k.floats.borrow().buf(buf).unwrap().doc.clone().unwrap();
-    let top = k.help_top().unwrap();
-    let first = doc.line_para[top];
-    assert!(top == 0 || doc.line_para[top - 1] < first, "the top row starts a paragraph");
-    assert!(
-        doc.paras[first]
-            .spans
-            .iter()
-            .map(|s| s.text.as_str())
-            .collect::<String>()
-            .contains(top_text.trim())
-            || top_text.trim().is_empty(),
-        "{top_text:?} is in the paragraph shown first"
+    assert_eq!(
+        k.buffers.current, n,
+        "the help's buffer is current while its window has the keyboard"
     );
-    let _ = win;
+    assert_eq!(k.main_buffer(), 1, "buffer 1 stays on screen under it");
+    assert_eq!(k.buffers.get(1).unwrap().url, PAGE, "buffer 1 was not navigated");
+    assert_eq!(k.bar_view().mode, "NORMAL", "keys are a page's, not FLOAT");
+    assert!(!k.float_focused());
+    // `:help` again: the same window has the keyboard, no second page.
+    type_line(&mut k, "help");
+    assert!(!sent(&mut k).iter().any(|c| matches!(c, Command::NewTab { .. })));
+    assert_eq!(floats(&k).0, 1);
+}
+
+#[test]
+fn t251_the_help_has_a_pages_keys_and_esc_does_not_close_it() {
+    let mut k = help_shell("");
+    open_help(&mut k, 7);
+    k.effects.clear();
+    // j scrolls the help's page (the host shows the help's tab: page commands and keys go there).
+    press(&mut k, KeyInput::ch('j'));
+    assert!(
+        k.effects.iter().any(|e| matches!(e, Effect::KeyDown(_) | Effect::Wheel(_))),
+        "j scrolled the page: {:?}",
+        k.effects
+    );
+    // Esc keeps its job: NORMAL's Esc does nothing to the window.
+    press(&mut k, KeyInput::sym(Keysym::Escape));
+    assert!(
+        k.help.is_some_and(|(w, _)| k.floats.borrow().win(w).is_some()),
+        "Esc did not close it"
+    );
+    // `/` searches the help's page.
+    press(&mut k, KeyInput::ch('/'));
+    assert_eq!(k.vim_mode, VimMode::Search);
+    press(&mut k, KeyInput::sym(Keysym::Escape));
+    assert_eq!(k.vim_mode, VimMode::Normal);
+    // `i` enters INPUT; Esc Esc leaves it; the window stays open through all of it.
+    press(&mut k, KeyInput::ch('i'));
+    assert_eq!(k.key_mode, KeyMode::Input);
+    let now = std::time::Instant::now();
+    let esc = KeyInput::sym(Keysym::Escape);
+    for _ in 0..2 {
+        k.key(esc.sym.raw(), true, &esc, now);
+        k.key(esc.sym.raw(), false, &esc, now);
+    }
+    assert_eq!(k.key_mode, KeyMode::Normal);
+    assert!(k.help.is_some_and(|(w, _)| k.floats.borrow().win(w).is_some()));
+}
+
+#[test]
+fn t252_q_closes_the_help_and_its_page() {
+    let mut k = help_shell("");
+    let n = open_help(&mut k, 7);
+    k.effects.clear();
+    type_line(&mut k, "q");
+    assert_eq!(floats(&k), (0, 0, None), "the window is gone");
+    assert!(k.help.is_none());
+    let cmds = sent(&mut k);
+    assert!(cmds.contains(&Command::CloseTab { tab: 7 }), "the help's page is closed: {cmds:?}");
+    assert!(cmds.contains(&Command::ShowTab { tab: 1 }), "buffer 1 is shown again: {cmds:?}");
+    assert!(
+        !cmds.iter().any(|c| matches!(c, Command::Back | Command::Open { .. })),
+        "no back, no open: {cmds:?}"
+    );
+    assert!(!k.effects.contains(&Effect::Quit), "web did not quit");
+    assert!(k.buffers.get(n).is_none(), "its buffer went");
+    assert_eq!((k.buffers.current, k.url.as_str()), (1, PAGE));
+    // With no window, `:q` quits (the old help_url case is gone: on the help page's URL too).
+    k.url = HELP.into();
+    type_line(&mut k, "q");
+    assert!(k.effects.contains(&Effect::Quit));
+}
+
+#[test]
+fn t253_the_helps_buffer_is_unlisted() {
+    let mut k = help_shell("");
+    type_line(&mut k, "new https://b.test/");
+    let _ = k.buffers.tab_created(2, Some(1));
+    type_line(&mut k, "b 1");
+    assert_eq!(k.buffers.alternate, Some(2));
+    let n = open_help(&mut k, 7);
+    // Not in :ls, nor in web.buffers.list(), nor matched by :b <partial>.
+    let nums: Vec<u32> = crate::buffers::infos(&k.buffers).iter().map(|b| b.number).collect();
+    assert_eq!(nums, vec![1, 2]);
+    assert_eq!(crate::buffers::rows(&k.buffers).len(), 2);
+    k.buffers.get_mut(n).unwrap().title = "web help".into();
+    assert!(k.buffers.matching("help").is_empty());
+    // :bn / :bp skip it (from it: the first / last listed buffer).
+    assert_eq!(k.buffers.step(1, 1), 2);
+    assert_eq!(k.buffers.step(2, 1), 1);
+    assert_eq!(k.buffers.step(n, 1), 1);
+    assert_eq!(k.buffers.step(n, -1), 2);
+    // Opening it changed no alternate, so Ctrl-^ (`:bufferAlternate`) never reaches it.
+    assert_eq!(k.buffers.alternate, Some(2));
+    type_line(&mut k, "q");
+    assert_eq!((k.buffers.current, k.buffers.alternate), (1, Some(2)), "as before :help");
+}
+
+#[test]
+fn t254_the_page_underneath_is_untouched() {
+    let mut k = help_shell("");
+    k.search.query = Some("needle".into());
+    open_help(&mut k, 7);
+    k.effects.clear();
+    press(&mut k, KeyInput::ch('j'));
+    press(&mut k, ctrl('d'));
+    // Only the help's tab is shown; nothing names buffer 1's page.
+    let cmds = sent(&mut k);
+    assert!(!cmds
+        .iter()
+        .any(|c| matches!(c, Command::ShowTab { tab: 1 } | Command::Open { .. } | Command::Back)));
+    type_line(&mut k, "q");
+    let b = k.buffers.get(1).unwrap();
+    assert_eq!((b.url.as_str(), k.url.as_str()), (PAGE, PAGE), "buffer 1 is where it was");
+    assert_eq!(k.search.query.as_deref(), Some("needle"), "buffer 1's search came back with it");
+}
+
+// ---------- interactive page windows ----------
+
+const TWO: &str = r#"
+let w = null;
+web.command("Open", (a) => {
+  try { w = web.win.open(Number(a[0]), a[1] ? JSON.parse(a[1]) : {}); web.cmd("echo opened " + w.id); }
+  catch (e) { web.cmd("echo " + e.name + ": " + e.message); }
+});
+web.command("Blur", () => w.blur());
+web.command("Set", (a) => { try { w.setBuffer(Number(a[0])); web.cmd("echo set"); } catch (e) { web.cmd("echo " + e.name + ": " + e.message); } });
+"#;
+
+/// Buffer 1 on screen (tab 1), buffer 2 in the background (tab 2).
+fn two_buffers() -> Keys {
+    let mut k = help_shell(TWO);
+    type_line(&mut k, "new https://b.test/");
+    let _ = k.buffers.tab_created(2, Some(1));
+    k.url = "https://b.test/".into();
+    type_line(&mut k, "b 1");
+    k.effects.clear();
+    k
+}
+
+#[test]
+fn t255_an_interactive_page_window_makes_its_buffer_current_while_it_has_the_keyboard() {
+    let mut k = two_buffers();
+    type_line(&mut k, "Open 2");
+    assert!(k.message.starts_with("opened"), "{}", k.message);
+    let win = k.floats.borrow().focused().unwrap();
+    assert_eq!(k.floats.borrow().interactive_page(win), Some(2), "interactive by default");
+    assert_eq!((k.buffers.current, k.main_buffer()), (2, 1));
+    assert_eq!(k.url, "https://b.test/");
+    assert!(
+        sent(&mut k).contains(&Command::ShowTab { tab: 2 }),
+        "the host shows (and focuses) its page"
+    );
+    assert_eq!(k.bar_view().mode, "NORMAL");
+    // Esc is NORMAL's: the window stays.
+    press(&mut k, KeyInput::sym(Keysym::Escape));
+    assert!(k.floats.borrow().win(win).is_some());
+    // The keyboard leaves it (blur): buffer 1 is current again; the window stays open.
+    type_line(&mut k, "Blur");
+    assert_eq!((k.buffers.current, k.url.as_str()), (1, PAGE));
+    assert!(k.floats.borrow().win(win).is_some());
+    assert_eq!(k.buffers.alternate, Some(2), "the alternate is as it was");
+    // A click inside it gives it the keyboard back and goes on to its page; a click on the page area
+    // outside it takes the keyboard back to buffer 1.
+    let l = Layout::new(1000, 824);
+    assert!(!k.float_click(&l, (500.0, 400.0).into()), "the press is its page's");
+    assert_eq!(k.buffers.current, 2);
+    assert!(!k.float_click(&l, (5.0, 5.0).into()));
+    assert_eq!(k.buffers.current, 1);
+    assert!(k.floats.borrow().win(win).is_some(), "outside: not closed");
+    // Its 1 px border is the window's own: kept from every page.
+    let r = k.floats.borrow().rect(&l, win).unwrap();
+    assert!(k.float_click(&l, (r.loc.x as f64 + 0.5, r.loc.y as f64 + 0.5).into()));
+    // :q with it focused closes it; buffer 1 again.
+    type_line(&mut k, "q");
+    assert!(k.floats.borrow().win(win).is_none());
+    assert_eq!(k.buffers.current, 1);
+    assert!(!k.effects.contains(&Effect::Quit));
+    // `interactive: false` is C-FLOATPAGE's picture: the window takes the keys (FLOAT) and Esc closes it.
+    type_line(&mut k, r#"Open 2 {"interactive":false}"#);
+    assert_eq!(k.bar_view().mode, "FLOAT");
+    assert_eq!(k.buffers.current, 1);
+    press(&mut k, KeyInput::sym(Keysym::Escape));
+    assert_eq!(floats(&k).0, 0);
+    // The buffer on screen cannot be shown live in a window (one page, one place).
+    type_line(&mut k, "Open 1");
+    assert!(k.message.contains("TypeError") && k.message.contains("on screen"), "{}", k.message);
+    type_line(&mut k, "Open 2");
+    type_line(&mut k, "Set 1");
+    assert!(k.message.contains("TypeError") && k.message.contains("on screen"), "{}", k.message);
+}
+
+#[test]
+fn t256_switching_buffers_in_an_interactive_window_shows_them_there() {
+    let mut k = two_buffers();
+    type_line(&mut k, "new https://c.test/");
+    let _ = k.buffers.tab_created(3, Some(2));
+    type_line(&mut k, "b 1");
+    type_line(&mut k, "Open 2");
+    let win = k.floats.borrow().focused().unwrap();
+    type_line(&mut k, "b 3");
+    assert_eq!(k.floats.borrow().interactive_page(win), Some(3), "the window shows buffer 3 now");
+    assert_eq!((k.buffers.current, k.main_buffer()), (3, 1));
+    // The buffer under it: the window closes (one page cannot be in two places).
+    type_line(&mut k, "b 1");
+    assert!(k.floats.borrow().win(win).is_none());
+    assert_eq!((k.buffers.current, k.main_buffer()), (1, 1));
+    // A window whose buffer is killed closes.
+    type_line(&mut k, "Open 2");
+    let win = k.floats.borrow().focused().unwrap();
+    type_line(&mut k, "Blur");
+    type_line(&mut k, "bd 2");
+    let _ = k.floats.borrow_mut().focus(win);
+    k.float_sync();
+    assert!(k.floats.borrow().win(win).is_none());
+    assert_eq!(k.buffers.current, 1);
 }
 
 // ---------- the pickers on the floating windows ----------
@@ -408,6 +421,7 @@ fn t259_the_pickers_window_is_the_shells_own() {
         const b = web.buffers.create();
         web.command("Open", () => web.win.open(b, { zIndex: 1000000 }));
         web.command("Steal", (a) => { try { web.win.open({ id: Number(a[0]) }); web.cmd("echo opened"); } catch (e) { web.cmd("echo " + e.message); } });
+        web.command("StealPage", (a) => { try { web.win.open(Number(a[0])); web.cmd("echo opened"); } catch (e) { web.cmd("echo " + e.message); } });
         "#,
     );
     let l = Layout::new(1000, 824);
@@ -429,11 +443,16 @@ fn t259_the_pickers_window_is_the_shells_own() {
     k.pick_float_sync(&l);
     assert_eq!(k.floats.borrow().focused(), Some(script_win), "back to the script window");
     assert_eq!(k.floats.borrow().stacking(), vec![script_win], "the picker's window went with it");
-    // A script cannot show the shell's own buffers (`:help`'s here).
-    type_line(&mut k, "help");
-    let (help, help_buf) = k.help_win.unwrap();
-    type_line(&mut k, &format!("Steal {help_buf}"));
+    // A script cannot show the shell's own buffers: a shell text buffer (as the picker's) and `:help`'s
+    // unlisted page.
+    let shell_buf = k.floats.borrow_mut().create_buf(Default::default(), false).unwrap();
+    type_line(&mut k, &format!("Steal {shell_buf}"));
     assert!(k.message.contains("is closed"), "{}", k.message);
+    k.help_url = "file:///help.html".into();
+    type_line(&mut k, "help");
+    let (help, help_num) = k.help.unwrap();
+    type_line(&mut k, &format!("StealPage {help_num}"));
+    assert!(k.message.contains("no page buffer"), "{}", k.message);
     assert_eq!(k.floats.borrow().window_count(), 2);
     // `:source` keeps the shell's windows (`:help`) and removes the script's.
     k.floats.borrow_mut().close_script_owned();

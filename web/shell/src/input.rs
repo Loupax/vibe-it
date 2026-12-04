@@ -238,13 +238,6 @@ impl State {
                         .map(|v| v / scale)
                         .unwrap_or_else(|| event.amount_v120(axis).unwrap_or(0.0) * 15.0 / 120.0)
                 };
-                // C-PICK-MIGRATE T255: the wheel over `:help`'s window scrolls the help, not the page.
-                let pos = self.seat.get_pointer().unwrap().current_location();
-                let layout = self.layout;
-                if self.keys.help_wheel(&layout, pos, amount(Axis::Vertical)) {
-                    self.redraw();
-                    return;
-                }
                 let mut frame = AxisFrame::new(Event::time_msec(&event)).source(source);
                 for axis in [Axis::Horizontal, Axis::Vertical] {
                     let value = amount(axis);
@@ -338,11 +331,10 @@ impl State {
                 Effect::SyncClipboard => self.sync_from_desktop(crate::clipboard::Which::Clipboard),
                 Effect::Wheel(steps) => {
                     let pointer = self.seat.get_pointer().unwrap();
-                    let over_page = pointer.current_focus().is_some_and(|s| {
-                        self.page
-                            .as_ref()
-                            .is_some_and(|p| p.toplevel().is_some_and(|t| t.wl_surface() == &s))
-                    });
+                    // C-PICK-MIGRATE: the page the keys go to (an interactive floating window's).
+                    let over_page = pointer
+                        .current_focus()
+                        .is_some_and(|s| self.key_page().is_some_and(|p| p.toplevel().is_some_and(|t| t.wl_surface() == &s)));
                     if over_page {
                         let frame = AxisFrame::new(time)
                             .source(AxisSource::Wheel)

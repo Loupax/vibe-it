@@ -18,12 +18,16 @@
 //!   buffer per window).
 //!
 //! C-PICK-MIGRATE: the shell uses it too. The built-in pickers' list is a shell-owned buffer in a window
-//! docked above the status bar (`FloatWin::dock`, `Look::Picker`; `picker.rs`), and `:help` is a focusable
-//! window over a document wrapped to its width (`TextBuf::doc`; `help.rs`). The shell's buffers are not the
-//! scripts' to show, and the scripts' limits do not count them.
+//! docked above the status bar (`FloatWin::dock`, `Look::Picker`; `picker.rs`), and `:help` is the help page
+//! in an unlisted page buffer shown in an interactive window over the page area (`Keys::help_open`). The
+//! shell's buffers are not the scripts' to show, and the scripts' limits do not count them.
+//!
+//! C-PICK-MIGRATE (review of #818): a page buffer's window is **interactive** by default: the compositor maps
+//! the page's own window in the window's interior (`State::sync_float_pages`), and while the window has the
+//! keyboard its buffer is the current one (`Keys::view_sync`, `View`), so keys are as on any page.
 //!
 //! C-FLOATPAGE: a window may show a **page buffer** instead (`Content::Page`, its number from
-//! `web.buffers.list()`): a read-only picture of the page, scaled and cut as its `Preview` says
+//! `web.buffers.list()`; `interactive: false`): a read-only picture of the page, scaled and cut as its `Preview` says
 //! (`preview.rs` draws it). Nothing typed or clicked reaches that page; a page with no picture gets a
 //! placeholder (`placeholder`).
 //!
@@ -106,9 +110,6 @@ pub struct TextBuf {
     pub script: bool,
     /// C-PICK-MIGRATE: how its lines are drawn (the shell's own buffers only; a script's are `Spans`).
     pub look: Look,
-    /// C-PICK-MIGRATE: a document whose paragraphs are wrapped to the window's width (`:help`); `lines` are
-    /// then its rows, made again when the width changes (`Floats::reflow`).
-    pub doc: Option<crate::help::Doc>,
 }
 
 /// C-PICK-MIGRATE: how a text buffer's lines are drawn.
@@ -170,6 +171,8 @@ pub struct WinOpts {
     pub enter: bool,
     /// C-FLOATPAGE: how a page buffer is drawn in it.
     pub preview: Preview,
+    /// C-PICK-MIGRATE: a page buffer is shown live (default) or as a read-only picture.
+    pub interactive: bool,
 }
 
 impl Default for WinOpts {
@@ -182,6 +185,7 @@ impl Default for WinOpts {
             focusable: true,
             enter: true,
             preview: Preview::default(),
+            interactive: true,
         }
     }
 }
@@ -224,8 +228,9 @@ pub struct FloatWin {
     /// The first line shown while the buffer's scroll is not pinned (kept so the list moves as little as
     /// possible, as the picker's).
     top: usize,
-    /// How many lines it showed last (`view_with`): a page of `:help` scrolling.
-    pub room: usize,
+    /// C-PICK-MIGRATE: a page buffer's window shows the live page (`true`, the default: the buffer is current
+    /// while the window has the keyboard) or a read-only picture of it (`false`, C-FLOATPAGE's preview).
+    pub interactive: bool,
 }
 
 /// Every text buffer and floating window, and which window has the keyboard.
@@ -245,6 +250,9 @@ pub struct Floats {
     /// C-FLOATPAGE: the page buffers' numbers as scripts see them (`web.buffers.list()`), set before every
     /// call into JS (`Keys::script_sync`): what `web.win.open(n)` accepts.
     pub pages: Vec<u32>,
+    /// C-PICK-MIGRATE: the buffer on screen under the floating windows, as of the last call into JS: an
+    /// interactive window cannot show it (the same page cannot be in two places).
+    pub on_screen: u32,
 }
 
 impl FloatWin {
@@ -277,7 +285,6 @@ impl Floats {
                 edit: TextEditBuffer::default(),
                 script,
                 look: Look::Spans,
-                doc: None,
             },
         );
         Ok(id)
@@ -316,7 +323,10 @@ impl Floats {
     /// `focusable`.
     pub fn open_win(&mut self, content: impl Into<Content>, opts: WinOpts, script: bool) -> Result<u64, String> {
         let content = content.into();
-        self.check(content)?;
+        // The shell's own windows (`:help`'s unlisted page) are not checked against what scripts can list.
+        if script {
+            self.check(content)?;
+        }
         if script && self.wins.iter().filter(|w| w.script).count() >= FLOAT_MAX_WINDOWS {
             return Err(format!("at most FLOAT_MAX_WINDOWS ({FLOAT_MAX_WINDOWS}) floating windows"));
         }
@@ -336,7 +346,7 @@ impl Floats {
             dock: None,
             seq: self.seq,
             top: 0,
-            room: 0,
+            interactive: opts.interactive,
         });
         if opts.focusable && opts.enter {
             self.focus.push(id);
@@ -359,7 +369,14 @@ impl Floats {
     pub fn set_win_buf(&mut self, win: u64, content: impl Into<Content>) -> Result<(), String> {
         let content = content.into();
         self.check(content)?;
+        let on_screen = self.on_screen;
         let w = self.win_mut(win)?;
+        // C-PICK-MIGRATE: one page, one place (as `web.win.open`).
+        if let Content::Page(n) = content {
+            if w.interactive && n == on_screen {
+                return Err(format!("buffer {n} is on screen: an interactive window cannot show it"));
+            }
+        }
         w.content = content;
         w.top = 0;
         Ok(())
@@ -417,20 +434,39 @@ impl Floats {
         }
     }
 
-    /// C-PICK-MIGRATE: wraps a document buffer's paragraphs to `width` (physical px of text; `key` names the
-    /// width and scale, so an unchanged one is not wrapped again); the first paragraph shown stays the first.
-    pub fn reflow(&mut self, buf: u64, width: f32, key: (u32, u32), measure: &mut dyn FnMut(&str) -> f32) {
-        let Some(b) = self.bufs.get_mut(&buf) else { return };
-        let Some(doc) = b.doc.as_mut() else { return };
-        if doc.wrapped == Some(key) {
-            return;
+    /// C-PICK-MIGRATE: the page buffer window `id` shows live (an interactive page window), if it is one.
+    pub fn interactive_page(&self, id: u64) -> Option<u32> {
+        let w = self.win(id)?;
+        match w.content {
+            Content::Page(n) if w.interactive => Some(n),
+            _ => None,
         }
-        let para = b.scroll.and_then(|t| doc.line_para.get(t).copied()).unwrap_or(0);
-        let (lines, line_para) = doc.wrap(width, measure);
-        b.lines = lines;
-        b.scroll = Some(line_para.iter().position(|&p| p >= para).unwrap_or(0));
-        doc.line_para = line_para;
-        doc.wrapped = Some(key);
+    }
+
+    /// C-PICK-MIGRATE: the interactive page windows, bottom to top, with their page buffers.
+    pub fn page_views(&self) -> Vec<(u64, u32)> {
+        self.stacking()
+            .into_iter()
+            .filter_map(|id| self.interactive_page(id).map(|n| (id, n)))
+            .collect()
+    }
+
+    /// C-PICK-MIGRATE: window `win` shows page buffer `num` (the shell's own switch: no check).
+    pub fn show_page(&mut self, win: u64, num: u32) {
+        if let Ok(w) = self.win_mut(win) {
+            w.content = Content::Page(num);
+        }
+    }
+
+    /// C-PICK-MIGRATE: where an interactive page window's page goes: its rectangle less the border (1 px)
+    /// and the title row. None: closed, or no room left.
+    pub fn inner_rect(&self, layout: &Layout, id: u64) -> Option<Rectangle<i32, Logical>> {
+        let w = self.win(id)?;
+        let r = self.rect(layout, id)?;
+        let b = w.border as i32;
+        let t = if w.title.is_empty() { 0 } else { PICKER_ROW_H };
+        let (iw, ih) = (r.size.w - 2 * b, r.size.h - 2 * b - t);
+        (iw > 0 && ih > 0).then(|| Rectangle::new((r.loc.x + b, r.loc.y + b + t).into(), (iw, ih).into()))
     }
 
     /// Gives window `id` the keyboard.
@@ -521,8 +557,10 @@ impl Floats {
         let buf = match w.content {
             Content::Text(b) => b,
             Content::Page(n) => {
-                let rows = look(n).unwrap_or_default();
+                // C-PICK-MIGRATE: an interactive window's page is drawn by the compositor in its interior.
+                let rows = if w.interactive { Vec::new() } else { look(n).unwrap_or_default() };
                 let view = WinView {
+                    interactive: w.interactive,
                     title: w.title.clone(),
                     border: w.border,
                     focused,
@@ -566,9 +604,9 @@ impl Floats {
             top,
             page: None,
             look: b.look.clone(),
+            interactive: false,
         };
         self.wins[i].top = top;
-        self.wins[i].room = room;
         Some((rect, view))
     }
 
@@ -615,6 +653,9 @@ pub struct WinView {
     pub page: Option<u32>,
     /// C-PICK-MIGRATE: how the rows are drawn.
     pub look: Look,
+    /// C-PICK-MIGRATE: an interactive page window: only its border and title are painted, its interior is
+    /// left clear (the live page is under it).
+    pub interactive: bool,
 }
 
 /// C-FLOATPAGE: what a window showing page buffer `num` paints itself, None when the page's picture is drawn
@@ -782,9 +823,11 @@ fn plain_esc(key: &KeyInput) -> bool {
 }
 
 impl Keys {
-    /// A floating window has the keyboard.
+    /// A floating window has the keyboard and takes the keys itself. C-PICK-MIGRATE: an interactive page
+    /// window does not: its buffer is the current one and keys are as on any page (`Keys::view_sync`).
     pub fn float_focused(&self) -> bool {
-        self.floats.borrow().focused().is_some()
+        let f = self.floats.borrow();
+        f.focused().is_some_and(|id| f.interactive_page(id).is_none())
     }
 
     /// A key press while a floating window has the keyboard (KEYS.md "Floating windows", T200-T206):
@@ -811,10 +854,6 @@ impl Keys {
             }
             return;
         };
-        // C-PICK-MIGRATE (T251): `:help`'s window scrolls with the pager keys (it has no onKey).
-        if self.help_win.is_some_and(|(w, _)| w == win) && self.help_key(key) {
-            return;
-        }
         if let Some(notation) = key_notation(key) {
             let cb = self.scripts.as_ref().and_then(|s| s.float_callbacks().borrow().on_key(buf));
             if let Some(f) = cb {
@@ -897,12 +936,7 @@ impl Keys {
     pub(crate) fn float_sync(&mut self) {
         loop {
             let closed = std::mem::take(&mut self.floats.borrow_mut().closed);
-            if closed.is_empty() {
-                break;
-            }
-            for id in closed {
-                // C-PICK-MIGRATE: `:help`'s buffer goes with its window.
-                self.help_closed(id);
+            for &id in &closed {
                 let cb = self
                     .scripts
                     .as_ref()
@@ -915,6 +949,15 @@ impl Keys {
                         self.finish_script_call(r);
                     }
                 }
+            }
+            // C-PICK-MIGRATE: the buffer current is the one the keyboard is on; `:help`'s page goes with
+            // its window.
+            self.view_sync();
+            for &id in &closed {
+                self.help_closed(id);
+            }
+            if self.floats.borrow().closed.is_empty() {
+                break;
             }
         }
         if self.key_mode == KeyMode::Input && self.float_focused() && self.vim_mode == VimMode::Normal {
@@ -935,10 +978,20 @@ impl Keys {
                 let _ = self.floats.borrow_mut().focus(id);
                 self.float_sync();
             }
-            return true;
+            // C-PICK-MIGRATE (T254): a press inside an interactive page window is its page's.
+            let f = self.floats.borrow();
+            let inside = f.interactive_page(id).is_some() && f.inner_rect(layout, id).is_some_and(|r| r.to_f64().contains(pos));
+            return !inside;
         }
         let Some(id) = focused else { return false };
         let cb = self.scripts.as_ref().and_then(|s| s.float_callbacks().borrow().on_outside(id));
+        // C-PICK-MIGRATE: a click outside an interactive page window takes the keyboard from it (to the page
+        // clicked); it stays open.
+        if cb.is_none() && self.floats.borrow().interactive_page(id).is_some() {
+            self.floats.borrow_mut().blur(id);
+            self.float_sync();
+            return false;
+        }
         match cb {
             Some(f) => {
                 self.script_sync();
@@ -956,6 +1009,148 @@ impl Keys {
     pub fn float_log(&self) -> String {
         self.floats.borrow().log()
     }
+
+    /// C-PICK-MIGRATE: the interactive page window with the keyboard, if any: its buffer is the current one
+    /// (`url`, `title`, the search, the mode, every page command are its page's), and `under` is the buffer
+    /// on screen under the windows, current again when the keyboard leaves it. Brings `view` in line with
+    /// the focus: called after anything that may move it (`float_sync`).
+    pub(crate) fn view_sync(&mut self) {
+        let want = {
+            let f = self.floats.borrow();
+            f.focused().and_then(|w| f.interactive_page(w).map(|n| (w, n)))
+        };
+        // A window on a buffer that is gone closes (its onClose runs in `float_sync`).
+        if let Some((w, n)) = want {
+            if self.buffers.get(n).is_none() {
+                self.floats.borrow_mut().close_win(w);
+                return self.view_sync();
+            }
+        }
+        if self.view.map(|v| (v.win, v.num)) == want {
+            return;
+        }
+        let under = match self.view.take() {
+            Some(v) => v.under,
+            None => self.buffers.current,
+        };
+        match want {
+            Some((win, num)) if num != under => {
+                self.switch_view(num);
+                self.view = Some(View { win, num, under });
+            }
+            // The window shows the buffer on screen itself: nothing to switch.
+            Some(_) | None => {
+                let back = if self.buffers.get(under).is_some() {
+                    under
+                } else {
+                    self.buffers.step(under, 1)
+                };
+                self.switch_view(back);
+            }
+        }
+    }
+
+    /// C-PICK-MIGRATE: `switch_to` from buffer `left` to `num` while an interactive page window shows `left`
+    /// (`:b N`, `:bn` in it): the window shows `num` now, as a Neovim window does; `num` being the buffer under
+    /// the windows, the window closes instead (one page cannot be in two places).
+    pub(crate) fn view_follow(&mut self, left: u32, num: u32) {
+        let Some(v) = self.view.filter(|v| v.num == left) else { return };
+        if num == v.under {
+            self.view = None;
+            self.close_float(v.win);
+            return;
+        }
+        self.floats.borrow_mut().show_page(v.win, num);
+        self.view = Some(View { num, ..v });
+    }
+
+    /// C-PICK-MIGRATE: the buffer whose page fills the page area: the one under an interactive page window
+    /// that has the keyboard, else the current one.
+    pub fn main_buffer(&self) -> u32 {
+        self.view.map_or(self.buffers.current, |v| v.under)
+    }
+
+    /// C-PICK-MIGRATE: the interactive page window with the keyboard, if any.
+    pub fn view_window(&self) -> Option<u64> {
+        self.view.map(|v| v.win)
+    }
+
+    /// `:help` (C-PICK-MIGRATE, KEYS.md T250): the help page in Chromium, in an unlisted buffer shown in an
+    /// interactive floating window that covers the whole page area (no border, no title; the status bar
+    /// stays), with the keyboard. The buffer under it is left as it is. Open already: it gets the keyboard
+    /// again.
+    pub fn help_open(&mut self) {
+        if let Some((win, _)) = self.help {
+            if self.floats.borrow().win(win).is_some() {
+                let _ = self.floats.borrow_mut().focus(win);
+                self.float_sync();
+                return;
+            }
+        }
+        let url = self.help_url.clone();
+        if url.is_empty() {
+            self.fail("web: no help page (it could not be written at start)".to_string());
+            return;
+        }
+        let (num, req) = self.buffers.open(&url);
+        if let Some(b) = self.buffers.get_mut(num) {
+            b.unlisted = true;
+        }
+        let opts = WinOpts {
+            geom: Geom {
+                x: 0.0,
+                y: 0.0,
+                w: 1.0,
+                h: 1.0,
+            },
+            border: false,
+            ..WinOpts::default()
+        };
+        let opened = self.floats.borrow_mut().open_win(Content::Page(num), opts, false);
+        match opened {
+            Ok(win) => {
+                self.effects
+                    .push(crate::keys::Effect::Send(crate::protocol::Command::NewTab { req, url: Some(url) }));
+                self.help = Some((win, num));
+                self.float_sync();
+            }
+            Err(e) => {
+                self.buffers.remove(num);
+                self.fail(format!("web: :help: {e}"));
+            }
+        }
+    }
+
+    /// C-PICK-MIGRATE (T252): window `win` closed; when it was `:help`'s, its unlisted buffer goes and its
+    /// page is closed (`close-tab`).
+    pub(crate) fn help_closed(&mut self, win: u64) {
+        let Some((w, num)) = self.help else { return };
+        if w != win {
+            return;
+        }
+        self.help = None;
+        if self.buffers.get(num).is_none_or(|b| !b.unlisted) {
+            return;
+        }
+        if self.buffers.current == num {
+            let back = self.buffers.alternate.unwrap_or_else(|| self.buffers.step(num, 1));
+            self.switch_view(back);
+        }
+        if let Some(tab) = self.buffers.remove(num) {
+            self.effects
+                .push(crate::keys::Effect::Send(crate::protocol::Command::CloseTab { tab }));
+        }
+    }
+}
+
+/// C-PICK-MIGRATE: an interactive page window with the keyboard (`Keys::view_sync`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct View {
+    pub win: u64,
+    /// The buffer it shows, current while it has the keyboard.
+    pub num: u32,
+    /// The buffer on screen under the floating windows.
+    pub under: u32,
 }
 
 // ---------- the script side ----------
@@ -1436,11 +1631,20 @@ pub fn install_win<'js>(ctx: &Ctx<'js>, web: &Object<'js>, floats: &Shared, cbs:
                     wo.focusable = u.focusable.unwrap_or(true);
                     wo.preview.fit = u.fit.unwrap_or(wo.preview.fit);
                     wo.preview.scale = u.scale.unwrap_or(wo.preview.scale);
+                    wo.interactive = opt_bool(&ctx, o, "interactive", WHAT)?.unwrap_or(true);
                     enter = opt_bool(&ctx, o, "enter", WHAT)?;
                     wcb.on_close = opt_func(&ctx, o, "onClose", WHAT)?;
                     wcb.on_outside = opt_func(&ctx, o, "onOutsideClick", WHAT)?;
                 }
                 wo.enter = enter.unwrap_or(wo.focusable);
+                if let Content::Page(n) = buf {
+                    if wo.interactive && fl.borrow().on_screen == n {
+                        return Err(type_error(
+                            &ctx,
+                            &format!("{WHAT}: buffer {n} is on screen: show it with interactive: false (a picture), or another buffer"),
+                        ));
+                    }
+                }
                 if wo.enter && !wo.focusable {
                     return Err(type_error(
                         &ctx,
@@ -1526,6 +1730,9 @@ pub fn paint(painter: &mut Painter, view: &WinView, w: u32, h: u32, scale: f32) 
     if let Look::Picker { head } = &view.look {
         return paint_picker(painter, head, &view.rows, w, h, scale);
     }
+    if view.interactive {
+        return paint_frame(painter, view, w, h, scale);
+    }
     painter.scale = scale;
     let mut pm = Pixmap::new(w.max(1), h.max(1))?;
     let b = if view.border { scale.round().max(1.0) as u32 } else { 0 };
@@ -1606,6 +1813,32 @@ pub fn paint(painter: &mut Painter, view: &WinView, w: u32, h: u32, scale: f32) 
             x += sw;
         }
         put(&mut pm, &mut y, row);
+    }
+    Some(pm)
+}
+
+/// C-PICK-MIGRATE: an interactive page window's pixels: its border and title row as any window's, the
+/// interior transparent (the live page is drawn under it).
+fn paint_frame(painter: &mut Painter, view: &WinView, w: u32, h: u32, scale: f32) -> Option<Pixmap> {
+    let plain = WinView {
+        interactive: false,
+        rows: Vec::new(),
+        ..view.clone()
+    };
+    let mut pm = paint(painter, &plain, w, h, scale)?;
+    let b = if view.border { scale.round().max(1.0) as u32 } else { 0 };
+    let t = if view.title.is_empty() {
+        0
+    } else {
+        (PICKER_ROW_H as f32 * scale).round() as u32
+    };
+    let (x0, y0) = (b, b + t);
+    let (x1, y1) = (w.saturating_sub(b), h.saturating_sub(b));
+    let stride = w as usize * 4;
+    let data = pm.data_mut();
+    for y in y0..y1 {
+        let row = y as usize * stride;
+        data[row + x0 as usize * 4..row + x1 as usize * 4].fill(0);
     }
     Some(pm)
 }
@@ -1709,21 +1942,6 @@ impl Overlays {
         let mut out = Vec::new();
         let look = |n: u32| placeholder(n, pages.infos.iter().find(|b| b.number == n), pages.surfaces.contains_key(&n));
         for id in order.into_iter().rev() {
-            // C-PICK-MIGRATE: a document (`:help`) is wrapped to its window's width first.
-            let doc = floats.win(id).and_then(|w| match w.content {
-                Content::Text(b) => floats.buf(b).filter(|t| t.doc.is_some()).map(|_| (b, w.border)),
-                Content::Page(_) => None,
-            });
-            if let (Some((b, border)), Some(rect)) = (doc, floats.rect(layout, id)) {
-                let (_, px) = crate::picker::to_physical(rect, layout.scale);
-                let s = layout.scale as f32;
-                let edge = if border { s.round().max(1.0) } else { 0.0 };
-                let width = px.w as f32 - 2.0 * edge - 2.0 * STATUS_BAR_PAD_X * s;
-                let painter = bar.painter();
-                painter.scale = s;
-                let key = (px.w as u32, (layout.scale * 120.0).round() as u32);
-                floats.reflow(b, width, key, &mut |t| painter.measure(t));
-            }
             let Some((rect, view)) = floats.view_with(layout, id, &look) else {
                 continue;
             };
@@ -1738,7 +1956,17 @@ impl Overlays {
                 logged: String::new(),
             });
             // C-FLOATPAGE: the page's picture, cut to the window's interior, above the window's own pixels.
-            if let Some(n) = view.page {
+            // C-PICK-MIGRATE: an interactive window's page is the compositor's (mapped in its interior).
+            if let (Some(n), true) = (view.page, view.interactive) {
+                let line = format!("float {id}: page buffer {n}: interactive");
+                if line != o.logged {
+                    log.push(line.clone());
+                    o.logged = line;
+                }
+                if !view.border && view.title.is_empty() {
+                    continue;
+                }
+            } else if let Some(n) = view.page {
                 let shown = match (view.rows.is_empty(), pages.surfaces.get(&n)) {
                     (true, Some((tab, surface))) => {
                         let inner = crate::preview::interior(loc, px, layout.scale, view.border, !view.title.is_empty());
@@ -1775,7 +2003,8 @@ impl Overlays {
                     mem.copy_from_slice(pm.data());
                     Ok::<_, ()>(vec![Rectangle::from_size((pw, ph).into())])
                 });
-                ctx.update_opaque_regions(Some(vec![Rectangle::from_size((pw, ph).into())]));
+                // C-PICK-MIGRATE: an interactive window's clear interior lets its page through.
+                ctx.update_opaque_regions((!view.interactive).then(|| vec![Rectangle::from_size((pw, ph).into())]));
                 drop(ctx);
                 o.drawn = Some((view, w, h, s120));
             }

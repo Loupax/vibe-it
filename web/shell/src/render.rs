@@ -34,6 +34,8 @@ impl State {
         self.held.collect();
         let mut sync = None;
         // C-FLOATPAGE: the pages a floating window may show (none when no window shows a page).
+        // C-PICK-MIGRATE: the interactive floating windows' pages where their windows are now.
+        self.sync_float_pages();
         self.sync_previews();
         let pages = self.float_pages();
         // C-PICK-MIGRATE: the open picker's floating window shows its rows in this layout.
@@ -207,6 +209,15 @@ impl State {
     /// PROTOCOL.md): a page the host hides commits a blank frame (live, CEF 156), and one hidden at once
     /// after `new-tab` may never have drawn. Called before every render.
     fn sync_previews(&mut self) {
+        // C-PICK-MIGRATE: and the page area's while an interactive window that does not cover it all has the
+        // keyboard (the host shows only the page with the keyboard).
+        let page = self.layout.page();
+        let under = self.keys.view_window().and_then(|v| {
+            let covers = self.view_pages.iter().any(|(id, _, r)| *id == v && *r == page);
+            (!covers)
+                .then(|| self.keys.buffers.get(self.keys.main_buffer()).and_then(|b| b.tab))
+                .flatten()
+        });
         let want: std::collections::BTreeSet<u64> = self
             .keys
             .floats
@@ -214,6 +225,7 @@ impl State {
             .shown_pages()
             .into_iter()
             .filter_map(|n| self.keys.buffers.get(n).and_then(|b| b.tab))
+            .chain(under)
             .filter(|t| self.pages.iter().any(|(p, _)| p == t))
             .collect();
         if want == self.preview_tabs {
@@ -241,7 +253,7 @@ impl State {
     fn previewed_hidden(&self) -> Vec<smithay::reexports::wayland_server::protocol::wl_surface::WlSurface> {
         self.pages
             .iter()
-            .filter(|(t, w)| self.preview_tabs.contains(t) && self.page.as_ref() != Some(w))
+            .filter(|(t, w)| self.preview_tabs.contains(t) && !self.space.elements().any(|e| e == w))
             .filter_map(|(_, w)| w.toplevel().map(|t| t.wl_surface().clone()))
             .collect()
     }

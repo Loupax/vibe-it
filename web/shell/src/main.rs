@@ -22,7 +22,6 @@ mod field_edit;
 mod filepick;
 mod float;
 mod forget;
-mod help;
 mod history;
 mod host;
 mod ime;
@@ -352,6 +351,7 @@ fn main() {
         pairing: Default::default(),
         pending_toplevels: Vec::new(),
         page: None,
+        view_pages: Vec::new(),
         pages: Vec::new(),
         shown: (0, None),
         page_size: (0, 0).into(),

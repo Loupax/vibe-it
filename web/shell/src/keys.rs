@@ -848,11 +848,10 @@ pub struct Keys {
     pub floats: std::rc::Rc<std::cell::RefCell<crate::float::Floats>>,
     /// C-PICK-MIGRATE: the open picker's floating window and text buffer (`Keys::pick_float_sync`).
     pub(crate) pick_win: Option<(u64, u64)>,
-    /// C-PICK-MIGRATE: `:help`'s floating window and text buffer (`help.rs`), a `g` waiting for its second
-    /// (`gg`), and the wheel's part-row left over.
-    pub(crate) help_win: Option<(u64, u64)>,
-    pub(crate) help_g: bool,
-    pub(crate) help_wheel_acc: f64,
+    /// C-PICK-MIGRATE: `:help`'s floating window and its unlisted page buffer.
+    pub(crate) help: Option<(u64, u32)>,
+    /// C-PICK-MIGRATE: the interactive page window with the keyboard (`Keys::view_sync`).
+    pub(crate) view: Option<crate::float::View>,
     /// C-BARCOPY: the status bar's mouse selection and `:messages` (`barcopy.rs`).
     pub(crate) barcopy: crate::barcopy::BarCopy,
 }
@@ -900,9 +899,8 @@ impl Keys {
             map_armed: false,
             floats: Default::default(),
             pick_win: None,
-            help_win: None,
-            help_g: false,
-            help_wheel_acc: 0.0,
+            help: None,
+            view: None,
             barcopy: Default::default(),
             line: TextEditBuffer::default(),
             ghost: None,
@@ -2288,8 +2286,7 @@ impl Keys {
     }
 
     /// What each command does. `COMMAND_NAMES` is its completion shadow.
-    /// `:q` on the help page goes back to the page before it (as scratchy's `:q` closed
-    /// `:help`); anywhere else it quits.
+    /// `:q` closes the focused floating window (C-PICK-MIGRATE: `:help`'s too); with none, it quits.
     pub fn dispatch_command(&mut self, name: &str, args: &[&str]) {
         let send = |me: &mut Keys, c: Command| me.effects.push(Effect::Send(c));
         match (name, args) {
@@ -2342,7 +2339,8 @@ impl Keys {
                 }
             }
             ("forget-site", _) => self.fail("web: usage: :forget-site [site or URL]".to_string()),
-            // C-PICK-MIGRATE (T250): the help in a floating window of its own; the page is not navigated.
+            // C-PICK-MIGRATE (T250): the help page in a window of its own over the page area; the buffer on
+            // screen is not navigated.
             ("help", []) => self.help_open(),
             // C-YANK (KEYS.md T54): the page's selection to `+`. `:yank link` / `:yank image` are
             // reserved for C-CMDS.

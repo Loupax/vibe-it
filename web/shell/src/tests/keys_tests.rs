@@ -660,12 +660,21 @@ fn keys_refresh_history_help_quit_and_unknown_commands() {
     assert_eq!(run(&mut k, "refresh hard"), vec![Effect::Send(Command::Reload { hard: true })]);
     assert_eq!(run(&mut k, "historyBack"), vec![Effect::Send(Command::Back)]);
     assert_eq!(run(&mut k, "historyFront"), vec![Effect::Send(Command::Forward)]);
-    // C-PICK-MIGRATE (T250, T252): `:help` opens a floating window, nothing goes to the host; `:q` closes
-    // it (no `back`, no quit); with no window left `:q` quits.
-    assert!(run(&mut k, "help").is_empty());
-    assert!(k.help_window().is_some());
-    assert!(run(&mut k, "q").is_empty());
-    assert!(k.help_window().is_none());
+    // C-PICK-MIGRATE (T250, T252): `:help` opens the help page in a new (unlisted) page in a window over
+    // the page; `:q` closes it (no `back`, no quit); with no window left `:q` quits.
+    let fx = run(&mut k, "help");
+    assert!(
+        fx.iter()
+            .any(|e| matches!(e, Effect::Send(Command::NewTab { url: Some(u), .. }) if u == HELP)),
+        "{fx:?}"
+    );
+    assert!(k.help.is_some());
+    let fx = run(&mut k, "q");
+    assert!(
+        !fx.iter().any(|e| matches!(e, Effect::Quit | Effect::Send(Command::Back))),
+        "{fx:?}"
+    );
+    assert!(k.help.is_none());
     // The URL of the old help page is no special case any more.
     k.url = HELP.into();
     assert_eq!(run(&mut k, "q"), vec![Effect::Quit]);

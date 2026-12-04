@@ -147,7 +147,7 @@ fn keys_t50_enter_runs_typed_plus_ghost() {
     assert_eq!(k.vim_mode, VimMode::Normal);
     assert!(k.ghost.is_none());
     // C-PICK-MIGRATE: `:help` opens its floating window (no page is opened).
-    assert!(k.help_window().is_some(), "ran :help, not :hel: {}", k.message);
+    assert!(k.help.is_some(), "ran :help, not :hel: {}", k.message);
     assert_eq!(opened(&mut k), None);
 }
 

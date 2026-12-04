@@ -533,6 +533,7 @@ fn picker_win_view(view: &PickView) -> crate::float::WinView {
         top: 0,
         page: None,
         look: crate::float::Look::Picker { head },
+        interactive: false,
     }
 }
 

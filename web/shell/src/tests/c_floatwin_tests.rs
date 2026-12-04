@@ -475,6 +475,7 @@ fn floatwin_paint_border_rows_and_selection_at_scale() {
         top: 0,
         page: None,
         look: Default::default(),
+        interactive: false,
     };
     let mut p = crate::statusbar::Painter::new();
     let (w, h) = (400u32, 200u32);
