@@ -782,3 +782,5 @@ Also fixed in #729: stale Ctrl+Shift page modifiers after Ctrl-^ cancelled plain
 - #821 C-PAGE-DBLCLICK MERGED fc26fa5: no product bug (Chromium counts clicks; injector runs ~600 ms apart). Added inject dclick/tclick, c_page_dblclick_live.py 7/7, KEYS T260-T261. Archived; --install none; worktree + branches removed. No agents running; no READY items left (rest WAITING/optional/USER).
 
 - 2026-12-05 web moved to Loupax/web (history kept); web/ -> archived/web/, dropped from CI and the coordinator. Open web work continues there.
+
+- 2026-12-05 session start (local machine). No ready issues, no open PRs, no READY items (wire2: W2-1d USER DECISION, W2-F2 USER manual; aide: all WAITING FOR USER). No agents. Hourly issue check created (:17). Two old locked agent worktrees remain (archive/a-archive1-scratchy-wire, web/c-script-init); left alone.
