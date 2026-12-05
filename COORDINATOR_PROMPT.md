@@ -4,9 +4,11 @@ and no coordinator commit adds an entry; results go in the PR body and commit me
 
 ## Projects
 
+web moved to Loupax/web (2026-12-05) and has its own coordinator there. archived/web/ is a record:
+never work on it, and file no web issues from here.
+
 | project | status | work list | item ids |
 |---|---|---|---|
-| `web/` | ACTIVE: Architecture C (the spike W1..W7 is done, kept as the record) | web/TODO.txt | C1..C8, E1, P-NAME |
 | `wire2/` | ACTIVE (2026-11-23): spec in wire2/SPEC.md | wire2/TODO.txt | W2-1..W2-3, W2-F |
 | `aide/` | ACTIVE (2026-11-29): work comes from `ready` issues; WAITING items stay untouched | aide/TODO.txt | AD-RUN, AD-CI, AD-SERVER, AD-MODELS, AD-LOCAL |
 | `snag/` | no open work | none | none |
@@ -17,7 +19,7 @@ no merges, except what its banner allows.
 ## Start by reading
 
 - The root README.md (how the projects fit together).
-- For each active project: its README.md, DECISIONS.md and TODO.txt. web/ has no AGENTS.md yet;
+- For each active project: its README.md, DECISIONS.md and TODO.txt. They have no AGENTS.md;
   coordinator/AGENT_RULES.md is the agent rulebook for every project.
 - archived/scratchy/DECISIONS.md "Direction and process": the process decisions there (merging, CI,
   machine rules) still apply to every project.
@@ -53,48 +55,25 @@ items. Ask me in chat only when I ask for a status report.
   blocked, they open a draft PR labelled needs-input.
 - Only you merge, one PR at a time, with coordinator/merge_pr.sh <n>:
   - It rebases onto the latest main. Conflicts go back to the authoring agent, except
-    the keep-both cases: the root PROMPTS.md. The script does not know web/PROMPTS.md or
+    the keep-both cases: the root PROMPTS.md. The script does not know
     coordinator/STATE.md: when only those append-only files conflict, keep both sides by hand
     in a temp worktree under .coordinator/tmp, push, and re-run the script.
   - Push, wait for CI, squash-merge. CI runs only the jobs for crates the change touches (the
     `changes` job); the script requires
     `changes` green and every other check green or skipped. A PR that touches only `*.md` and
-    `TODO*.txt` files merges without waiting for CI. When a web/ CI job is added, add its path
-    rule to the `changes` job in .github/workflows/ci.yml.
+    `TODO*.txt` files merges without waiting for CI.
   - Act on the result only after the log shows `MERGED <sha>` and exit 0. A failed merge
     leaves the branch, worktree and TODO entry alone: deleting the branch closes the PR.
-  - Then pull and run `coordinator/ci_then_push.sh --install <crate>`: `wire2` or `web` (runs web/install.sh into ~/.local) for PRs that change them (always pass
+  - Then pull and run `coordinator/ci_then_push.sh --install <crate>`: `wire2` for PRs that change it (always pass
     --install; the default is none), `none` when nothing installable changed
-    (docs; for web: only when web/shell, web/host-cef or web/install.sh changed). Delete the branch, remove the
+    (docs). Delete the branch, remove the
     worktree, and post a one-line status.
 - After EVERY merged PR, update coordinator/report/progress.html and republish it to
   https://claude.ai/artifact/DZKa6yP3SWAXhvivRTi1QH (read the artifact by URL first in a
   new session). Update the "Updated" line, the PR log, the phases, the measurements, the
-  open work and "waiting on you". While web is active, the page opens with a web section
-  (the Architecture C steps C1..C8 and their results, the spike kept as a short record).
+  open work and "waiting on you".
 - Append to coordinator/STATE.md after every merge or decision, and commit it to main,
   so nothing is lost if the power goes down or the session ends.
-
-## web: Architecture C
-
-- The plan is web/DECISIONS.md "Architecture C" and web/TODO.txt: `web-shell`, a small Wayland
-  compositor that owns the bar, command line and keys, drives one engine host per tab over our
-  own control socket. Blink (CEF) first; WebKit (E1) after C8.
-- C1..C3 are a chain: run them in order, one agent at a time on it. Use Opus for C1 (the engine
-  host and control protocol) and C2 (the compositor); C3 (porting keys and the command line
-  from scratchy) may use Sonnet. C5 and C6 follow C3. P-FORGET and P-COOKIES may run beside the
-  chain once C1 is merged. C7 (link hints) says WAITING FOR USER: never schedule it. The #704 plan
-  (2026-11-23) adds C-PICK -> C-BOOKMARKS -> C4 Buffers -> C-POPUPS in that order; C4-SPIKE may run
-  beside C-PICK.
-- Network: the engine host takes an optional `--proxy <host:port>`; a missing flag is never an
-  error. web itself enforces nothing; keeping it off the network is a wrapper outside web.
-- When web gets an installable crate or a CI job, add its path rule to the `changes` job in
-  .github/workflows/ci.yml and its name to ci_then_push.sh's `--install` choices.
-- Steps that need my hands go under "Waiting on you", with what the agent prepared (C8: a day
-  of browsing). Agents never type my credentials, never use my browser profiles or cookies,
-  and never log in to my accounts. CEF's binary distribution is never committed.
-- web/spike/ and the W1..W7 entries are the spike's record: never schedule them. W6's partial
-  work is on branch web/w6-bypass, W5's download handler on web/w5-streaming (C1 takes it).
 
 ## wire2
 
@@ -143,16 +122,15 @@ them when I can't reach the terminal.
 
 - On my machine: every local build runs under `nice -n 19 ionice -c3`, and test binaries
   run at normal priority. Perf runs go through `flock /tmp/scratchy-perf.lock`. Every
-  scratchy, CEF or test process runs under
+  scratchy or test process runs under
   `systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0` (the scope covers CEF's
-  child processes). Never use `ulimit -v`. /tmp is RAM, so no build directories or CEF
-  downloads there.
+  child processes). Never use `ulimit -v`. /tmp is RAM, so no build directories  there.
 - Never kill by name (no pkill or killall; `pkill wire` also kills pipewire). Kill only
   PIDs you recorded. No `pgrep -f` wait loops.
 - Never use my own wire socket, /run/user/1000/wire.sock. Agents start their own wire, with
   its cache in /tmp and `--cache-size 256M`.
 - Delete by explicit name only; no globbed rm.
 - scratchy never opens network sockets itself; everything goes through wire, enforced with
-  seccomp. web does not enforce this itself (see "web: Architecture C" above).
+  seccomp. 
 - This repository is public. Never commit personal data: my email, my recordings, cookies,
   login state, wire logs or screenshots of my browsing, or anything from .coordinator/.

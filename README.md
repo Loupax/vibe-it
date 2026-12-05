@@ -11,9 +11,6 @@ to them; they are being removed.
 
 ## Projects
 
-- [`web/`](web/) — a keyboard-driven daily-driver browser: a small Wayland
-  compositor shell (scratchy's keys) around an engine host (Chromium via CEF, or
-  WebKitGTK), pointed at a web proxy. Planning only so far; see [`web/TODO.txt`](web/TODO.txt).
 - [`wire2/`](wire2/) — a streaming forward proxy whose traffic passes through
   external filters (HTTP servers on Unix sockets), decrypting only hosts a filter
   claims. Planning only so far; see [`wire2/TODO.txt`](wire2/TODO.txt).
@@ -23,4 +20,5 @@ to them; they are being removed.
 - [`snag/`](snag/) — fetches a page and inlines everything it links to
   (stylesheets, `@import`s, images) into one self-contained HTML file, a
   one-shot way to get a first page for the archived `scratchy`.
-- [`archived/`](archived/) — deprecated projects kept for the record (`scratchy`, `wire`).
+- [`archived/`](archived/) — deprecated projects kept for the record (`scratchy`, `wire`, and `web`,
+  which moved to [Loupax/web](https://github.com/Loupax/web)).

@@ -6,7 +6,9 @@ sections below were moved here from the root README.md.
 
 ## Projects
 
-- [`scratchy/`](scratchy/) — **paused 2026-11-23 in favour of `web/`.** A web browser built from composed, focused Rust
+- [`web/`](web/) — **moved 2026-12-05 to [Loupax/web](https://github.com/Loupax/web)**, where development
+  continues. This is the copy as it was at the split.
+- [`scratchy/`](scratchy/) — **paused 2026-11-23 in favour of [`web/`](web/).** A web browser built from composed, focused Rust
   crates (own HTML/CSS parsing, layout, and rendering) rather than an existing
   browser engine. It runs page JavaScript (V8) with a DOM, timers, ES
   modules, and `fetch`/XHR/`sendBeacon`. Video/audio play through libmpv when it is installed.
