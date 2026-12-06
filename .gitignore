@@ -5,3 +5,17 @@
 # agent scratch dirs (never commit)
 .qwork/
 **/.qwork/
+
+# credentials (fleet/scripts/check-secrets.sh also blocks these at commit time); see fleet/.gitignore
+*.pem
+*.key
+*.p12
+*.pfx
+*.kdbx
+id_rsa*
+id_ed25519*
+!id_*.pub
+.env
+.env.*
+!.env.example
+.git-credentials

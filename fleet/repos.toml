@@ -1,0 +1,27 @@
+# The repositories the coordinator manages. Trusted input: it names commands that get run, so a change to
+# this file needs the user's review (CODEOWNERS), never an unreviewed agent merge.
+# Paths are for the machine's *agent* user; `~` is that user's home.
+
+[defaults]
+bot_account = "FILL-IN-BOT-LOGIN"     # the GitHub account agents act as (never the user's own)
+max_concurrent_agents = 1
+work_list = "TODO.txt"                # the only task input agents trust (DECISIONS.md, 2026-12-06)
+
+[repo.vibe-it]
+github = "Loupax/vibe-it"
+path = "~/work/vibe-it"
+default_branch = "main"
+
+[repo.wire]
+github = "Loupax/wire"
+path = "~/work/wire"
+default_branch = "main"
+
+[repo.web]
+github = "Loupax/web"
+path = "~/work/web"
+default_branch = "main"
+depends_on = ["wire"]                 # a web task that needs a wire change waits for it to merge
+
+# Per repo, when known (filled in as each repo is onboarded):
+#   build = "...", test = "...", install = "...", protected_paths = ["..."]

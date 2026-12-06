@@ -1,0 +1,48 @@
+fleet — TODO
+
+The agent setup for every repo I own (README.md): one coordinator, a TODO.txt per repo, agents running
+as their own user. Why it is built this way: DECISIONS.md. None of these items is approved to build
+except where it says so; ask before starting one that says WAITING FOR USER.
+
+Done on 2026-12-06: the secrets guard (scripts/check-secrets.sh, hooks/pre-commit, the CI workflow,
+.gitignore) and its tests; the scaffold; a drafted bootstrap script.
+
+- [ ] FL-BOOT-TEST [S] WAITING FOR USER Run bootstrap/bootstrap-agent.sh on a machine (it creates a
+      system user, so the user runs it or says go) and fix what breaks. Check that
+      `sudo -u agent ls ~` is denied and that `gh api user` shows the bot.
+
+- [ ] FL-BOT [S] WAITING FOR USER Create the bot GitHub account (or App) and one fine-grained token per
+      machine. Only the user can: it needs the user's sign-in. Fill `bot_account` in repos.toml.
+
+- [ ] FL-REPOS [M] WAITING FOR USER Apply the onboarding checklist (README.md) to vibe-it, wire and web:
+      branch rules, CODEOWNERS, secret scanning with push protection. Settings are
+      the user's to change; an agent can draft the CODEOWNERS files as PRs.
+
+- [ ] FL-CLONE [S] Read repos.toml and clone or update each repo under the agent's ~/work
+      (python3 tomllib, no dependencies), called from the bootstrap script.
+
+- [ ] FL-DEPS [S] Per-repo build dependencies in bootstrap/packages.txt (wire, web, vibe-it each need
+      their own toolchain bits), and a check that the toolchain works as the agent user.
+
+- [ ] FL-DISPLAY [M] WAITING FOR USER Nested-dwl screenshot runs as the agent user: which groups or
+      sockets the agent needs (video, input, a Wayland socket), without opening the user's session.
+
+- [ ] FL-PROMPT [S] WAITING FOR USER Read prompts/COORDINATOR_PROMPT.md (the single draft, 2026-12-06) and
+      fix what is wrong. Open: where
+      `<fleet>` points for an agent, and what to split out of prompts/web/AGENT_RULES.md for other
+      repos. The scripts in tools/web/ run in the current checkout (or REPO=) instead of the
+      directory they sit in; that and the prompt's paths are the only changes made in the move.
+      Until FL-MOVE-COORD is done web has no live coordinator: its old one is in Loupax/web's history.
+
+- [ ] FL-MOVE-COORD [L] WAITING FOR USER Port the coordinator out of vibe-it (coordinator/,
+      COORDINATOR_PROMPT.md, AGENT_RULES.md, STATE.md) into fleet (user, 2026-12-06: fleet owns the
+      coordinator prompts; one prompt for now): vibe-it's part goes into prompts/COORDINATOR_PROMPT.md's
+      vibe-it section, its agent rules into prompts/vibe-it/AGENT_RULES.md; what a project is and its
+      next steps stay in that repo. Drop the GitHub-issue triage (TRIAGE.md) in favor of TODO.txt,
+      and document the new rule in each repo's README.
+
+- [ ] FL-LAUNCH [M] WAITING FOR USER (after FL-BOOT-TEST) How the coordinator starts agents as the
+      agent user (`sudo -u agent` or a systemd unit), one at a time, with the bot token only.
+
+- [ ] FL-SPLIT [S] WAITING FOR USER Move fleet/ to its own repository with history preserved (filter-repo,
+      as for wire2), then drop it from vibe-it's README and CI, and enable its secrets workflow.
