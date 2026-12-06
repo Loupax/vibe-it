@@ -18,7 +18,7 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # Path filter (user 2026-11-23): run only the jobs for crates the change touches. wire2/ runs only the wire2 job (W2-1); a .github/ change runs everything; archived/, coordinator/ and root docs run nothing but this job. Base: the PR's merge base, or the
+  # Path filter (user 2026-11-23): run only the jobs for crates the change touches. a .github/ change runs everything; archived/, coordinator/ and root docs run nothing but this job. Base: the PR's merge base, or the
   # previous main commit on a push (an unknown base, e.g. a new branch or a force push, runs everything). Skipped jobs show as "skipped" checks;
   # coordinator/merge_pr.sh accepts those and requires this job to have succeeded.
   changes:
@@ -46,7 +46,6 @@ jobs:
           has() { [ $all = y ] || echo "$files" | grep -qE "$1"; }
           crates=()
           has '^snag/' && crates+=('"snag"')
-          has '^wire2/' && crates+=('"wire2"')
           list="[$(IFS=,; echo "${crates[*]-}")]"
           echo "crates=$list" | tee -a "$GITHUB_OUTPUT"
   test:
@@ -78,6 +77,3 @@ jobs:
         run: cargo build --release --locked --all-targets
       - name: Test
         run: cargo test --release --locked
-      - name: Clippy, no warnings (wire2)
-        if: matrix.crate == 'wire2'
-        run: cargo clippy --release --locked --all-targets -- -D warnings

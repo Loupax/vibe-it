@@ -1,6 +1,6 @@
 #!/bin/bash
 # Wait for the newest main CI run; push local tracking commits and reinstall ONLY if it succeeded.
-# usage: ci_then_push.sh [--install <crate dir>|none]   (default: none since A-ARCHIVE1; e.g. --install wire2)
+# usage: ci_then_push.sh [--install <crate dir>|none]   (default: none since A-ARCHIVE1; e.g. --install aide)
 INSTALL=none
 [ "$1" = --install ] && INSTALL=$2
 cd "$(dirname "$0")/.." || exit 2
