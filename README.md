@@ -11,9 +11,9 @@ to them; they are being removed.
 
 ## Projects
 
-- [`wire2/`](wire2/) — a streaming forward proxy whose traffic passes through
-  external filters (HTTP servers on Unix sockets), decrypting only hosts a filter
-  claims. Planning only so far; see [`wire2/TODO.txt`](wire2/TODO.txt).
+- `wire2` — a streaming forward proxy whose traffic passes through external
+  filters (HTTP servers on Unix sockets), decrypting only hosts a filter claims.
+  It moved to its own repository (history preserved) on 2026-12-06.
 - [`aide/`](aide/) — a personal assistant fed by mail: so far it downloads
   the mails under one Gmail label, and has Claude write a record of each; see
   [`aide/TODO.txt`](aide/TODO.txt).
