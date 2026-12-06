@@ -1,0 +1,44 @@
+# Credentials never go in this repo (check-secrets.sh also blocks them at commit time and in CI).
+# These ignore rules are the first net; the scanner is the second. Do not rely on either alone.
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.kdbx
+*.gpg
+*.asc
+*.ovpn
+*.token
+*.secret
+id_rsa*
+id_dsa*
+id_ecdsa*
+id_ed25519*
+!id_*.pub
+.env
+.env.*
+!.env.example
+.netrc
+.git-credentials
+.npmrc
+.pypirc
+.pgpass
+hosts.yml
+credentials*
+secret
+secrets
+secrets.*
+token
+token.txt
+wallet.dat
+tokens/
+secrets/
+.gh/
+.ssh/
+.gnupg/
+
+# per-machine state
+local/
+*.local.toml

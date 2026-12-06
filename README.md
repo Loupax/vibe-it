@@ -17,6 +17,9 @@ to them; they are being removed.
 - [`aide/`](aide/) — a personal assistant fed by mail: so far it downloads
   the mails under one Gmail label, and has Claude write a record of each; see
   [`aide/TODO.txt`](aide/TODO.txt).
+- [`fleet/`](fleet/) — the agent setup for every repo I own: a `TODO.txt` per repo instead of GitHub
+  issues, agents running as their own unprivileged user, and a guard that keeps credentials out of
+  git; see [`fleet/README.md`](fleet/README.md). It will move to its own repository.
 - [`snag/`](snag/) — fetches a page and inlines everything it links to
   (stylesheets, `@import`s, images) into one self-contained HTML file, a
   one-shot way to get a first page for the archived `scratchy`.

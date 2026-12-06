@@ -1,0 +1,21 @@
+# Packages the agent user's builds need, by distro. Installed by you (root), never by the agent.
+# Draft: only the tools fleet itself needs are listed; each managed repo adds its own build deps
+# (TODO.txt FL-DEPS).
+
+[gentoo]
+dev-vcs/git
+dev-vcs/github-cli
+dev-lang/python
+dev-lang/rust-bin
+
+[debian]
+git
+gh
+python3
+cargo
+
+[arch]
+git
+github-cli
+python
+rust

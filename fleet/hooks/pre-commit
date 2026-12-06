@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Pre-commit hook: block credentials. Installed by scripts/install-hooks.sh (core.hooksPath).
+exec "$(dirname "$0")/../scripts/check-secrets.sh" --staged
