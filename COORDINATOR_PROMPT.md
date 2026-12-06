@@ -9,7 +9,7 @@ never work on it, and file no web issues from here.
 
 | project | status | work list | item ids |
 |---|---|---|---|
-| `wire2/` | ACTIVE (2026-11-23): spec in wire2/SPEC.md | wire2/TODO.txt | W2-1..W2-3, W2-F |
+| `wire2` | MOVED (2026-12-06) to its own repo, `~/src/wire`; no longer worked on from here | none here | none here |
 | `aide/` | ACTIVE (2026-11-29): work comes from `ready` issues; WAITING items stay untouched | aide/TODO.txt | AD-RUN, AD-CI, AD-SERVER, AD-MODELS, AD-LOCAL |
 | `snag/` | no open work | none | none |
 
@@ -64,7 +64,7 @@ items. Ask me in chat only when I ask for a status report.
     `TODO*.txt` files merges without waiting for CI.
   - Act on the result only after the log shows `MERGED <sha>` and exit 0. A failed merge
     leaves the branch, worktree and TODO entry alone: deleting the branch closes the PR.
-  - Then pull and run `coordinator/ci_then_push.sh --install <crate>`: `wire2` for PRs that change it (always pass
+  - Then pull and run `coordinator/ci_then_push.sh --install <crate>`: a crate name for PRs that change it (always pass
     --install; the default is none), `none` when nothing installable changed
     (docs). Delete the branch, remove the
     worktree, and post a one-line status.
@@ -77,9 +77,7 @@ items. Ask me in chat only when I ask for a status report.
 
 ## wire2
 
-- Active (2026-11-23). wire2/SPEC.md is the design and wins over TODO.txt. W2-1..W2-3 and W2-F
-  are a chain: one agent at a time, Opus. When wire2 gets a crate and CI job, add its path rule to
-  the `changes` job and its name to ci_then_push.sh's `--install` choices.
+- Moved (2026-12-06) to its own repository at ~/src/wire, with its history. Nothing to do from here.
 
 ## aide (user, 2026-11-29)
 
