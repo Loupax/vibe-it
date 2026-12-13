@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Regle Themed — Category Regex Deduction Prototype</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #f8fafc;
+      --card: #ffffff;
+      --content: #f1f5f9;
+      --foreground: #0f172a;
+      --muted-foreground: #64748b;
+      --placeholder: #94a3b8;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --success: #16a34a;
+      --warning: #d97706;
+      --error: #dc2626;
+      --code-foreground: #0f172a;
+      --link: #2563eb;
+      --chart-1: #2563eb;
+      --chart-2: #7c3aed;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0b0f17;
+        --card: #131926;
+        --content: #1a2233;
+        --foreground: #f1f5f9;
+        --muted-foreground: #94a3b8;
+        --placeholder: #64748b;
+        --border: #263044;
+        --primary: #60a5fa;
+        --primary-foreground: #0b0f17;
+        --success: #4ade80;
+        --warning: #fbbf24;
+        --error: #f87171;
+        --code-foreground: #e2e8f0;
+        --link: #60a5fa;
+        --chart-1: #60a5fa;
+        --chart-2: #a78bfa;
+      }
+    }
+
+    .tint-success {
+      background-color: color-mix(in srgb, var(--success) 14%, transparent);
+      border-color: color-mix(in srgb, var(--success) 45%, transparent);
+    }
+    .tint-primary {
+      background-color: color-mix(in srgb, var(--primary) 14%, transparent);
+      border-color: color-mix(in srgb, var(--primary) 40%, transparent);
+    }
+    .tint-error {
+      background-color: color-mix(in srgb, var(--error) 12%, transparent);
+      border-color: color-mix(in srgb, var(--error) 40%, transparent);
+    }
+    .pip-filled { background-color: var(--primary); }
+    .pip-full { background-color: var(--success); }
+    .pip-empty { background-color: color-mix(in srgb, var(--muted-foreground) 25%, transparent); }
+    .key-eliminated { opacity: 0.35; text-decoration: line-through; }
+    .key-present {
+      background-color: color-mix(in srgb, var(--success) 18%, transparent);
+      border-color: var(--success);
+      color: var(--success);
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.92); opacity: 0.4; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop { animation: popIn 0.18s ease-out; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen">
+  <div class="max-w-2xl mx-auto px-4 py-5 space-y-4">
+
+    <!-- Header -->
+    <header class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--border)]">
+      <div class="flex items-baseline gap-2.5">
+        <h1 class="text-lg font-semibold tracking-tight">Regle Themed</h1>
+        <span class="text-xs text-[var(--muted-foreground)] font-mono">category clue · prototype</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <span id="turnBadge" class="text-xs font-mono tabular-nums px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]">
+          Turn 0 / 10
+        </span>
+        <button id="btnNotes" type="button"
+          class="text-xs px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors cursor-pointer">
+          Notes
+        </button>
+        <button id="btnHelp" type="button"
+          class="text-xs px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors cursor-pointer">
+          ?
+        </button>
+        <button id="btnSettings" type="button"
+          class="text-xs px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors cursor-pointer">
+          Test
+        </button>
+        <button id="btnNew" type="button"
+          class="text-xs font-medium px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity cursor-pointer">
+          New
+        </button>
+      </div>
+    </header>
+
+    <!-- Theme Banner -->
+    <section class="rounded-lg border tint-primary px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <div class="text-xs uppercase tracking-wider text-[var(--muted-foreground)]">Theme</div>
+        <div id="themeName" class="text-base font-semibold text-[var(--foreground)]">Spooky</div>
+      </div>
+      <div class="text-right">
+        <div id="themeHint" class="text-xs text-[var(--muted-foreground)]">Both hidden words fit this category</div>
+        <div id="themeMeta" class="text-xs font-mono text-[var(--muted-foreground)]">5 letters</div>
+      </div>
+    </section>
+
+    <!-- Help Panel -->
+    <section id="helpPanel" class="hidden rounded-lg border border-[var(--border)] bg-[var(--card)] p-3.5 text-xs space-y-2">
+      <div class="flex items-center justify-between">
+        <h2 class="font-semibold">How to play</h2>
+        <button type="button" onclick="togglePanel('helpPanel')" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Close</button>
+      </div>
+      <p class="text-[var(--muted-foreground)] leading-relaxed">
+        Same rules as original Regle, except both hidden words belong to the shown <strong>Theme</strong>.
+        Submit any JavaScript regex (<code class="font-mono text-[var(--code-foreground)]">/gi</code>) to get the <strong>total matched character count</strong> (not positions) for each word.
+        Submit an exact literal word (letters only) to lock it in.
+      </p>
+    </section>
+
+    <!-- Test Settings Panel -->
+    <section id="settingsPanel" class="hidden rounded-lg border border-[var(--border)] bg-[var(--card)] p-3.5 text-xs space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="font-semibold">Playtest Settings &amp; Debug</h2>
+        <button type="button" onclick="togglePanel('settingsPanel')" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Close</button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <label class="space-y-1 block">
+          <span class="text-[var(--muted-foreground)]">Theme</span>
+          <select id="optTheme" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] font-mono">
+            <option value="random" selected>Random theme</option>
+          </select>
+        </label>
+        <label class="space-y-1 block">
+          <span class="text-[var(--muted-foreground)]">Max turns</span>
+          <select id="optMaxTurns" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] font-mono">
+            <option value="8">8 turns</option>
+            <option value="10" selected>10 turns</option>
+            <option value="12">12 turns</option>
+            <option value="0">Unlimited</option>
+          </select>
+        </label>
+        <label class="space-y-1 block">
+          <span class="text-[var(--muted-foreground)]">Max regex length</span>
+          <select id="optMaxRegex" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] font-mono">
+            <option value="8">8 chars</option>
+            <option value="10">10 chars</option>
+            <option value="12" selected>12 chars</option>
+            <option value="16">16 chars</option>
+            <option value="0">Unlimited</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border)]">
+        <div class="flex flex-wrap items-center gap-4">
+          <label class="flex items-center gap-1.5 cursor-pointer select-none">
+            <input id="optPeek" type="checkbox" class="accent-[var(--primary)]" />
+            <span class="text-[var(--muted-foreground)]">Peek hidden words</span>
+          </label>
+          <label class="flex items-center gap-1.5 cursor-pointer select-none">
+            <input id="optShowPool" type="checkbox" class="accent-[var(--primary)]" />
+            <span class="text-[var(--muted-foreground)]">Inspect theme pool (debug)</span>
+          </label>
+        </div>
+        <span id="peekReadout" class="hidden font-mono font-semibold tracking-wider text-[var(--warning)]"></span>
+      </div>
+
+      <div id="poolDebug" class="hidden pt-2 border-t border-[var(--border)] font-mono text-xs text-[var(--muted-foreground)] leading-relaxed"></div>
+    </section>
+
+    <!-- Word Cards -->
+    <section class="grid grid-cols-2 gap-3">
+      <div id="card0" class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3.5 space-y-3 transition-colors">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wider">Word 1</span>
+          <span id="status0" class="text-xs font-mono text-[var(--muted-foreground)]">hidden</span>
+        </div>
+        <div id="tiles0" class="flex justify-center gap-1.5"></div>
+        <div class="flex items-center justify-between pt-2 border-t border-[var(--border)] text-xs">
+          <span class="text-[var(--muted-foreground)]">Last match</span>
+          <div id="lastCount0" class="flex items-center gap-2 font-mono tabular-nums text-[var(--muted-foreground)]">—</div>
+        </div>
+      </div>
+
+      <div id="card1" class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3.5 space-y-3 transition-colors">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wider">Word 2</span>
+          <span id="status1" class="text-xs font-mono text-[var(--muted-foreground)]">hidden</span>
+        </div>
+        <div id="tiles1" class="flex justify-center gap-1.5"></div>
+        <div class="flex items-center justify-between pt-2 border-t border-[var(--border)] text-xs">
+          <span class="text-[var(--muted-foreground)]">Last match</span>
+          <div id="lastCount1" class="flex items-center gap-2 font-mono tabular-nums text-[var(--muted-foreground)]">—</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- End-of-game Banner -->
+    <section id="resultBanner" class="hidden rounded-lg border p-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="space-y-0.5">
+        <div id="resultTitle" class="text-sm font-semibold"></div>
+        <div id="resultSub" class="text-xs text-[var(--muted-foreground)] font-mono"></div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btnShare" type="button"
+          class="text-xs px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors cursor-pointer">
+          Copy result
+        </button>
+        <button id="btnPlayAgain" type="button"
+          class="text-xs font-medium px-3 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity cursor-pointer">
+          Play again
+        </button>
+      </div>
+    </section>
+
+    <!-- Regex Input Form -->
+    <section class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3.5 space-y-2.5">
+      <form id="guessForm" class="flex items-stretch gap-2">
+        <div class="flex-1 flex items-center rounded-md border border-[var(--border)] bg-[var(--content)] px-2.5 focus-within:border-[var(--primary)] transition-colors min-w-0">
+          <span class="font-mono text-[var(--muted-foreground)] select-none">/</span>
+          <input id="regexInput" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+            placeholder="regex probe or exact word..."
+            class="flex-1 min-w-0 bg-transparent px-1.5 py-2 font-mono text-sm text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none" />
+          <span class="font-mono text-xs text-[var(--muted-foreground)] select-none mr-2">/gi</span>
+          <span id="charCount" class="font-mono text-xs tabular-nums text-[var(--muted-foreground)] select-none shrink-0">0/12</span>
+        </div>
+        <button id="btnSubmit" type="submit"
+          class="px-4 py-2 rounded-md text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 disabled:opacity-40 transition-opacity shrink-0 cursor-pointer">
+          Probe
+        </button>
+      </form>
+
+      <div id="inputFeedback" class="text-xs text-[var(--muted-foreground)]"></div>
+
+      <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[var(--border)]">
+        <span class="text-xs text-[var(--muted-foreground)] mr-1">Insert:</span>
+        <button type="button" data-insert="[aeiou]" class="ins-btn text-xs font-mono px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] cursor-pointer">[aeiou]</button>
+        <button type="button" data-insert="[aeiou].*" class="ins-btn text-xs font-mono px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] cursor-pointer">[aeiou].*</button>
+        <button type="button" data-insert="(.)\1" class="ins-btn text-xs font-mono px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] cursor-pointer">(.)\1</button>
+        <button type="button" data-insert="(.).*\1" class="ins-btn text-xs font-mono px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] cursor-pointer">(.).*\1</button>
+        <button type="button" data-insert="^[a-m]" class="ins-btn text-xs font-mono px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] cursor-pointer">^[a-m]</button>
+        <button type="button" data-insert="[]" data-cursor="-1" class="ins-btn text-xs font-mono px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] cursor-pointer">[ ]</button>
+        <button type="button" data-insert="^" class="ins-btn text-xs font-mono px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] cursor-pointer">^</button>
+        <button type="button" data-insert="$" class="ins-btn text-xs font-mono px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] cursor-pointer">$</button>
+        <button type="button" data-insert="|" class="ins-btn text-xs font-mono px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] cursor-pointer">|</button>
+      </div>
+    </section>
+
+    <!-- Scratchpad -->
+    <section id="notesPanel" class="hidden rounded-lg border border-[var(--border)] bg-[var(--card)] p-3.5 space-y-2.5">
+      <div class="flex items-center justify-between text-xs">
+        <span class="font-medium text-[var(--muted-foreground)]">Scratchpad (click letters: unknown → in → out)</span>
+        <button id="btnClearNotes" type="button" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Clear</button>
+      </div>
+      <div id="letterMarks" class="flex flex-wrap gap-1"></div>
+      <textarea id="freeNotes" rows="2" placeholder="Jot down candidates that fit the theme..."
+        class="w-full rounded border border-[var(--border)] bg-[var(--content)] px-2.5 py-1.5 text-xs font-mono text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]"></textarea>
+    </section>
+
+    <!-- History Table -->
+    <section class="rounded-lg border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+      <div class="flex items-center justify-between px-3.5 py-2 border-b border-[var(--border)] bg-[var(--content)] text-xs text-[var(--muted-foreground)]">
+        <span class="font-medium">History</span>
+        <span>Click any past pattern to reuse</span>
+      </div>
+      <div id="historyEmpty" class="px-3.5 py-6 text-center text-xs text-[var(--muted-foreground)]">
+        No probes yet. Think of words in the theme above and start narrowing them down.
+      </div>
+      <div id="historyWrap" class="hidden overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+              <th class="py-2 pl-3.5 pr-2 font-medium w-8">#</th>
+              <th class="py-2 px-2 font-medium">Pattern</th>
+              <th class="py-2 px-2 font-medium text-right">Word 1</th>
+              <th class="py-2 pl-2 pr-3.5 font-medium text-right">Word 2</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody" class="divide-y divide-[var(--border)]"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    const THEMES = [
+      {
+        id: 'animals-5',
+        name: 'Animals',
+        hint: 'Creatures great and small',
+        len: 5,
+        words: [
+          'TIGER','ZEBRA','EAGLE','SHARK','WHALE','HORSE','SHEEP','CAMEL','OTTER','PANDA',
+          'KOALA','LEMUR','MOOSE','GOOSE','ROBIN','RAVEN','HERON','FINCH','STORK','VIPER',
+          'COBRA','GECKO','SNAIL','SQUID','PRAWN','HYENA','HIPPO','RHINO','BISON','LLAMA',
+          'SLOTH','SKUNK','SWINE','TROUT','PERCH','CRANE','DINGO','MACAW','GUPPY','KITTY'
+        ]
+      },
+      {
+        id: 'kitchen-5',
+        name: 'Food & Kitchen',
+        hint: 'Ingredients, dishes, and cookware',
+        len: 5,
+        words: [
+          'APPLE','PEACH','MANGO','LEMON','MELON','BERRY','GRAPE','OLIVE','ONION','BASIL',
+          'THYME','CUMIN','CURRY','CHILI','PASTA','PIZZA','SALAD','SAUCE','SALSA','PESTO',
+          'BREAD','TOAST','BAGEL','DONUT','SCONE','CREPE','FUDGE','CANDY','HONEY','SUGAR',
+          'SYRUP','CREAM','STEAK','BACON','RAMEN','SUSHI','KEBAB','COCOA','MOCHA','LATTE',
+          'PLATE','SPOON','KNIFE','LADLE','STOVE','WHISK','FLASK','GRILL','BROTH','FLOUR'
+        ]
+      },
+      {
+        id: 'nature-5',
+        name: 'Nature & Weather',
+        hint: 'Landscapes, elements, and sky',
+        len: 5,
+        words: [
+          'RIVER','OCEAN','CREEK','BROOK','FLOOD','STORM','FROST','SLEET','CLOUD','SMOKE',
+          'FLAME','SPARK','EMBER','EARTH','STONE','CLIFF','RIDGE','BEACH','COAST','SHOAL',
+          'MARSH','SWAMP','GLADE','GROVE','FLORA','FAUNA','BLOOM','PETAL','THORN','CEDAR',
+          'MAPLE','BIRCH','GRAIN','GRASS','WHEAT','CORAL','FJORD','DUSKY','FOGGY','WINDY',
+          'RAINY','SNOWY','SUNNY','TIDAL','SOLAR','LUNAR','DELTA','INLET','GULCH','GULLY'
+        ]
+      },
+      {
+        id: 'spooky-5',
+        name: 'Spooky & Myth',
+        hint: 'Monsters, magic, and eerie things',
+        len: 5,
+        words: [
+          'GHOST','GHOUL','WITCH','DEMON','DEVIL','CRYPT','CURSE','HAUNT','SPOOK','EERIE',
+          'SKULL','GRAVE','BLOOD','VENOM','FANGS','CLAWS','MAGIC','SPELL','RUNES','ELVEN',
+          'DWARF','TROLL','GNOME','FAIRY','GENIE','GOLEM','TITAN','NYMPH','DRUID','SIREN',
+          'ABYSS','CHAOS','DREAD','GLOOM','HEXES','OMENS','TAROT','MUMMY','BEAST','FIEND'
+        ]
+      },
+      {
+        id: 'spooky-6',
+        name: 'Spooky & Dark (6L)',
+        hint: 'Haunted, eerie, and gothic',
+        len: 6,
+        words: [
+          'GHOSTS','GHASTS','GHOULS','DEMONS','ZOMBIE','SHADOW','SPOOKY','HAUNTS','SKULLS',
+          'GRAVES','SPIRIT','COFFIN','SHRIEK','OCCULT','TERROR','HORROR','WRAITH','CURSED',
+          'GOBLIN','DRAGON','MYSTIC','WICKED','CREEPY','FRIGHT','DAGGER','POISON','HEXING'
+        ]
+      },
+      {
+        id: 'music-5',
+        name: 'Music & Sound',
+        hint: 'Instruments, rhythm, and acoustics',
+        len: 5,
+        words: [
+          'PIANO','FLUTE','ORGAN','BANJO','CELLO','VIOLA','CHORD','TEMPO','PITCH','SCALE',
+          'SHARP','CHOIR','OPERA','ALBUM','AUDIO','LYRIC','NOISE','SOUND','SONIC','PULSE',
+          'STRUM','TWANG','CHIRP','GROAN','SHOUT','WALTZ','TANGO','SALSA','RUMBA','POLKA',
+          'DISCO','BLUES','JAZZY','VOCAL','TENOR','OCTET','METRE','METER','MARCH','BUGLE',
+          'BASSO','CHIME','DRUMS','HORNS','REEDS'
+        ]
+      },
+      {
+        id: 'space-6',
+        name: 'Space & Sky (6L)',
+        hint: 'Cosmos, flight, and astronomy',
+        len: 6,
+        words: [
+          'PLANET','GALAXY','METEOR','NEBULA','QUASAR','PULSAR','ROCKET','LAUNCH','ORBITS',
+          'COSMIC','COSMOS','SATURN','URANUS','CRATER','ZENITH','AURORA','ASTRAL','PHOTON',
+          'PROTON','QUARKS','VACUUM','FLIGHT','GLIDER','BEACON','SUNSET','CLOUDS','STORMS',
+          'VORTEX','COMETS','SPACES'
+        ]
+      },
+      {
+        id: 'tech-5',
+        name: 'Tech & Code',
+        hint: 'Computing, web, and hardware',
+        len: 5,
+        words: [
+          'DEBUG','PIXEL','INPUT','INDEX','ARRAY','STACK','QUEUE','GRAPH','CACHE','PROXY',
+          'MODEM','FIBER','DIODE','LASER','RADAR','SONAR','ROBOT','CYBER','VIRUS','LOGIN',
+          'EMAIL','INBOX','TOKEN','PARSE','QUERY','PATCH','BUILD','MERGE','CLONE','FETCH',
+          'SCOPE','ASYNC','AWAIT','CLASS','FLOAT','TUPLE','BYTES','SHELL','LINUX','MACRO'
+        ]
+      },
+      {
+        id: 'travel-5',
+        name: 'Travel & Sea',
+        hint: 'Journeys, vessels, and places',
+        len: 5,
+        words: [
+          'YACHT','CANOE','FERRY','SLOOP','SKIFF','TRAIN','PLANE','TRUCK','WAGON','SEDAN',
+          'METRO','CABIN','HOTEL','MOTEL','LODGE','PLAZA','HAVEN','WHARF','JETTY','SHOAL',
+          'COAST','ISLET','ATOLL','TRAIL','ROUTE','TRACK','CHART','CARGO','STERN','DECKS',
+          'SAILS','MASTS','ROVER','NOMAD','GUIDE','PILOT','GLOBE','WORLD','NORTH','SOUTH',
+          'URBAN','RURAL','SHORE','BEACH','CLIFF','FJORD'
+        ]
+      }
+    ];
+
+    // Deduplicate words inside each theme
+    for (const t of THEMES) {
+      t.words = [...new Set(t.words.filter(w => w.length === t.len && /^[A-Z]+$/.test(w)))];
+    }
+
+    const state = {
+      theme: null,
+      wordLen: 5,
+      maxTurns: 10,
+      maxRegexLen: 12,
+      words: ['', ''],
+      solved: [false, false],
+      history: [],
+      gameOver: false,
+      won: false,
+      letterMarks: {}
+    };
+
+    const $ = id => document.getElementById(id);
+
+    function togglePanel(id) { $(id).classList.toggle('hidden'); }
+
+    function populateThemeSelect() {
+      const sel = $('optTheme');
+      for (const t of THEMES) {
+        const opt = document.createElement('option');
+        opt.value = t.id;
+        opt.textContent = `${t.name} (${t.len}L · ${t.words.length}w)`;
+        sel.appendChild(opt);
+      }
+    }
+
+    function pickTheme() {
+      const val = $('optTheme').value;
+      if (val !== 'random') return THEMES.find(t => t.id === val) || THEMES[0];
+      return THEMES[Math.floor(Math.random() * THEMES.length)];
+    }
+
+    function startNewGame() {
+      state.theme = pickTheme();
+      state.wordLen = state.theme.len;
+      state.maxTurns = parseInt($('optMaxTurns').value, 10);
+      state.maxRegexLen = parseInt($('optMaxRegex').value, 10);
+
+      const pool = state.theme.words;
+      const i = Math.floor(Math.random() * pool.length);
+      let j = Math.floor(Math.random() * (pool.length - 1));
+      if (j >= i) j++;
+      state.words = [pool[i], pool[j]];
+
+      state.solved = [false, false];
+      state.history = [];
+      state.gameOver = false;
+      state.won = false;
+      state.letterMarks = {};
+      $('regexInput').value = '';
+      $('freeNotes').value = '';
+      renderAll();
+      $('regexInput').focus();
+    }
+
+    function countMatchedChars(pattern, word) {
+      const re = new RegExp(pattern, 'giu');
+      let total = 0;
+      let match;
+      let guard = 0;
+      while ((match = re.exec(word)) !== null && guard++ < 100) {
+        if (match[0].length === 0) {
+          re.lastIndex++;
+          continue;
+        }
+        total += match[0].length;
+      }
+      return Math.min(total, word.length);
+    }
+
+    function isLiteralWordGuess(raw) {
+      return new RegExp(`^[a-zA-Z]{${state.wordLen}}$`).test(raw);
+    }
+
+    function validateInput(raw) {
+      if (!raw) return { ok: false, msg: `Counts total matched chars (not positions). Enter a ${state.wordLen}-letter word to solve.`, isError: false };
+      const literal = isLiteralWordGuess(raw);
+      if (!literal && state.maxRegexLen > 0 && raw.length > state.maxRegexLen) {
+        return { ok: false, msg: `Too long — max ${state.maxRegexLen} chars for regex probes.`, isError: true };
+      }
+      if (state.history.some(h => h.pattern === raw)) {
+        return { ok: false, msg: 'Already tried that exact pattern.', isError: true };
+      }
+      try {
+        new RegExp(raw, 'giu');
+      } catch (err) {
+        const clean = err.message.replace(/^Invalid regular expression: \/.*\/[a-z]*:\s*/i, '');
+        return { ok: false, msg: `Invalid regex: ${clean}`, isError: true };
+      }
+      if (literal) {
+        return { ok: true, literal: true, msg: `Exact ${state.wordLen}-letter word — locks if it matches either hidden word.`, isError: false };
+      }
+      return { ok: true, literal: false, msg: 'Valid regex probe — returns matched char count per word.', isError: false };
+    }
+
+    function submitGuess(rawInput) {
+      if (state.gameOver) return;
+      const raw = rawInput.trim();
+      const check = validateInput(raw);
+      if (!check.ok) { updateInputUI(); return; }
+
+      const entry = {
+        pattern: raw,
+        isLiteral: check.literal,
+        counts: [null, null],
+        solvedNow: [false, false]
+      };
+
+      for (let i = 0; i < 2; i++) {
+        if (state.solved[i]) continue;
+        if (check.literal && raw.toUpperCase() === state.words[i]) {
+          state.solved[i] = true;
+          entry.counts[i] = state.wordLen;
+          entry.solvedNow[i] = true;
+        } else {
+          entry.counts[i] = countMatchedChars(raw, state.words[i]);
+        }
+      }
+
+      state.history.push(entry);
+
+      if (state.solved[0] && state.solved[1]) {
+        state.gameOver = true;
+        state.won = true;
+      } else if (state.maxTurns > 0 && state.history.length >= state.maxTurns) {
+        state.gameOver = true;
+        state.won = false;
+      }
+
+      $('regexInput').value = '';
+      renderAll();
+      if (!state.gameOver) $('regexInput').focus();
+    }
+
+    function renderPips(count, max) {
+      let dots = '';
+      for (let i = 0; i < max; i++) {
+        const cls = i < count ? (count === max ? 'pip-full' : 'pip-filled') : 'pip-empty';
+        dots += `<span class="inline-block w-2 h-2 rounded-full ${cls}"></span>`;
+      }
+      const numColor = count === 0 ? 'text-[var(--muted-foreground)]'
+        : count === max ? 'text-[var(--success)] font-semibold'
+        : 'text-[var(--foreground)] font-semibold';
+      return `<span class="inline-flex items-center gap-2 justify-end"><span class="inline-flex gap-1">${dots}</span><span class="${numColor} w-4 text-right">${count}</span></span>`;
+    }
+
+    function renderWordCard(idx) {
+      const card = $(`card${idx}`);
+      const status = $(`status${idx}`);
+      const tiles = $(`tiles${idx}`);
+      const lastCount = $(`lastCount${idx}`);
+      const word = state.words[idx];
+      const revealed = state.solved[idx] || state.gameOver;
+
+      card.classList.remove('tint-success', 'tint-error');
+      if (state.solved[idx]) {
+        card.classList.add('tint-success');
+        status.textContent = 'SOLVED';
+        status.className = 'text-xs font-mono font-semibold text-[var(--success)]';
+      } else if (state.gameOver) {
+        card.classList.add('tint-error');
+        status.textContent = 'MISSED';
+        status.className = 'text-xs font-mono font-semibold text-[var(--error)]';
+      } else {
+        status.textContent = `${state.wordLen} letters`;
+        status.className = 'text-xs font-mono text-[var(--muted-foreground)]';
+      }
+
+      tiles.innerHTML = '';
+      for (let c = 0; c < state.wordLen; c++) {
+        const box = document.createElement('div');
+        const ch = revealed ? word[c] : '';
+        const base = 'w-8 h-9 sm:w-9 sm:h-10 rounded-md border flex items-center justify-center font-mono text-sm sm:text-base font-bold select-none';
+        if (state.solved[idx]) {
+          box.className = `${base} border-[var(--success)] bg-[var(--content)] text-[var(--success)] animate-pop`;
+        } else if (state.gameOver) {
+          box.className = `${base} border-[var(--error)] bg-[var(--content)] text-[var(--error)] animate-pop`;
+        } else {
+          box.className = `${base} border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)]`;
+        }
+        box.textContent = ch || '·';
+        tiles.appendChild(box);
+      }
+
+      const last = [...state.history].reverse().find(h => h.counts[idx] !== null);
+      if (!last) lastCount.innerHTML = '<span class="text-[var(--muted-foreground)]">—</span>';
+      else if (last.solvedNow[idx]) lastCount.innerHTML = `<span class="text-[var(--success)] font-semibold">LOCKED ✓</span>`;
+      else lastCount.innerHTML = renderPips(last.counts[idx], state.wordLen);
+    }
+
+    function renderHistory() {
+      const empty = $('historyEmpty');
+      const wrap = $('historyWrap');
+      const body = $('historyBody');
+      if (state.history.length === 0) {
+        empty.classList.remove('hidden');
+        wrap.classList.add('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+      wrap.classList.remove('hidden');
+      body.innerHTML = '';
+
+      for (let idx = state.history.length - 1; idx >= 0; idx--) {
+        const h = state.history[idx];
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-[var(--content)] transition-colors';
+
+        const cell = (i) => {
+          if (h.counts[i] === null) return `<span class="text-[var(--muted-foreground)]">✓</span>`;
+          if (h.solvedNow[i]) return `<span class="text-[var(--success)] font-semibold">${state.words[i]} ✓</span>`;
+          return renderPips(h.counts[i], state.wordLen);
+        };
+
+        const patHtml = h.isLiteral
+          ? `<span class="font-mono font-semibold uppercase">${escapeHtml(h.pattern)}</span>`
+          : `<span class="font-mono text-[var(--code-foreground)]">/${escapeHtml(h.pattern)}/</span>`;
+
+        tr.innerHTML = `
+          <td class="py-2 pl-3.5 pr-2 font-mono tabular-nums text-[var(--muted-foreground)]">${idx + 1}</td>
+          <td class="py-2 px-2"><button type="button" class="reuse-btn hover:underline cursor-pointer" data-pat="${escapeAttr(h.pattern)}">${patHtml}</button></td>
+          <td class="py-2 px-2 text-right font-mono tabular-nums">${cell(0)}</td>
+          <td class="py-2 pl-2 pr-3.5 text-right font-mono tabular-nums">${cell(1)}</td>
+        `;
+        body.appendChild(tr);
+      }
+
+      body.querySelectorAll('.reuse-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (state.gameOver) return;
+          $('regexInput').value = btn.dataset.pat;
+          updateInputUI();
+          $('regexInput').focus();
+        });
+      });
+    }
+
+    function renderBanner() {
+      const banner = $('resultBanner');
+      if (!state.gameOver) { banner.classList.add('hidden'); return; }
+      banner.classList.remove('hidden', 'tint-success', 'tint-error');
+      const totalChars = state.history.filter(h => !h.isLiteral).reduce((s, h) => s + h.pattern.length, 0);
+      if (state.won) {
+        banner.classList.add('tint-success');
+        $('resultTitle').textContent = `Solved both words in ${state.history.length} turn${state.history.length === 1 ? '' : 's'}!`;
+        $('resultSub').textContent = `${state.theme.name}: ${state.words[0]} & ${state.words[1]} · ${totalChars} probe chars`;
+      } else {
+        banner.classList.add('tint-error');
+        $('resultTitle').textContent = 'Out of turns';
+        $('resultSub').textContent = `${state.theme.name}: ${state.words[0]} & ${state.words[1]}`;
+      }
+    }
+
+    function renderLetterMarks() {
+      const wrap = $('letterMarks');
+      wrap.innerHTML = '';
+      for (let i = 0; i < 26; i++) {
+        const ch = String.fromCharCode(65 + i);
+        const st = state.letterMarks[ch] || 0;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = ch;
+        btn.className = 'w-7 h-7 rounded border border-[var(--border)] bg-[var(--content)] font-mono text-xs font-medium cursor-pointer transition-colors ' +
+          (st === 1 ? 'key-present' : st === 2 ? 'key-eliminated' : 'text-[var(--foreground)] hover:border-[var(--primary)]');
+        btn.addEventListener('click', () => {
+          state.letterMarks[ch] = ((state.letterMarks[ch] || 0) + 1) % 3;
+          renderLetterMarks();
+        });
+        wrap.appendChild(btn);
+      }
+    }
+
+    function updateInputUI() {
+      const input = $('regexInput');
+      const raw = input.value.trim();
+      const check = validateInput(raw);
+      const countEl = $('charCount');
+      const fbEl = $('inputFeedback');
+      const btn = $('btnSubmit');
+
+      input.disabled = state.gameOver;
+      if (state.maxRegexLen > 0) {
+        countEl.textContent = `${raw.length}/${state.maxRegexLen}`;
+        const over = !isLiteralWordGuess(raw) && raw.length > state.maxRegexLen;
+        countEl.className = `font-mono text-xs tabular-nums select-none shrink-0 ${over ? 'text-[var(--error)] font-semibold' : 'text-[var(--muted-foreground)]'}`;
+      } else {
+        countEl.textContent = `${raw.length}`;
+        countEl.className = 'font-mono text-xs tabular-nums select-none shrink-0 text-[var(--muted-foreground)]';
+      }
+
+      if (state.gameOver) {
+        btn.disabled = true;
+        btn.textContent = 'Done';
+        fbEl.textContent = 'Game over — hit Play again or New.';
+        fbEl.className = 'text-xs text-[var(--muted-foreground)]';
+        return;
+      }
+
+      btn.disabled = !check.ok;
+      btn.textContent = check.literal ? 'Guess' : 'Probe';
+      fbEl.textContent = check.msg;
+      fbEl.className = `text-xs ${check.isError ? 'text-[var(--error)]' : check.literal ? 'text-[var(--success)]' : 'text-[var(--muted-foreground)]'}`;
+    }
+
+    function updateDebug() {
+      const peekEl = $('peekReadout');
+      if ($('optPeek').checked) {
+        peekEl.textContent = `${state.words[0]} · ${state.words[1]}`;
+        peekEl.classList.remove('hidden');
+      } else {
+        peekEl.classList.add('hidden');
+      }
+      const poolEl = $('poolDebug');
+      if ($('optShowPool').checked) {
+        poolEl.textContent = `Theme pool (${state.theme.words.length}): ${state.theme.words.join(', ')}`;
+        poolEl.classList.remove('hidden');
+      } else {
+        poolEl.classList.add('hidden');
+      }
+    }
+
+    function renderAll() {
+      const maxStr = state.maxTurns > 0 ? ` / ${state.maxTurns}` : '';
+      $('turnBadge').textContent = `Turn ${state.history.length}${maxStr}`;
+      $('themeName').textContent = state.theme.name;
+      $('themeHint').textContent = state.theme.hint;
+      $('themeMeta').textContent = `${state.wordLen} letters`;
+      renderWordCard(0);
+      renderWordCard(1);
+      renderHistory();
+      renderBanner();
+      renderLetterMarks();
+      updateInputUI();
+      updateDebug();
+    }
+
+    function buildShareText() {
+      const maxStr = state.maxTurns > 0 ? `/${state.maxTurns}` : '';
+      const score = state.won ? `${state.history.length}${maxStr}` : `X${maxStr}`;
+      const probeChars = state.history.filter(h => !h.isLiteral).reduce((s, h) => s + h.pattern.length, 0);
+      const pips = (c, solvedNow) => {
+        if (c === null) return '✅';
+        if (solvedNow) return '🟩'.repeat(state.wordLen);
+        return '🟦'.repeat(c) + '⬜'.repeat(state.wordLen - c);
+      };
+      return [
+        `Regle Themed (${state.theme.name}) ${score} · ${probeChars} chars`,
+        ...state.history.map(h => `${pips(h.counts[0], h.solvedNow[0])}  ${pips(h.counts[1], h.solvedNow[1])}`)
+      ].join('\n');
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+    function escapeAttr(s) { return escapeHtml(s).replace(/"/g, '&quot;'); }
+
+    // Wire events
+    $('guessForm').addEventListener('submit', e => { e.preventDefault(); submitGuess($('regexInput').value); });
+    $('regexInput').addEventListener('input', updateInputUI);
+    $('btnNew').addEventListener('click', startNewGame);
+    $('btnPlayAgain').addEventListener('click', startNewGame);
+    $('btnHelp').addEventListener('click', () => togglePanel('helpPanel'));
+    $('btnSettings').addEventListener('click', () => togglePanel('settingsPanel'));
+    $('btnNotes').addEventListener('click', () => togglePanel('notesPanel'));
+    $('btnClearNotes').addEventListener('click', () => { state.letterMarks = {}; $('freeNotes').value = ''; renderLetterMarks(); });
+    $('optPeek').addEventListener('change', updateDebug);
+    $('optShowPool').addEventListener('change', updateDebug);
+    $('optTheme').addEventListener('change', startNewGame);
+    $('optMaxRegex').addEventListener('change', () => { state.maxRegexLen = parseInt($('optMaxRegex').value, 10); updateInputUI(); });
+    $('optMaxTurns').addEventListener('change', () => {
+      state.maxTurns = parseInt($('optMaxTurns').value, 10);
+      if (!state.won && state.maxTurns > 0 && state.history.length >= state.maxTurns) state.gameOver = true;
+      else if (!state.won) state.gameOver = false;
+      renderAll();
+    });
+
+    document.querySelectorAll('.ins-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (state.gameOver) return;
+        const input = $('regexInput');
+        const text = btn.dataset.insert;
+        const offset = parseInt(btn.dataset.cursor || '0', 10);
+        const start = input.selectionStart ?? input.value.length;
+        const end = input.selectionEnd ?? input.value.length;
+        input.value = input.value.slice(0, start) + text + input.value.slice(end);
+        const pos = start + text.length + offset;
+        input.setSelectionRange(pos, pos);
+        updateInputUI();
+        input.focus();
+      });
+    });
+
+    $('btnShare').addEventListener('click', async () => {
+      const txt = buildShareText();
+      try {
+        await navigator.clipboard.writeText(txt);
+        $('btnShare').textContent = 'Copied!';
+        setTimeout(() => { $('btnShare').textContent = 'Copy result'; }, 1400);
+      } catch {
+        prompt('Copy result:', txt);
+      }
+    });
+
+    populateThemeSelect();
+    startNewGame();
+  </script>
+</body>
+</html>

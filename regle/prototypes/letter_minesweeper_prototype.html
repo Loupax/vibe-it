@@ -1,0 +1,1367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Letter Minesweeper — Zero-Luck Word Deduction Prototype</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #f8fafc;
+      --card: #ffffff;
+      --content: #f1f5f9;
+      --foreground: #0f172a;
+      --muted-foreground: #64748b;
+      --placeholder: #94a3b8;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --success: #16a34a;
+      --warning: #d97706;
+      --error: #dc2626;
+      --code-foreground: #0f172a;
+      --link: #2563eb;
+      --chart-1: #2563eb;
+      --chart-2: #7c3aed;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0b0f17;
+        --card: #131926;
+        --content: #1a2233;
+        --foreground: #f1f5f9;
+        --muted-foreground: #94a3b8;
+        --placeholder: #64748b;
+        --border: #263044;
+        --primary: #60a5fa;
+        --primary-foreground: #0b0f17;
+        --success: #4ade80;
+        --warning: #fbbf24;
+        --error: #f87171;
+        --code-foreground: #e2e8f0;
+        --link: #60a5fa;
+        --chart-1: #60a5fa;
+        --chart-2: #a78bfa;
+      }
+    }
+
+    .tint-success {
+      background-color: color-mix(in srgb, var(--success) 13%, transparent);
+      border-color: color-mix(in srgb, var(--success) 45%, transparent);
+    }
+    .tint-error {
+      background-color: color-mix(in srgb, var(--error) 12%, transparent);
+      border-color: color-mix(in srgb, var(--error) 45%, transparent);
+    }
+    .tint-warning {
+      background-color: color-mix(in srgb, var(--warning) 14%, transparent);
+      border-color: color-mix(in srgb, var(--warning) 48%, transparent);
+    }
+    .tint-primary {
+      background-color: color-mix(in srgb, var(--primary) 13%, var(--card));
+      border-color: color-mix(in srgb, var(--primary) 55%, transparent);
+    }
+
+    /* Letter tiles inside words & tray */
+    .tile-unknown {
+      background-color: var(--content);
+      border-color: var(--border);
+      color: var(--foreground);
+    }
+    .tile-safe {
+      background-color: color-mix(in srgb, var(--success) 11%, var(--card));
+      border-color: color-mix(in srgb, var(--success) 32%, transparent);
+      color: var(--success);
+      opacity: 0.52;
+    }
+    .tile-note-safe {
+      background-color: color-mix(in srgb, var(--success) 14%, var(--card));
+      border-color: color-mix(in srgb, var(--success) 42%, transparent);
+      color: var(--success);
+      opacity: 0.68;
+    }
+    .tile-flag {
+      background-color: color-mix(in srgb, var(--warning) 18%, var(--card));
+      border-color: color-mix(in srgb, var(--warning) 62%, transparent);
+      color: var(--warning);
+    }
+    .tile-bomb {
+      background-color: color-mix(in srgb, var(--error) 18%, var(--card));
+      border-color: color-mix(in srgb, var(--error) 62%, transparent);
+      color: var(--error);
+    }
+    .tile-hover {
+      border-color: var(--primary) !important;
+      box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--primary) 45%, transparent);
+      transform: translateY(-1px);
+    }
+
+    /* Word clue badges */
+    .badge-normal {
+      background-color: var(--content);
+      border-color: var(--border);
+      color: var(--foreground);
+    }
+    .badge-done {
+      background-color: color-mix(in srgb, var(--success) 18%, transparent);
+      border-color: color-mix(in srgb, var(--success) 50%, transparent);
+      color: var(--success);
+    }
+    .badge-warn {
+      background-color: color-mix(in srgb, var(--error) 16%, transparent);
+      border-color: color-mix(in srgb, var(--error) 55%, transparent);
+      color: var(--error);
+    }
+
+    .card-solved {
+      border-color: color-mix(in srgb, var(--success) 38%, var(--border));
+      background-color: color-mix(in srgb, var(--success) 5%, var(--card));
+    }
+    .card-conflict {
+      border-color: color-mix(in srgb, var(--error) 55%, var(--border));
+      background-color: color-mix(in srgb, var(--error) 6%, var(--card));
+    }
+    .card-hinted {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--primary) 40%, transparent);
+    }
+
+    .tool-active-safe {
+      background-color: color-mix(in srgb, var(--success) 18%, var(--card));
+      border-color: color-mix(in srgb, var(--success) 55%, transparent);
+      color: var(--success);
+    }
+    .tool-active-flag {
+      background-color: color-mix(in srgb, var(--warning) 18%, var(--card));
+      border-color: color-mix(in srgb, var(--warning) 58%, transparent);
+      color: var(--warning);
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-3px); }
+      75% { transform: translateX(3px); }
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.94); opacity: 0.6; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-shake { animation: shake 0.24s ease-in-out; }
+    .animate-pop { animation: popIn 0.18s ease-out; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen">
+  <div class="max-w-3xl mx-auto px-4 py-5 space-y-4">
+
+    <!-- Header -->
+    <header class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--border)]">
+      <div class="flex items-baseline gap-2.5">
+        <h1 class="text-lg font-semibold tracking-tight">Letter Minesweeper</h1>
+        <span id="headerSub" class="text-xs text-[var(--muted-foreground)] font-mono">find 3 bomb letters · zero luck</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <span id="bombCountBadge" class="text-xs font-mono tabular-nums px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]" title="Flagged / Total bomb letters">
+          💣 0 / 3
+        </span>
+        <span id="livesBadge" class="text-xs font-mono px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]" title="Hearts remaining">
+          ♥♥♥
+        </span>
+        <button id="btnHint" type="button" title="Show one logical deduction step"
+          class="text-xs px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors cursor-pointer">
+          Hint
+        </button>
+        <button id="btnHelp" type="button" title="How to play"
+          class="text-xs px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors cursor-pointer">
+          ?
+        </button>
+        <button id="btnSettings" type="button" title="Playtest settings & debug"
+          class="text-xs px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors cursor-pointer">
+          Test
+        </button>
+        <button id="btnNew" type="button"
+          class="text-xs font-medium px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity cursor-pointer">
+          New
+        </button>
+      </div>
+    </header>
+
+    <!-- Help Panel -->
+    <section id="helpPanel" class="hidden rounded-lg border border-[var(--border)] bg-[var(--card)] p-3.5 text-xs space-y-2">
+      <div class="flex items-center justify-between">
+        <h2 class="font-semibold">How to play</h2>
+        <button type="button" onclick="togglePanel('helpPanel')" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Close</button>
+      </div>
+      <p class="text-[var(--muted-foreground)] leading-relaxed">
+        <strong>3 hidden letters</strong> are <strong>💣 Bombs</strong> (all other letters are safe). Every word has 5 unique letters, and the number next to it tells you <strong>how many Bomb letters are inside that word</strong>. Every board is 100% logically solvable with zero guessing.
+      </p>
+      <div class="rounded border border-[var(--border)] bg-[var(--content)] px-3 py-2 font-mono text-[11px] space-y-0.5">
+        <div>Example: <strong>B R E A D</strong> [1] &nbsp;vs&nbsp; <strong>B R E A K</strong> [2]</div>
+        <div class="text-[var(--muted-foreground)]">They only differ by D vs K, and differ by 1 bomb → <strong>K is a Bomb</strong> and <strong>D is Safe!</strong></div>
+      </div>
+      <ul class="list-disc pl-4 space-y-1 text-[var(--muted-foreground)]">
+        <li><strong>Click any letter</strong> (in a word or in the tray below) to apply your active tool.</li>
+        <li><strong>✓ Sweep Safe:</strong> Confirms a letter is safe. If it was actually a Bomb, you lose <strong>1 ♥</strong>!</li>
+        <li><strong>🚩 Flag Bomb</strong> (or <strong>Right-click</strong> any letter): Marks a letter as a suspected Bomb for free.</li>
+        <li><strong>Win:</strong> Sweep every safe letter, <em>or</em> flag all Bomb letters and hit <strong>Defuse 💣</strong>.</li>
+      </ul>
+    </section>
+
+    <!-- Playtest Settings Panel -->
+    <section id="settingsPanel" class="hidden rounded-lg border border-[var(--border)] bg-[var(--card)] p-3.5 text-xs space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="font-semibold">Playtest Settings &amp; Debug</h2>
+        <button type="button" onclick="togglePanel('settingsPanel')" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Close</button>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <label class="space-y-1 block">
+          <span class="text-[var(--muted-foreground)]">Difficulty</span>
+          <select id="optDiff" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] font-mono">
+            <option value="easy">Easy (0-clue ok)</option>
+            <option value="normal" selected>Normal (no 0s)</option>
+            <option value="hard">Hard (deeper logic)</option>
+          </select>
+        </label>
+        <label class="space-y-1 block">
+          <span class="text-[var(--muted-foreground)]">Bomb letters</span>
+          <select id="optBombs" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] font-mono">
+            <option value="2">2 bombs</option>
+            <option value="3" selected>3 bombs</option>
+            <option value="4">4 bombs</option>
+          </select>
+        </label>
+        <label class="space-y-1 block">
+          <span class="text-[var(--muted-foreground)]">Word count</span>
+          <select id="optWords" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] font-mono">
+            <option value="6">6 words</option>
+            <option value="7">7 words</option>
+            <option value="8" selected>8 words</option>
+            <option value="10">10 words</option>
+          </select>
+        </label>
+        <label class="space-y-1 block">
+          <span class="text-[var(--muted-foreground)]">Hearts (♥)</span>
+          <select id="optLives" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] font-mono">
+            <option value="1">1 heart (ironman)</option>
+            <option value="2">2 hearts</option>
+            <option value="3" selected>3 hearts</option>
+            <option value="0">Unlimited</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2 pt-2 border-t border-[var(--border)]">
+        <label class="flex items-center gap-1.5">
+          <span class="text-[var(--muted-foreground)]">Play mode:</span>
+          <select id="optMode" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] font-mono">
+            <option value="sweep" selected>Live Sweep (Minesweeper)</option>
+            <option value="scratch">Scratchpad + Defuse</option>
+          </select>
+        </label>
+        <label class="flex items-center gap-1.5 cursor-pointer select-none">
+          <input id="optPeek" type="checkbox" class="accent-[var(--primary)]" />
+          <span class="text-[var(--muted-foreground)]">Peek bombs</span>
+        </label>
+        <span id="peekReadout" class="hidden font-mono font-semibold tracking-wider text-[var(--error)]"></span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[var(--border)]">
+        <span class="text-[var(--muted-foreground)] mr-1">Hand-picked boards:</span>
+        <button type="button" data-preset="bread" class="preset-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] font-mono cursor-pointer">BREAD / BREAK (Normal)</button>
+        <button type="button" data-preset="crane" class="preset-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] font-mono cursor-pointer">CRANE pool (Normal)</button>
+        <button type="button" data-preset="ghost" class="preset-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] font-mono cursor-pointer">4-Bomb Challenge</button>
+      </div>
+    </section>
+
+    <!-- Status / Hint Banner -->
+    <section id="statusBanner" class="rounded-lg border border-[var(--border)] bg-[var(--card)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs transition-colors">
+      <div id="statusMsg" class="text-[var(--foreground)] leading-snug">
+        Compare overlapping words to deduce the <strong>3 hidden 💣 bomb letters</strong>. Hover any letter to highlight it everywhere.
+      </div>
+      <span id="metaBadge" class="font-mono tabular-nums text-[var(--muted-foreground)] shrink-0"></span>
+    </section>
+
+    <!-- End-of-game Banner -->
+    <section id="resultBanner" class="hidden rounded-lg border p-3.5 flex flex-wrap items-center justify-between gap-3 animate-pop">
+      <div class="space-y-0.5">
+        <div id="resultTitle" class="text-sm font-semibold"></div>
+        <div id="resultSub" class="text-xs text-[var(--muted-foreground)] font-mono"></div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btnShare" type="button"
+          class="text-xs px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors cursor-pointer">
+          Copy result
+        </button>
+        <button id="btnPlayAgain" type="button"
+          class="text-xs font-medium px-3 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity cursor-pointer">
+          Play again
+        </button>
+      </div>
+    </section>
+
+    <!-- Word Clues Board -->
+    <section class="space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+        <span class="font-medium">Word Clues <span class="font-normal opacity-80">(number = bomb letters inside word)</span></span>
+        <span class="font-mono text-[11px]">Left-click = tool · Right-click = 🚩 flag</span>
+      </div>
+      <div id="wordBoard" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+    </section>
+
+    <!-- Tool Controls + Active Letter Tray -->
+    <section class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3.5 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="inline-flex items-center gap-1.5">
+          <button id="toolSafe" type="button"
+            class="text-xs font-medium px-3 py-1.5 rounded-md border transition-colors cursor-pointer">
+            ✓ Sweep Safe
+          </button>
+          <button id="toolFlag" type="button"
+            class="text-xs font-medium px-3 py-1.5 rounded-md border transition-colors cursor-pointer">
+            🚩 Flag Bomb
+          </button>
+          <button id="btnClearMarks" type="button" title="Clear unconfirmed marks"
+            class="text-xs px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors cursor-pointer">
+            Clear flags
+          </button>
+        </div>
+
+        <button id="btnDefuse" type="button" disabled
+          class="text-xs font-semibold px-3.5 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] disabled:opacity-35 disabled:cursor-not-allowed hover:opacity-90 transition-opacity cursor-pointer">
+          💣 Defuse (0 / 3)
+        </button>
+      </div>
+
+      <div id="letterTray" class="flex flex-wrap justify-center gap-1.5 select-none"></div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-[var(--muted-foreground)] font-mono">
+        <span id="trayHint">Tip: press any active letter on your keyboard (Shift + letter to flag)</span>
+        <span id="progressText"></span>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    // Curated common 5-letter English words (filtered to strict 5-unique-letter isograms at runtime)
+    const RAW_DICT_5 = [
+      'ABIDE','ABLED','ABODE','ABORT','ABOUT','ABOVE','ABUSE','ACORN','ACRID','ACTOR','ACUTE',
+      'ADMIT','ADOBE','ADOPT','ADORE','ADORN','ADULT','AFTER','AGENT','AGILE','AGONY','AIMED',
+      'AISLE','ALBUM','ALERT','ALIEN','ALIGN','ALIKE','ALIVE','ALOHA','ALONE','ALONG','ALOUD',
+      'ALPHA','ALTAR','ALTER','AMBER','AMBLE','AMEND','AMIGO','AMINO','AMITY','AMONG','AMPLE',
+      'AMPLY','AMUSE','ANGEL','ANGER','ANGLE','ANGRY','ANGST','ANIME','ANKLE','ANTIC','ANVIL',
+      'APHID','APRON','APTLY','ARBOR','ARDOR','ARGUE','ARISE','ARMED','AROSE','ARTSY','ASCOT',
+      'ASHEN','ASIDE','ASKEW','ASPEN','ASSET','ATONE','AUDIO','AUDIT','AUGUR','AUNTY','AVERT',
+      'AVOID','AWAIT','AWAKE','AWFUL','AWOKE','AXIAL','AXIOM','AZURE','BACON','BADGE','BADLY',
+      'BAGEL','BAKER','BALDY','BALER','BALMY','BANJO','BARGE','BARON','BASIC','BASIL','BASIN',
+      'BASTE','BATCH','BATHE','BATON','BAYOU','BEACH','BEADY','BEARD','BEAST','BEGAN','BEGIN',
+      'BEGUN','BEING','BELCH','BELOW','BENCH','BERTH','BESET','BEVEL','BICEP','BIDET','BIKER',
+      'BILGE','BINGE','BINGO','BIOME','BIPED','BIRCH','BIRTH','BISON','BLACK','BLADE','BLAME',
+      'BLAND','BLANK','BLARE','BLAST','BLAZE','BLEAK','BLEAT','BLEND','BLIMP','BLIND','BLINK',
+      'BLITZ','BLOAT','BLOCK','BLOND','BLOWN','BLUER','BLUNT','BLURT','BLUSH','BOARD','BOAST',
+      'BOGEY','BOGUS','BOILS','BONED','BONER','BONUS','BORAX','BORNE','BOTCH','BOUGH','BOULE',
+      'BOUND','BOWEL','BOXER','BRACE','BRAID','BRAIN','BRAKE','BRAND','BRASH','BRAVE','BRAVO',
+      'BRAWL','BRAWN','BREAD','BREAK','BRIAR','BRIBE','BRICK','BRIDE','BRIEF','BRINE','BRING',
+      'BRINK','BRINY','BRISK','BROAD','BROIL','BROKE','BROOD','BROOK','BROTH','BROWN','BRUNT',
+      'BRUSH','BRUTE','BUDGE','BUGLE','BUILD','BUILT','BULGE','BULKY','BUNCH','BUNNY','BURLY',
+      'BURNT','BURST','BUSHY','BUTCH','BUXOM','BUYER','BYLAW','CABIN','CABLE','CADET','CAGEY',
+      'CAIRN','CAMEL','CAMEO','CAMPY','CANDY','CANOE','CAPER','CAPUT','CARGO','CAROL','CARVE',
+      'CASTE','CATER','CAULK','CAUSE','CAVIL','CEDAR','CHAFE','CHAIN','CHAIR','CHALK','CHAMP',
+      'CHANT','CHAOS','CHARD','CHARM','CHART','CHASE','CHASM','CHEAP','CHEAT','CHEST','CHIDE',
+      'CHIEF','CHILD','CHIME','CHIMP','CHINA','CHIRP','CHIVE','CHOIR','CHOKE','CHORD','CHORE',
+      'CHOSE','CHUNK','CHURN','CHUTE','CIDER','CIGAR','CINCH','CIRCA','CIVET','CLAIM','CLAMP',
+      'CLANG','CLANK','CLASH','CLASP','CLEAN','CLEAR','CLEAT','CLEFT','CLERK','CLIMB','CLIME',
+      'CLING','CLINK','CLOAK','CLONE','CLOSE','CLOTH','CLOUD','CLOUT','CLOVE','CLOWN','CLUMP',
+      'CLUNG','CLUNK','COACH','COAST','COBRA','CODEX','COMET','COMFY','CONGA','COPSE','CORAL',
+      'CORNY','COUCH','COUGH','COULD','COUNT','COUPE','COURT','COVEN','COVER','COVET','COVEY',
+      'COWER','COYLY','CRAFT','CRAMP','CRANE','CRANK','CRASH','CRATE','CRAVE','CRAWL','CRAZE',
+      'CRAZY','CREAK','CREAM','CREDO','CREPT','CREST','CRIMP','CRISP','CROAK','CRONE','CRONY',
+      'CROWD','CROWN','CRUDE','CRUEL','CRUMB','CRUMP','CRUSH','CRUST','CRYPT','CUBIC','CUMIN',
+      'CURIO','CURLY','CURSE','CURVE','CURVY','CUSHY','CUTIE','CYBER','DAILY','DAIRY','DAISY',
+      'DANCE','DATED','DAUNT','DEALT','DEATH','DEBAR','DEBIT','DEBUG','DEBUT','DECAL','DECAY',
+      'DECOR','DECOY','DECRY','DEIFY','DEIGN','DEITY','DELAY','DELTA','DELVE','DEMON','DEMUR',
+      'DENIM','DEPOT','DEPTH','DERBY','DETOX','DEUCE','DEVIL','DIARY','DICEY','DIGIT','DINER',
+      'DINGO','DINGY','DIODE','DIRGE','DIRTY','DISCO','DITCH','DITZY','DIVER','DOING','DONUT',
+      'DOPEY','DOUBT','DOUGH','DOWEL','DOWRY','DOZEN','DRAFT','DRAIN','DRAKE','DRANK','DRAPE',
+      'DRAWL','DRAWN','DREAM','DRIFT','DRINK','DRIVE','DROIT','DRONE','DROVE','DROWN','DRUNK',
+      'DRYLY','DUCHY','DUKED','DUMPY','DUNCE','DUSKY','DUSTY','DUTCH','DUVET','DWARF','DYING',
+      'EAGLE','EARLY','EARTH','EASEL','EBONY','ECLAT','EDICT','EDIFY','EIGHT','EKING','ELBOW',
+      'ELFIN','ELUDE','EMAIL','EMPTY','ENACT','ENDOW','ENJOY','ENNUI','ENSUE','ENTRY','ENVOY',
+      'EPOCH','EPOXY','EQUAL','EQUIP','ERGOT','ERUPT','ETHIC','ETHOS','ETUDE','EVICT','EVOKE',
+      'EXACT','EXALT','EXIST','EXPAT','EXTOL','EXTRA','EXULT','EYING','FABLE','FACET','FAINT',
+      'FAIRY','FAITH','FALSE','FANCY','FARCE','FAULT','FAUNA','FAVOR','FEAST','FECAL','FEIGN',
+      'FELON','FEMUR','FERAL','FETAL','FETCH','FETID','FETUS','FIBER','FICUS','FIELD','FIEND',
+      'FIERY','FIGHT','FILCH','FILER','FILET','FILMY','FILTH','FINAL','FINCH','FINER','FIRST',
+      'FISHY','FIXER','FJORD','FLACK','FLAIL','FLAIR','FLAKE','FLAKY','FLAME','FLANK','FLARE',
+      'FLASH','FLASK','FLESH','FLICK','FLIER','FLING','FLINT','FLIRT','FLOAT','FLOCK','FLORA',
+      'FLOUR','FLOUT','FLOWN','FLUID','FLUKE','FLUME','FLUNG','FLUNK','FLUSH','FLUTE','FOAMY',
+      'FOCAL','FOCUS','FOIST','FOLIO','FORAY','FORCE','FORGE','FORGO','FORTE','FORTH','FORTY',
+      'FORUM','FOUND','FOYER','FRAIL','FRAME','FRANK','FRAUD','FREAK','FRESH','FRIED','FRISK',
+      'FRITZ','FROCK','FROND','FRONT','FROST','FROTH','FROWN','FROZE','FRUIT','FUDGE','FUGUE',
+      'FUNGI','FUNKY','GAILY','GAMER','GAPED','GAUDY','GAUNT','GAUZE','GAUZY','GAVEL','GAWKY',
+      'GAYER','GAYLY','GAZER','GECKO','GENUS','GHOST','GHOUL','GIANT','GIMME','GIRLY','GIRTH',
+      'GIVEN','GIVER','GLADE','GLAND','GLARE','GLAZE','GLEAM','GLEAN','GLIDE','GLINT','GLOAT',
+      'GLOBE','GLORY','GLOVE','GLYPH','GNASH','GNOME','GODLY','GOLEM','GONAD','GONER','GOURD',
+      'GRACE','GRADE','GRAFT','GRAIL','GRAIN','GRAND','GRANT','GRAPE','GRAPH','GRASP','GRATE',
+      'GRAVE','GRAVY','GRAZE','GREAT','GRIEF','GRIME','GRIMY','GRIND','GRIPE','GROAN','GROIN',
+      'GROPE','GROUP','GROUT','GROVE','GROWL','GROWN','GRUEL','GRUNT','GUARD','GUEST','GUIDE',
+      'GUILD','GUILE','GUILT','GUISE','GULCH','GUMBO','GUSTO','GUSTY','GYPSY','HABIT','HAIRY',
+      'HALVE','HANDY','HARDY','HAREM','HARPY','HASTE','HASTY','HAUNT','HAUTE','HAVEN','HAVOC',
+      'HAZEL','HEADY','HEARD','HEART','HEAVY','HEFTY','HEIST','HELIX','HERON','HERTZ','HINGE',
+      'HOARD','HOIST','HOMER','HONEY','HORDE','HORNY','HORSE','HOTEL','HOUND','HOUSE','HOVEL',
+      'HOVER','HOWDY','HUMAN','HUMID','HUMOR','HUMPH','HUMUS','HUNCH','HUNKY','HUSKY','HYENA',
+      'HYMEN','HYPER','ICILY','IDEAL','IDLER','IGLOO','IMAGE','IMBUE','IMPEL','IMPLY','INANE',
+      'INBOX','INCUR','INDEX','INEPT','INERT','INFER','INGOT','INLAY','INLET','INPUT','INTER',
+      'INTRO','IRATE','IRONY','ISLET','ITCHY','IVORY','JAUNT','JERKY','JOKER','JOUST','JUDGE',
+      'JUICE','JUICY','JUMBO','JUMPY','JUNTA','JUNTO','JUROR','KAPUT','KARMA','KEBAB','KILNS',
+      'KIOSK','KNAVE','KNEAD','KNELT','KNIFE','KNOLL','KOALA','KRILL','LABOR','LADEN','LADLE',
+      'LAGER','LANCE','LANKY','LAPEL','LAPSE','LARGE','LARVA','LATCH','LATER','LATHE','LAUGH',
+      'LAYER','LEACH','LEAFY','LEAKY','LEANT','LEAPT','LEARN','LEASH','LEAST','LEAVE','LEDGE',
+      'LEMON','LEMUR','LEPER','LEWDY','LICIT','LIEGE','LIGHT','LIKEN','LIMBO','LINER','LINGO',
+      'LITHE','LIVER','LOATH','LOCAL','LOCUS','LODGE','LOFTY','LOGIC','LOGIN','LONER','LORIS',
+      'LOSER','LOUSE','LOUSY','LOVER','LOWER','LUCID','LUCKY','LUMEN','LUMPY','LUNAR','LUNCH',
+      'LUNGE','LUPUS','LURCH','LURID','LUSTY','LYING','LYMPH','LYRIC','MACHO','MACRO','MAGIC',
+      'MAIZE','MAJOR','MAKER','MANGO','MANGY','MANIC','MANLY','MANOR','MAPLE','MARCH','MARSH',
+      'MASON','MATCH','MATEY','MAUVE','MAXIM','MAYBE','MAYOR','MEALY','MEANT','MEATY','MEDAL',
+      'MEDIA','MEDIC','MELON','MERCY','MERIT','METAL','METRO','MICRO','MIDGE','MIDST','MIGHT',
+      'MILKY','MINCE','MINER','MINOR','MINTY','MINUS','MIRTH','MISER','MOCHA','MODAL','MODEL',
+      'MODEM','MOGUL','MOIST','MOLAR','MOLDY','MONEY','MONTH','MORAL','MORAY','MORPH','MOTEL',
+      'MOTIF','MOULD','MOULT','MOUND','MOUNT','MOURN','MOUSE','MOUTH','MOVER','MOVIE','MOWER',
+      'MUCKY','MUDDY','MULCH','MUNCH','MURAL','MURKY','MUSHY','MUSIC','MUSKY','MUSTY','NAIVE',
+      'NASAL','NASTY','NATAL','NAVAL','NAVEL','NEIGH','NERDY','NEWLY','NICER','NICHE','NIGHT',
+      'NINTH','NOBLE','NOBLY','NOISE','NOISY','NOMAD','NORTH','NOSEY','NOTCH','NOVEL','NUDGE',
+      'NURSE','NYLON','NYMPH','OAKEN','OCEAN','OCTAL','OFTEN','OGLER','OLDER','OLIVE','OMEGA',
+      'ONSET','OPERA','OPINE','OPIUM','OPTIC','ORBIT','ORGAN','OTHER','OUGHT','OUNCE','OUTER',
+      'OVARY','OVATE','OVERT','OVINE','OWING','OWNER','OXIDE','OZONE','PACED','PADDY','PAGAN',
+      'PAINT','PALER','PALSY','PANEL','PANIC','PANSY','PARKA','PARSE','PARTY','PASTA','PASTE',
+      'PASTY','PATCH','PATIO','PATSY','PAUSE','PAYER','PEACH','PEARL','PECAN','PEDAL','PENAL',
+      'PERCH','PERIL','PERKY','PESKY','PESTO','PETAL','PHASE','PHONE','PHONY','PIANO','PICKY',
+      'PIETY','PILOT','PINCH','PINEY','PINKY','PINTO','PIQUE','PITCH','PITHY','PIVOT','PIXEL',
+      'PLACE','PLAID','PLAIN','PLAIT','PLANE','PLANK','PLANT','PLATE','PLAZA','PLEAD','PLEAT',
+      'PLIED','PLIER','PLUCK','PLUMB','PLUME','PLUNK','PLUSH','POESY','POINT','POISE','POKER',
+      'POLAR','POLKA','PORCH','POSER','POSIT','POUCH','POUND','POUTY','POWER','PRANK','PRAWN',
+      'PRICE','PRICK','PRIDE','PRIED','PRIME','PRIMO','PRINT','PRISM','PRIVY','PRIZE','PROBE',
+      'PRONE','PRONG','PROSE','PROUD','PROVE','PROWL','PROXY','PRUDE','PRUNE','PSALM','PUBIC',
+      'PUDGY','PULSE','PUNCH','PURGE','PURSE','PUSHY','PYGMY','QUACK','QUAIL','QUAKE','QUALM',
+      'QUARK','QUART','QUASH','QUASI','QUERY','QUEST','QUICK','QUIET','QUILT','QUIRK','QUITE',
+      'QUOTA','QUOTE','QUOTH','RABID','RACER','RADIO','RAINY','RAISE','RANCH','RANGE','RAPID',
+      'RASPY','RATIO','RAVEN','RAYON','RAZOR','REACH','REACT','READY','REALM','REBUS','REBUT',
+      'RECAP','RECTO','REGAL','REHAB','REIGN','RELAX','RELAY','RELIC','REMIT','RENAL','REPAY',
+      'REPLY','RESIN','RETCH','RHYME','RIDER','RIDGE','RIFLE','RIGHT','RINSE','RIPEN','RISEN',
+      'RISKY','RIVAL','ROACH','ROAST','ROBIN','ROCKY','RODEO','ROGUE','ROUGE','ROUGH','ROUND',
+      'ROUSE','ROUTE','ROWDY','ROYAL','RUGBY','RUING','RUMBA','RURAL','RUSTY','SADLY','SAFER',
+      'SAINT','SALON','SALTY','SALVE','SALVO','SANDY','SANER','SATIN','SATYR','SAUCE','SAUCY',
+      'SAUTE','SAVOR','SCALD','SCALE','SCALP','SCALY','SCAMP','SCANT','SCARE','SCARF','SCARY',
+      'SCENT','SCION','SCOLD','SCONE','SCOPE','SCORE','SCORN','SCOUR','SCOUT','SCOWL','SCRAM',
+      'SCRAP','SCREW','SCRUB','SCRUM','SCUBA','SEDAN','SEGUE','SEPIA','SERIF','SERUM','SETUP',
+      'SHACK','SHADE','SHADY','SHAFT','SHAKE','SHAKY','SHALE','SHALT','SHAME','SHANK','SHAPE',
+      'SHARD','SHARE','SHARK','SHARP','SHAVE','SHAWL','SHEAF','SHEAR','SHELF','SHIFT','SHINE',
+      'SHINY','SHIRE','SHIRK','SHIRT','SHOAL','SHOCK','SHONE','SHORE','SHORN','SHORT','SHOUT',
+      'SHOVE','SHOWN','SHOWY','SHREW','SHRUB','SHRUG','SHUCK','SHUNT','SIGHT','SIGMA','SILKY',
+      'SINCE','SINEW','SINGE','SIREN','SIXTH','SIXTY','SKATE','SKIER','SKIMP','SKIRT','SKULK',
+      'SKUNK','SLACK','SLAIN','SLANG','SLANT','SLASH','SLATE','SLAVE','SLEPT','SLICE','SLICK',
+      'SLIDE','SLIME','SLIMY','SLING','SLINK','SLOPE','SLOTH','SLUMP','SLUNG','SLUNK','SLURP',
+      'SLUSH','SMACK','SMART','SMASH','SMEAR','SMELT','SMILE','SMIRK','SMITE','SMITH','SMOCK',
+      'SMOKE','SMOKY','SMOTE','SNACK','SNAFU','SNAIL','SNAKE','SNAKY','SNARE','SNARL','SNEAK',
+      'SNIDE','SNIPE','SNORE','SNORT','SNOUT','SNOWY','SNUCK','SOAPY','SOBER','SOLAR','SOLID',
+      'SOLVE','SONAR','SONIC','SOUND','SOUTH','SPACE','SPADE','SPANK','SPARE','SPARK','SPAWN',
+      'SPEAK','SPEAR','SPECK','SPELT','SPEND','SPENT','SPICE','SPICY','SPIED','SPIEL','SPIKE',
+      'SPIKY','SPILT','SPINE','SPINY','SPIRE','SPITE','SPLAT','SPLIT','SPOIL','SPOKE','SPORE',
+      'SPORT','SPOUT','SPRAY','SPRIG','SPUNK','SPURN','SPURT','SQUAD','SQUAT','SQUIB','STACK',
+      'STAGE','STAID','STAIN','STAIR','STAKE','STALE','STALK','STAMP','STAND','STANK','STARE',
+      'STARK','STAVE','STEAD','STEAK','STEAL','STEAM','STEER','STEIN','STERN','STICK','STING',
+      'STINK','STOCK','STOIC','STOKE','STOLE','STOMP','STONE','STONY','STORE','STORK','STORM',
+      'STORY','STOVE','STRAP','STRAW','STRAY','STRIP','STUCK','STUDY','STUMP','STUNG','STUNK',
+      'STYLE','SUAVE','SUGAR','SUING','SUITE','SULKY','SUMAC','SUPER','SURGE','SURLY','SWAMI',
+      'SWAMP','SWARM','SWATH','SWEAR','SWEAT','SWEPT','SWIFT','SWINE','SWING','SWIRL','SWORD',
+      'SWORE','SWORN','SWUNG','SYRUP','TABLE','TACIT','TACKY','TAKEN','TAKER','TALON','TAMER',
+      'TANGO','TANGY','TAPER','TAPIR','TARDY','TAWNY','TEACH','TEARY','TEMPO','TENOR','TEPID',
+      'THANK','THEIR','THICK','THIEF','THIGH','THING','THINK','THIRD','THORN','THOSE','THREW',
+      'THROB','THROW','THRUM','THUMB','THUMP','THYME','TIDAL','TIGER','TILDE','TIMER','TIPSY',
+      'TODAY','TOKEN','TONAL','TONIC','TOPAZ','TOPIC','TORCH','TOUCH','TOUGH','TOWEL','TOWER',
+      'TOXIC','TOXIN','TRACE','TRACK','TRADE','TRAIL','TRAIN','TRAMP','TRASH','TRAWL','TREAD',
+      'TREND','TRIAD','TRIAL','TRIBE','TRICK','TRIED','TRIPE','TROPE','TROVE','TRUCE','TRUCK',
+      'TRULY','TRUMP','TRUNK','TUBER','TULIP','TUMOR','TUNIC','TURBO','TWANG','TWEAK','TWICE',
+      'TWINE','TWIRL','TYING','ULCER','ULTRA','UMBRA','UNCLE','UNDER','UNDUE','UNFED','UNFIT',
+      'UNIFY','UNITE','UNITY','UNLIT','UNMET','UNSET','UNTIE','UNTIL','UNWED','UNZIP','UPSET',
+      'URBAN','URINE','USAGE','USHER','USING','USURP','UTILE','VAGUE','VALET','VALID','VALOR',
+      'VALUE','VAPID','VAPOR','VAULT','VAUNT','VEGAN','VENOM','VERGE','VICAR','VIDEO','VIGOR',
+      'VINYL','VIOLA','VIPER','VIRAL','VIRUS','VISOR','VITAL','VIXEN','VOCAL','VODKA','VOGUE',
+      'VOICE','VOILA','VOMIT','VOTER','VOUCH','VOWEL','VYING','WACKY','WAFER','WAGER','WAGON',
+      'WAIST','WAIVE','WALTZ','WARTY','WASTE','WATCH','WATER','WAVER','WAXEN','WEARY','WEIGH',
+      'WEIRD','WELCH','WELSH','WHACK','WHALE','WHARF','WHEAT','WHELP','WHILE','WHINE','WHINY',
+      'WHIRL','WHISK','WHITE','WHOLE','WHOSE','WIDEN','WIDER','WIDTH','WIELD','WIMPY','WINCE',
+      'WINCH','WINDY','WISER','WISPY','WITCH','WOKEN','WOMAN','WORDY','WORLD','WORSE','WORST',
+      'WORTH','WOULD','WOUND','WOVEN','WRACK','WRATH','WREAK','WRECK','WREST','WRING','WRIST',
+      'WRITE','WRONG','WROTE','WRUNG','YACHT','YEARN','YEAST','YIELD','YOUNG','YOUTH','ZEBRA',
+      'ZESTY','ZONAL'
+    ];
+
+    // Strict 5-unique-letter isograms (eliminates duplicate-letter badge ambiguity completely!)
+    const DICT_ISO = [...new Set(RAW_DICT_5)].filter(w => /^[A-Z]{5}$/.test(w) && new Set(w).size === 5);
+
+    const PRESETS = {
+      bread: {
+        words: ['BREAD','BREAK','CREAK','CREAM','STEAK','STEAD','TREAD','GREAT'],
+        bombs: ['D','R','T']
+      },
+      crane: {
+        words: ['CRANE','CRATE','TRACE','GRACE','GRATE','GRADE','TRADE','GLADE'],
+        bombs: ['C','D','T']
+      },
+      ghost: {
+        words: ['GHOST','SHORE','SHORT','SPORT','STORE','STORK','STORM','SWORN'],
+        bombs: ['E','H','M','R']
+      }
+    };
+
+    const state = {
+      words: [],         // [{ word, clue }]
+      alphabet: [],      // sorted active letters appearing on board
+      bombs: new Set(),  // true hidden bomb letters
+      kBombs: 3,
+      maxLives: 3,
+      livesLeft: 3,
+      playMode: 'sweep', // 'sweep' | 'scratch'
+      tool: 'safe',      // 'safe' | 'flag'
+      // Per-letter status:
+      // 'unknown' | 'safe' (confirmed safe) | 'bomb' (confirmed bomb) | 'flag' (user flag) | 'noteSafe' (scratchpad safe)
+      marks: new Map(),
+      hoveredLetter: null,
+      hintedWords: new Set(),
+      hintsUsed: 0,
+      mistakes: 0,
+      lastMsg: '',
+      lastTone: 'neutral', // 'neutral' | 'safe' | 'hit' | 'hint'
+      gameOver: false,
+      won: false,
+      lossReason: null,
+      difficultyLabel: 'Normal'
+    };
+
+    const $ = id => document.getElementById(id);
+    function togglePanel(id) { $(id).classList.toggle('hidden'); }
+
+    function shuffle(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function letterSig(w) { return [...w].sort().join(''); }
+
+    // Enumerate all combinations of size k from arr
+    function combinations(arr, k) {
+      const res = [];
+      const cur = [];
+      function bt(start) {
+        if (cur.length === k) { res.push([...cur]); return; }
+        for (let i = start; i <= arr.length - (k - cur.length); i++) {
+          cur.push(arr[i]);
+          bt(i + 1);
+          cur.pop();
+        }
+      }
+      bt(0);
+      return res;
+    }
+
+    // Exact solver: returns all bomb subsets of size k consistent with wordClues (capped at limit)
+    function findSolutions(wordClues, alphabet, k, limit = 2) {
+      const n = alphabet.length;
+      if (k > n) return [];
+      const idx = new Map(alphabet.map((ch, i) => [ch, i]));
+      const masks = wordClues.map(({ word, clue }) => {
+        let m = 0;
+        for (const ch of word) m |= (1 << idx.get(ch));
+        return { m, clue };
+      });
+
+      const solutions = [];
+      function popcount(x) {
+        let c = 0;
+        while (x) { x &= x - 1; c++; }
+        return c;
+      }
+      function bt(start, chosenCount, mask) {
+        if (solutions.length >= limit) return;
+        if (chosenCount === k) {
+          for (const { m, clue } of masks) {
+            if (popcount(m & mask) !== clue) return;
+          }
+          const sol = [];
+          for (let i = 0; i < n; i++) if (mask & (1 << i)) sol.push(alphabet[i]);
+          solutions.push(sol);
+          return;
+        }
+        const need = k - chosenCount;
+        for (let i = start; i <= n - need; i++) {
+          bt(i + 1, chosenCount + 1, mask | (1 << i));
+          if (solutions.length >= limit) return;
+        }
+      }
+      bt(0, 0, 0);
+      return solutions;
+    }
+
+    // Human step-by-step deduction solver (single-word rules + pairwise diffs + global K)
+    // Given current known safe/bomb sets, returns the next crisp human deduction or null
+    function findHumanStep(wordClues, alphabet, kTotal, knownSafe, knownBomb) {
+      const unknownAll = alphabet.filter(ch => !knownSafe.has(ch) && !knownBomb.has(ch));
+      if (unknownAll.length === 0) return null;
+
+      const remGlobal = kTotal - knownBomb.size;
+      if (remGlobal === 0) {
+        return {
+          type: 'global',
+          safe: unknownAll,
+          bombs: [],
+          words: [],
+          msg: `All <strong>${kTotal}</strong> bombs are accounted for → remaining letter${unknownAll.length > 1 ? 's' : ''} (<strong>${unknownAll.join(', ')}</strong>) must be <strong>Safe</strong>!`
+        };
+      }
+      if (remGlobal === unknownAll.length) {
+        return {
+          type: 'global',
+          safe: [],
+          bombs: unknownAll,
+          words: [],
+          msg: `Only <strong>${unknownAll.length}</strong> unknown letter${unknownAll.length > 1 ? 's' : ''} left and <strong>${remGlobal}</strong> bomb${remGlobal > 1 ? 's' : ''} left → <strong>${unknownAll.join(', ')}</strong> must be <strong>Bomb${unknownAll.length > 1 ? 's' : ''}</strong>!`
+        };
+      }
+
+      // Compute per-word remaining unknowns & remaining bombs
+      const rows = wordClues.map(({ word, clue }) => {
+        const unk = [];
+        let bCount = 0;
+        for (const ch of word) {
+          if (knownBomb.has(ch)) bCount++;
+          else if (!knownSafe.has(ch)) unk.push(ch);
+        }
+        return { word, clue, unk, unkSet: new Set(unk), rem: clue - bCount };
+      });
+
+      // Rule 1: Single word completely forced
+      for (const r of rows) {
+        if (r.unk.length === 0) continue;
+        if (r.rem === 0) {
+          return {
+            type: 'single',
+            safe: r.unk,
+            bombs: [],
+            words: [r.word],
+            msg: `Look at <strong>${r.word} [${r.clue}]</strong>: its bomb${r.clue === 1 ? '' : 's'} are already accounted for → <strong>${r.unk.join(', ')}</strong> must be <strong>Safe</strong>.`
+          };
+        }
+        if (r.rem === r.unk.length) {
+          return {
+            type: 'single',
+            safe: [],
+            bombs: r.unk,
+            words: [r.word],
+            msg: `Look at <strong>${r.word} [${r.clue}]</strong>: it needs <strong>${r.rem}</strong> more bomb${r.rem === 1 ? '' : 's'} and only has <strong>${r.unk.join(', ')}</strong> left → all <strong>Bomb</strong>!`
+          };
+        }
+      }
+
+      // Rule 2: Pairwise word difference (prefer smallest difference for cleanest human "aha!")
+      let bestPair = null;
+      for (let i = 0; i < rows.length; i++) {
+        for (let j = i + 1; j < rows.length; j++) {
+          const r1 = rows[i], r2 = rows[j];
+          if (r1.unk.length === 0 || r2.unk.length === 0) continue;
+          const aOnly = r1.unk.filter(ch => !r2.unkSet.has(ch));
+          const bOnly = r2.unk.filter(ch => !r1.unkSet.has(ch));
+          if (aOnly.length === 0 && bOnly.length === 0) continue;
+
+          const diffSize = aOnly.length + bOnly.length;
+          if (r1.rem - r2.rem === aOnly.length && (aOnly.length > 0 || bOnly.length > 0)) {
+            if (!bestPair || diffSize < bestPair.diffSize) {
+              bestPair = { diffSize, high: r1, low: r2, bombs: aOnly, safe: bOnly };
+            }
+          } else if (r2.rem - r1.rem === bOnly.length && (aOnly.length > 0 || bOnly.length > 0)) {
+            if (!bestPair || diffSize < bestPair.diffSize) {
+              bestPair = { diffSize, high: r2, low: r1, bombs: bOnly, safe: aOnly };
+            }
+          }
+        }
+      }
+
+      if (bestPair) {
+        const { high, low, bombs, safe } = bestPair;
+        const parts = [];
+        if (bombs.length) parts.push(`<strong>${bombs.join(', ')}</strong> ${bombs.length === 1 ? 'is a' : 'are'} <strong>💣 Bomb</strong>`);
+        if (safe.length) parts.push(`<strong>${safe.join(', ')}</strong> ${safe.length === 1 ? 'is' : 'are'} <strong>✓ Safe</strong>`);
+        return {
+          type: 'pair',
+          safe,
+          bombs,
+          words: [high.word, low.word],
+          msg: `Compare <strong>${high.word} [${high.clue}]</strong> and <strong>${low.word} [${low.clue}]</strong>: ${parts.join(' and ')}!`
+        };
+      }
+
+      return null;
+    }
+
+    function isHumanSolvable(wordClues, alphabet, kTotal) {
+      const safe = new Set();
+      const bomb = new Set();
+      let steps = 0;
+      let usedPair = false;
+      while (safe.size + bomb.size < alphabet.length) {
+        const step = findHumanStep(wordClues, alphabet, kTotal, safe, bomb);
+        if (!step) return { solvable: false, steps, usedPair };
+        if (step.type === 'pair') usedPair = true;
+        for (const ch of step.safe) safe.add(ch);
+        for (const ch of step.bombs) bomb.add(ch);
+        steps++;
+      }
+      return { solvable: bomb.size === kTotal, steps, usedPair };
+    }
+
+    function generatePuzzle(wordCount, kBombs, diff) {
+      const vowels = ['A','E','I','O','U'];
+      const cons = ['R','S','T','L','N','C','P','D','M','B','H','G','K','F','W'];
+      const targetAlphaSize = wordCount >= 10 ? 11 : wordCount >= 8 ? 10 : 9;
+
+      let fallback = null;
+
+      for (let attempt = 0; attempt < 260; attempt++) {
+        // Pick a tight active alphabet so words overlap richly
+        const nVowels = targetAlphaSize >= 10 ? 3 : (Math.random() < 0.7 ? 3 : 2);
+        const alphaPool = new Set([
+          ...shuffle(vowels).slice(0, nVowels),
+          ...shuffle(cons).slice(0, targetAlphaSize - nVowels)
+        ]);
+
+        const candidates = DICT_ISO.filter(w => [...w].every(ch => alphaPool.has(ch)));
+        if (candidates.length < wordCount + 2) continue;
+
+        // Pick wordCount words with unique letter signatures
+        const seenSig = new Set();
+        const picked = [];
+        for (const w of shuffle(candidates)) {
+          const s = letterSig(w);
+          if (seenSig.has(s)) continue;
+          seenSig.add(s);
+          picked.push(w);
+          if (picked.length === wordCount) break;
+        }
+        if (picked.length < wordCount) continue;
+
+        const alphabet = [...new Set(picked.join(''))].sort();
+        if (alphabet.length < kBombs + 3 || alphabet.length > 13) continue;
+
+        // Try several random bomb sets on this tight word set
+        for (let bTry = 0; bTry < 14; bTry++) {
+          const bombArr = shuffle(alphabet).slice(0, kBombs);
+          const bombSet = new Set(bombArr);
+          const wordClues = picked.map(word => ({
+            word,
+            clue: [...word].filter(ch => bombSet.has(ch)).length
+          }));
+
+          const zeroCount = wordClues.filter(x => x.clue === 0).length;
+          const maxClue = Math.max(...wordClues.map(x => x.clue));
+          if (maxClue < Math.min(2, kBombs)) continue;
+
+          // Difficulty filters on 0-clues
+          if (diff === 'normal' && zeroCount > 0) continue;
+          if (diff === 'hard' && zeroCount > 0) continue;
+          if (diff === 'easy' && zeroCount > 2) continue;
+
+          // Must have a UNIQUE exact solution
+          const sols = findSolutions(wordClues, alphabet, kBombs, 2);
+          if (sols.length !== 1) continue;
+
+          const human = isHumanSolvable(wordClues, alphabet, kBombs);
+
+          if (!fallback) fallback = { wordClues, alphabet, bombs: bombArr };
+
+          if (diff === 'easy') {
+            if (human.solvable && zeroCount >= 1) {
+              return { wordClues: wordClues.sort((a, b) => a.word.localeCompare(b.word)), alphabet, bombs: bombArr };
+            }
+          } else if (diff === 'normal') {
+            if (human.solvable && human.usedPair) {
+              return { wordClues: wordClues.sort((a, b) => a.word.localeCompare(b.word)), alphabet, bombs: bombArr };
+            }
+          } else {
+            // Hard: uniquely solvable, prefer deeper boards (not trivially 1-word-only)
+            if (!human.solvable || human.steps >= 5) {
+              return { wordClues: wordClues.sort((a, b) => a.word.localeCompare(b.word)), alphabet, bombs: bombArr };
+            }
+          }
+        }
+      }
+
+      if (fallback) {
+        fallback.wordClues.sort((a, b) => a.word.localeCompare(b.word));
+        return fallback;
+      }
+
+      // Guaranteed fallback preset
+      const p = PRESETS.bread;
+      const bombSet = new Set(p.bombs.slice(0, kBombs));
+      const wordClues = p.words.map(word => ({
+        word,
+        clue: [...word].filter(ch => bombSet.has(ch)).length
+      }));
+      return { wordClues, alphabet: [...new Set(p.words.join(''))].sort(), bombs: [...bombSet] };
+    }
+
+    function startNewGame(presetKey = null) {
+      const diff = $('optDiff').value;
+      const kBombs = parseInt($('optBombs').value, 10);
+      const wordCount = parseInt($('optWords').value, 10);
+      state.maxLives = parseInt($('optLives').value, 10);
+      state.livesLeft = state.maxLives;
+      state.playMode = $('optMode').value;
+      state.tool = 'safe';
+
+      let puzzle;
+      if (presetKey && PRESETS[presetKey]) {
+        const p = PRESETS[presetKey];
+        const bombSet = new Set(p.bombs);
+        puzzle = {
+          wordClues: p.words.map(word => ({
+            word,
+            clue: [...word].filter(ch => bombSet.has(ch)).length
+          })).sort((a, b) => a.word.localeCompare(b.word)),
+          alphabet: [...new Set(p.words.join(''))].sort(),
+          bombs: p.bombs
+        };
+        state.kBombs = p.bombs.length;
+        state.difficultyLabel = 'Preset';
+      } else {
+        state.kBombs = kBombs;
+        puzzle = generatePuzzle(wordCount, kBombs, diff);
+        state.difficultyLabel = diff === 'easy' ? 'Easy' : diff === 'hard' ? 'Hard' : 'Normal';
+      }
+
+      state.words = puzzle.wordClues;
+      state.alphabet = puzzle.alphabet;
+      state.bombs = new Set(puzzle.bombs);
+      state.marks = new Map(state.alphabet.map(ch => [ch, 'unknown']));
+      state.hoveredLetter = null;
+      state.hintedWords = new Set();
+      state.hintsUsed = 0;
+      state.mistakes = 0;
+      state.gameOver = false;
+      state.won = false;
+      state.lossReason = null;
+
+      state.lastTone = 'neutral';
+      state.lastMsg = state.playMode === 'sweep'
+        ? `Compare overlapping words to deduce the <strong>${state.kBombs} hidden 💣 bomb letters</strong>. Click to sweep safe, or right-click to flag.`
+        : `Scratchpad mode: mark letters <strong>Safe</strong> or <strong>🚩 Bomb</strong> freely, then click <strong>Defuse</strong> when all ${state.kBombs} bombs are flagged.`;
+
+      renderAll();
+    }
+
+    function shakeLives() {
+      const el = $('livesBadge');
+      el.classList.remove('animate-shake');
+      void el.offsetWidth;
+      el.classList.add('animate-shake');
+    }
+
+    function countMarkedBombs() {
+      let c = 0;
+      for (const v of state.marks.values()) if (v === 'flag' || v === 'bomb') c++;
+      return c;
+    }
+
+    function countConfirmedSafe() {
+      let c = 0;
+      for (const v of state.marks.values()) if (v === 'safe') c++;
+      return c;
+    }
+
+    function applyLetterAction(ch, forceFlag = false) {
+      if (state.gameOver || !state.marks.has(ch)) return;
+      state.hintedWords = new Set();
+
+      const cur = state.marks.get(ch);
+      const isFlagAction = forceFlag || state.tool === 'flag';
+
+      // Already permanently revealed letters cannot be modified
+      if (cur === 'safe' || cur === 'bomb') return;
+
+      if (isFlagAction) {
+        if (cur === 'flag') {
+          state.marks.set(ch, 'unknown');
+          state.lastTone = 'neutral';
+          state.lastMsg = `Removed flag from <strong>${ch}</strong>.`;
+        } else {
+          state.marks.set(ch, 'flag');
+          state.lastTone = 'neutral';
+          const flagged = countMarkedBombs();
+          state.lastMsg = flagged === state.kBombs
+            ? `Flagged <strong>${ch}</strong> as 🚩 Bomb (${flagged}/${state.kBombs}) — ready to click <strong>Defuse 💣</strong>!`
+            : `Flagged <strong>${ch}</strong> as 🚩 Bomb (${flagged}/${state.kBombs}).`;
+        }
+        renderAll();
+        return;
+      }
+
+      // Safe tool
+      if (state.playMode === 'scratch') {
+        state.marks.set(ch, cur === 'noteSafe' ? 'unknown' : 'noteSafe');
+        state.lastTone = 'neutral';
+        state.lastMsg = state.marks.get(ch) === 'noteSafe'
+          ? `Marked <strong>${ch}</strong> as safe note.`
+          : `Cleared note on <strong>${ch}</strong>.`;
+        renderAll();
+        return;
+      }
+
+      // Live Sweep mode: clicking a flagged letter in Safe mode does not accidentally detonate it
+      if (cur === 'flag') {
+        state.lastTone = 'neutral';
+        state.lastMsg = `<strong>${ch}</strong> is flagged 🚩 — right-click (or switch to Flag) to unflag it first.`;
+        renderAll();
+        return;
+      }
+
+      if (state.bombs.has(ch)) {
+        // Hit a Bomb!
+        state.marks.set(ch, 'bomb');
+        state.mistakes++;
+        if (state.maxLives > 0) state.livesLeft--;
+        state.lastTone = 'hit';
+        state.lastMsg = state.maxLives > 0
+          ? `<strong>💥 Boom (-1 ♥)!</strong> <strong>${ch}</strong> is a 💣 Bomb letter!`
+          : `<strong>💥 Boom!</strong> <strong>${ch}</strong> is a 💣 Bomb letter!`;
+
+        if (state.maxLives > 0 && state.livesLeft <= 0) {
+          finishGame(false, 'lives');
+        } else if (checkAllSafeSwept()) {
+          finishGame(true);
+        } else {
+          renderAll();
+        }
+        shakeLives();
+      } else {
+        // Safe sweep!
+        state.marks.set(ch, 'safe');
+        state.lastTone = 'safe';
+        const safeTotal = state.alphabet.length - state.kBombs;
+        const safeNow = countConfirmedSafe();
+        state.lastMsg = `<strong>✓ ${ch} is Safe!</strong> (${safeNow}/${safeTotal} safe letters swept)`;
+        if (checkAllSafeSwept()) {
+          finishGame(true);
+        } else {
+          renderAll();
+        }
+      }
+    }
+
+    function checkAllSafeSwept() {
+      const safeTotal = state.alphabet.length - state.kBombs;
+      return countConfirmedSafe() >= safeTotal;
+    }
+
+    function defuseBombs() {
+      if (state.gameOver) return;
+      const marked = [...state.marks.entries()]
+        .filter(([, v]) => v === 'flag' || v === 'bomb')
+        .map(([k]) => k);
+      if (marked.length !== state.kBombs) return;
+
+      const allRight = marked.every(ch => state.bombs.has(ch));
+      if (allRight) {
+        finishGame(true);
+      } else {
+        state.mistakes++;
+        if (state.maxLives > 0) state.livesLeft--;
+        state.lastTone = 'hit';
+        const rightCount = marked.filter(ch => state.bombs.has(ch)).length;
+        state.lastMsg = state.maxLives > 0
+          ? `<strong>💥 Wrong defusal (-1 ♥)!</strong> Only ${rightCount} of your ${state.kBombs} flagged letters (${marked.join(', ')}) ${rightCount === 1 ? 'was' : 'were'} actually bombs.`
+          : `<strong>💥 Wrong defusal!</strong> Only ${rightCount} of your ${state.kBombs} flagged letters were actually bombs.`;
+
+        if (state.maxLives > 0 && state.livesLeft <= 0) {
+          finishGame(false, 'lives');
+        } else {
+          renderAll();
+        }
+        shakeLives();
+      }
+    }
+
+    function finishGame(won, reason = null) {
+      state.gameOver = true;
+      state.won = won;
+      state.lossReason = reason;
+      state.hintedWords = new Set();
+      // Reveal true board cleanly
+      for (const ch of state.alphabet) {
+        state.marks.set(ch, state.bombs.has(ch) ? 'bomb' : 'safe');
+      }
+      if (won) {
+        state.lastTone = 'safe';
+        state.lastMsg = `<strong>💣 Defused!</strong> You found all ${state.kBombs} bomb letters: <strong>${[...state.bombs].sort().join(', ')}</strong>.`;
+      } else {
+        state.lastTone = 'hit';
+        state.lastMsg = `<strong>💥 Out of hearts!</strong> The bomb letters were <strong>${[...state.bombs].sort().join(', ')}</strong>.`;
+      }
+      renderAll();
+    }
+
+    function showHint() {
+      if (state.gameOver) return;
+
+      // Build currently known truth (in Sweep mode: confirmed safe/bomb; in Scratch mode: user's marks only if consistent, else empty)
+      const knownSafe = new Set();
+      const knownBomb = new Set();
+      for (const [ch, v] of state.marks.entries()) {
+        if (v === 'safe') knownSafe.add(ch);
+        if (v === 'bomb') knownBomb.add(ch);
+      }
+
+      // First check if user has any wrong flag placed
+      const wrongFlags = [...state.marks.entries()]
+        .filter(([ch, v]) => v === 'flag' && !state.bombs.has(ch))
+        .map(([ch]) => ch);
+      if (wrongFlags.length > 0) {
+        state.hintsUsed++;
+        state.hintedWords = new Set();
+        state.lastTone = 'hint';
+        state.lastMsg = `<strong>💡 Hint:</strong> Double-check your flags — <strong>${wrongFlags[0]}</strong> is actually <strong>Safe</strong>, not a Bomb!`;
+        renderAll();
+        return;
+      }
+
+      // Also include user's correct flags so hint moves forward from where they are
+      for (const [ch, v] of state.marks.entries()) {
+        if (v === 'flag' && state.bombs.has(ch)) knownBomb.add(ch);
+        if (v === 'noteSafe' && !state.bombs.has(ch)) knownSafe.add(ch);
+      }
+
+      const step = findHumanStep(state.words, state.alphabet, state.kBombs, knownSafe, knownBomb);
+      state.hintsUsed++;
+      state.lastTone = 'hint';
+
+      if (step) {
+        state.hintedWords = new Set(step.words);
+        state.lastMsg = `<strong>💡 Hint:</strong> ${step.msg}`;
+      } else {
+        // Hard board deeper deduction fallback: pick one unrevealed letter
+        const unk = state.alphabet.filter(ch => !knownSafe.has(ch) && !knownBomb.has(ch));
+        const pick = unk.find(ch => !state.bombs.has(ch)) || unk[0];
+        state.hintedWords = new Set();
+        if (pick) {
+          state.lastMsg = `<strong>💡 Deep Hint:</strong> Combining all word totals with the ${state.kBombs}-bomb limit forces <strong>${pick}</strong> to be <strong>${state.bombs.has(pick) ? '💣 Bomb' : '✓ Safe'}</strong>.`;
+        }
+      }
+      renderAll();
+    }
+
+    function clearUnconfirmedMarks() {
+      if (state.gameOver) return;
+      for (const [ch, v] of state.marks.entries()) {
+        if (v === 'flag' || v === 'noteSafe') state.marks.set(ch, 'unknown');
+      }
+      state.hintedWords = new Set();
+      state.lastTone = 'neutral';
+      state.lastMsg = 'Cleared unconfirmed flags and notes.';
+      renderAll();
+    }
+
+    function getTileClass(status, isHovered) {
+      let cls = '';
+      if (status === 'safe') cls = 'tile-safe';
+      else if (status === 'noteSafe') cls = 'tile-note-safe';
+      else if (status === 'flag') cls = 'tile-flag';
+      else if (status === 'bomb') cls = 'tile-bomb';
+      else cls = 'tile-unknown';
+      if (isHovered && !state.gameOver) cls += ' tile-hover';
+      return cls;
+    }
+
+    function renderHeader() {
+      $('headerSub').textContent = `find ${state.kBombs} bomb letters · zero luck`;
+      const marked = countMarkedBombs();
+      $('bombCountBadge').textContent = `💣 ${marked} / ${state.kBombs}`;
+
+      if (state.maxLives === 0) {
+        $('livesBadge').innerHTML = `<span class="text-[var(--muted-foreground)]">∞ ♥</span>`;
+      } else {
+        let html = '';
+        for (let i = 0; i < state.maxLives; i++) {
+          html += i < state.livesLeft
+            ? `<span class="text-[var(--error)]">♥</span>`
+            : `<span class="text-[var(--muted-foreground)] opacity-30">♡</span>`;
+        }
+        $('livesBadge').innerHTML = html;
+      }
+    }
+
+    function renderStatus() {
+      const banner = $('statusBanner');
+      banner.classList.remove('tint-success', 'tint-error', 'tint-primary');
+      if (state.lastTone === 'safe') banner.classList.add('tint-success');
+      else if (state.lastTone === 'hit') banner.classList.add('tint-error');
+      else if (state.lastTone === 'hint') banner.classList.add('tint-primary');
+
+      $('statusMsg').innerHTML = state.lastMsg;
+      $('metaBadge').textContent = `${state.alphabet.length} letters · ${state.difficultyLabel}`;
+    }
+
+    function renderBoard() {
+      const board = $('wordBoard');
+      board.innerHTML = '';
+
+      for (const { word, clue } of state.words) {
+        let markedB = 0;
+        let unknownCount = 0;
+        for (const ch of word) {
+          const st = state.marks.get(ch);
+          if (st === 'bomb' || st === 'flag') markedB++;
+          else if (st === 'unknown') unknownCount++;
+        }
+
+        const isConflict = markedB > clue || (markedB + unknownCount < clue);
+        const isSatisfied = !isConflict && markedB === clue && unknownCount === 0;
+        const isHinted = state.hintedWords.has(word);
+
+        const card = document.createElement('div');
+        let cardCls = 'rounded-lg border px-3 py-2.5 flex items-center justify-between gap-2.5 transition-all bg-[var(--card)] ';
+        if (isHinted) cardCls += 'card-hinted';
+        else if (isConflict) cardCls += 'card-conflict';
+        else if (isSatisfied) cardCls += 'card-solved';
+        else cardCls += 'border-[var(--border)]';
+        card.className = cardCls;
+
+        // 5 Letter Tiles
+        const tilesWrap = document.createElement('div');
+        tilesWrap.className = 'flex items-center gap-1.5';
+
+        for (const ch of word) {
+          const st = state.marks.get(ch);
+          const isHov = state.hoveredLetter === ch;
+          const locked = state.gameOver || st === 'safe' || st === 'bomb';
+
+          const tile = document.createElement('button');
+          tile.type = 'button';
+          tile.dataset.letter = ch;
+          tile.className = `relative w-9 h-9 sm:w-10 sm:h-10 rounded-md border font-mono text-sm sm:text-base font-bold transition-all flex items-center justify-center ${getTileClass(st, isHov)} ${locked ? 'cursor-default' : 'cursor-pointer'}`;
+
+          const subMark = st === 'flag'
+            ? `<span class="absolute -top-1.5 -right-1 text-[10px] leading-none">🚩</span>`
+            : st === 'bomb'
+              ? `<span class="absolute -top-1.5 -right-1 text-[10px] leading-none">💣</span>`
+              : '';
+          tile.innerHTML = `<span>${ch}</span>${subMark}`;
+
+          tile.addEventListener('mouseenter', () => setHover(ch));
+          tile.addEventListener('mouseleave', () => clearHover(ch));
+          tile.addEventListener('click', () => applyLetterAction(ch, false));
+          tile.addEventListener('contextmenu', e => {
+            e.preventDefault();
+            applyLetterAction(ch, true);
+          });
+          tilesWrap.appendChild(tile);
+        }
+
+        // Clue Badge on right
+        const badgeWrap = document.createElement('div');
+        badgeWrap.className = 'flex items-center gap-1.5 shrink-0';
+
+        const badge = document.createElement('div');
+        let bCls = 'w-9 h-9 rounded-full border font-mono text-sm font-bold tabular-nums flex items-center justify-center transition-colors ';
+        if (isConflict) bCls += 'badge-warn';
+        else if (isSatisfied) bCls += 'badge-done';
+        else bCls += 'badge-normal';
+        badge.className = bCls;
+        badge.title = `${clue} bomb letter${clue === 1 ? '' : 's'} in ${word}`;
+        badge.textContent = isSatisfied ? `${clue}✓` : `${clue}`;
+
+        badgeWrap.appendChild(badge);
+        card.appendChild(tilesWrap);
+        card.appendChild(badgeWrap);
+        board.appendChild(card);
+      }
+    }
+
+    function renderTrayAndTools() {
+      // Tools
+      const safeBtn = $('toolSafe');
+      const flagBtn = $('toolFlag');
+      safeBtn.textContent = state.playMode === 'sweep' ? '✓ Sweep Safe' : '✓ Note Safe';
+      safeBtn.className = 'text-xs font-medium px-3 py-1.5 rounded-md border transition-colors cursor-pointer ' +
+        (state.tool === 'safe' ? 'tool-active-safe' : 'border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]');
+      flagBtn.className = 'text-xs font-medium px-3 py-1.5 rounded-md border transition-colors cursor-pointer ' +
+        (state.tool === 'flag' ? 'tool-active-flag' : 'border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]');
+
+      // Defuse button
+      const markedB = countMarkedBombs();
+      const defBtn = $('btnDefuse');
+      defBtn.textContent = `💣 Defuse (${markedB} / ${state.kBombs})`;
+      defBtn.disabled = state.gameOver || markedB !== state.kBombs;
+
+      // Active Letter Tray
+      const tray = $('letterTray');
+      tray.innerHTML = '';
+
+      for (const ch of state.alphabet) {
+        const st = state.marks.get(ch);
+        const isHov = state.hoveredLetter === ch;
+        const locked = state.gameOver || st === 'safe' || st === 'bomb';
+        const freq = state.words.filter(w => w.word.includes(ch)).length;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.letter = ch;
+        btn.className = `relative min-w-[44px] h-12 px-2 rounded-lg border font-mono transition-all flex flex-col items-center justify-center leading-tight ${getTileClass(st, isHov)} ${locked ? 'cursor-default' : 'cursor-pointer'}`;
+
+        const badge = st === 'flag' ? '🚩' : st === 'bomb' ? '💣' : st === 'safe' ? '✓' : st === 'noteSafe' ? '·' : `${freq}w`;
+        btn.innerHTML = `
+          <span class="text-sm font-bold">${ch}</span>
+          <span class="text-[10px] opacity-75">${badge}</span>
+        `;
+
+        btn.addEventListener('mouseenter', () => setHover(ch));
+        btn.addEventListener('mouseleave', () => clearHover(ch));
+        btn.addEventListener('click', () => applyLetterAction(ch, false));
+        btn.addEventListener('contextmenu', e => {
+          e.preventDefault();
+          applyLetterAction(ch, true);
+        });
+        tray.appendChild(btn);
+      }
+
+      const safeTotal = state.alphabet.length - state.kBombs;
+      $('progressText').textContent = state.playMode === 'sweep'
+        ? `Swept ${countConfirmedSafe()}/${safeTotal} safe`
+        : `${markedB}/${state.kBombs} flagged`;
+    }
+
+    // Lightweight hover sync across all matching tiles without full DOM rebuild
+    function setHover(ch) {
+      if (state.gameOver) return;
+      state.hoveredLetter = ch;
+      document.querySelectorAll('[data-letter]').forEach(el => {
+        el.classList.toggle('tile-hover', el.dataset.letter === ch);
+      });
+    }
+    function clearHover(ch) {
+      if (state.hoveredLetter !== ch) return;
+      state.hoveredLetter = null;
+      document.querySelectorAll('.tile-hover').forEach(el => el.classList.remove('tile-hover'));
+    }
+
+    function renderBanner() {
+      const banner = $('resultBanner');
+      if (!state.gameOver) { banner.classList.add('hidden'); return; }
+      banner.classList.remove('hidden', 'tint-success', 'tint-error');
+      const bombsStr = [...state.bombs].sort().join(' · ');
+      if (state.won) {
+        banner.classList.add('tint-success');
+        $('resultTitle').textContent = `💣 Board cleared! Bombs: ${bombsStr}`;
+        const parts = [];
+        if (state.maxLives > 0) parts.push(`${state.livesLeft}/${state.maxLives} ♥`);
+        else parts.push(`${state.mistakes} mistake${state.mistakes === 1 ? '' : 's'}`);
+        if (state.hintsUsed > 0) parts.push(`${state.hintsUsed} hint${state.hintsUsed === 1 ? '' : 's'}`);
+        else parts.push('no hints');
+        $('resultSub').textContent = `${state.difficultyLabel} · ${state.words.length} words · ${parts.join(' · ')}`;
+      } else {
+        banner.classList.add('tint-error');
+        $('resultTitle').textContent = '💥 Boom — out of hearts!';
+        $('resultSub').textContent = `The bomb letters were ${bombsStr}`;
+      }
+    }
+
+    function updatePeek() {
+      const el = $('peekReadout');
+      if ($('optPeek').checked) {
+        el.textContent = `💣 ${[...state.bombs].sort().join(', ')}`;
+        el.classList.remove('hidden');
+      } else {
+        el.classList.add('hidden');
+      }
+    }
+
+    function renderAll() {
+      renderHeader();
+      renderStatus();
+      renderBoard();
+      renderTrayAndTools();
+      renderBanner();
+      updatePeek();
+    }
+
+    function buildShareText() {
+      const hearts = state.maxLives > 0
+        ? '♥'.repeat(Math.max(0, state.livesLeft)) + '♡'.repeat(Math.max(0, state.maxLives - state.livesLeft))
+        : `${state.mistakes} err`;
+      const status = state.won ? '💣 Defused' : '💥 Boom';
+      const clues = state.words.map(w => `[${w.clue}]`).join(' ');
+      return [
+        `Letter Minesweeper (${state.difficultyLabel}, ${state.kBombs}💣) ${status} ${hearts}`,
+        clues
+      ].join('\n');
+    }
+
+    // Keyboard shortcuts: A–Z acts on active letter (Shift+letter flags), Space toggles tool
+    window.addEventListener('keydown', e => {
+      if (state.gameOver || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+      if (/^[a-zA-Z]$/.test(e.key)) {
+        const ch = e.key.toUpperCase();
+        if (state.marks.has(ch)) {
+          applyLetterAction(ch, e.shiftKey);
+        }
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        state.tool = state.tool === 'safe' ? 'flag' : 'safe';
+        renderTrayAndTools();
+      } else if (e.key === 'Enter' && countMarkedBombs() === state.kBombs) {
+        e.preventDefault();
+        defuseBombs();
+      }
+    });
+
+    // Events
+    $('btnNew').addEventListener('click', () => startNewGame());
+    $('btnPlayAgain').addEventListener('click', () => startNewGame());
+    $('btnHelp').addEventListener('click', () => togglePanel('helpPanel'));
+    $('btnSettings').addEventListener('click', () => togglePanel('settingsPanel'));
+    $('btnHint').addEventListener('click', showHint);
+    $('btnClearMarks').addEventListener('click', clearUnconfirmedMarks);
+    $('btnDefuse').addEventListener('click', defuseBombs);
+    $('optPeek').addEventListener('change', updatePeek);
+
+    $('toolSafe').addEventListener('click', () => { state.tool = 'safe'; renderTrayAndTools(); });
+    $('toolFlag').addEventListener('click', () => { state.tool = 'flag'; renderTrayAndTools(); });
+
+    $('optDiff').addEventListener('change', () => startNewGame());
+    $('optBombs').addEventListener('change', () => startNewGame());
+    $('optWords').addEventListener('change', () => startNewGame());
+    $('optLives').addEventListener('change', () => startNewGame());
+    $('optMode').addEventListener('change', () => startNewGame());
+
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => startNewGame(btn.dataset.preset));
+    });
+
+    $('btnShare').addEventListener('click', async () => {
+      const txt = buildShareText();
+      try {
+        await navigator.clipboard.writeText(txt);
+        $('btnShare').textContent = 'Copied!';
+        setTimeout(() => { $('btnShare').textContent = 'Copy result'; }, 1400);
+      } catch {
+        prompt('Copy result:', txt);
+      }
+    });
+
+    startNewGame();
+  </script>
+</body>
+</html>
