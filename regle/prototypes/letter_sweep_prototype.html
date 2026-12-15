@@ -1,0 +1,1029 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Letter Sweep — Casual Bomb-Word Prototype</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #f8fafc;
+      --card: #ffffff;
+      --content: #f1f5f9;
+      --foreground: #0f172a;
+      --muted-foreground: #64748b;
+      --placeholder: #94a3b8;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --success: #16a34a;
+      --warning: #d97706;
+      --error: #dc2626;
+      --code-foreground: #0f172a;
+      --link: #2563eb;
+      --chart-1: #2563eb;
+      --chart-2: #7c3aed;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0b0f17;
+        --card: #131926;
+        --content: #1a2233;
+        --foreground: #f1f5f9;
+        --muted-foreground: #94a3b8;
+        --placeholder: #64748b;
+        --border: #263044;
+        --primary: #60a5fa;
+        --primary-foreground: #0b0f17;
+        --success: #4ade80;
+        --warning: #fbbf24;
+        --error: #f87171;
+        --code-foreground: #e2e8f0;
+        --link: #60a5fa;
+        --chart-1: #60a5fa;
+        --chart-2: #a78bfa;
+      }
+    }
+
+    .tint-success {
+      background-color: color-mix(in srgb, var(--success) 14%, transparent);
+      border-color: color-mix(in srgb, var(--success) 45%, transparent);
+    }
+    .tint-error {
+      background-color: color-mix(in srgb, var(--error) 12%, transparent);
+      border-color: color-mix(in srgb, var(--error) 45%, transparent);
+    }
+    .tint-warning {
+      background-color: color-mix(in srgb, var(--warning) 14%, transparent);
+      border-color: color-mix(in srgb, var(--warning) 45%, transparent);
+    }
+    .tint-preview {
+      background-color: color-mix(in srgb, var(--primary) 11%, var(--card));
+      border-color: color-mix(in srgb, var(--primary) 55%, transparent);
+    }
+    .mark-letter {
+      background-color: color-mix(in srgb, var(--primary) 28%, transparent);
+      color: var(--foreground);
+      border-radius: 2px;
+    }
+    .pill-safe {
+      background-color: color-mix(in srgb, var(--success) 18%, transparent);
+      color: var(--success);
+    }
+    .pill-hit {
+      background-color: color-mix(in srgb, var(--error) 18%, transparent);
+      color: var(--error);
+    }
+    .pill-warn {
+      background-color: color-mix(in srgb, var(--warning) 20%, transparent);
+      color: var(--warning);
+    }
+    .pill-miss {
+      background-color: color-mix(in srgb, var(--muted-foreground) 12%, transparent);
+      color: var(--muted-foreground);
+    }
+    .card-flipped {
+      opacity: 0.24;
+      transform: scale(0.97);
+    }
+    .key-dead {
+      opacity: 0.22;
+    }
+    .key-selected {
+      border-color: var(--primary);
+      background-color: color-mix(in srgb, var(--primary) 18%, var(--card));
+    }
+    .key-safe {
+      background-color: color-mix(in srgb, var(--success) 14%, transparent);
+      border-color: color-mix(in srgb, var(--success) 40%, transparent);
+      color: var(--success);
+      opacity: 0.55;
+      text-decoration: line-through;
+    }
+    .key-bomb {
+      background-color: color-mix(in srgb, var(--error) 16%, transparent);
+      border-color: color-mix(in srgb, var(--error) 45%, transparent);
+      color: var(--error);
+      opacity: 0.8;
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.93); opacity: 0.5; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-3px); }
+      75% { transform: translateX(3px); }
+    }
+    .animate-pop { animation: popIn 0.18s ease-out; }
+    .animate-shake { animation: shake 0.24s ease-in-out; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen">
+  <div class="max-w-3xl mx-auto px-4 py-5 space-y-4">
+
+    <!-- Header -->
+    <header class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--border)]">
+      <div class="flex items-baseline gap-2.5">
+        <h1 class="text-lg font-semibold tracking-tight">Letter Sweep</h1>
+        <span class="text-xs text-[var(--muted-foreground)] font-mono">find the bomb · save your ♥</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <span id="turnBadge" class="text-xs font-mono tabular-nums px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]">
+          Turn 0 / 5
+        </span>
+        <span id="livesBadge" class="text-xs font-mono px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]" title="Hearts remaining">
+          ♥♥♥
+        </span>
+        <button id="btnHelp" type="button" title="How to play"
+          class="text-xs px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors cursor-pointer">
+          ?
+        </button>
+        <button id="btnSettings" type="button" title="Playtest settings & debug"
+          class="text-xs px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors cursor-pointer">
+          Test
+        </button>
+        <button id="btnNew" type="button"
+          class="text-xs font-medium px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity cursor-pointer">
+          New
+        </button>
+      </div>
+    </header>
+
+    <!-- Help Panel -->
+    <section id="helpPanel" class="hidden rounded-lg border border-[var(--border)] bg-[var(--card)] p-3.5 text-xs space-y-2">
+      <div class="flex items-center justify-between">
+        <h2 class="font-semibold">How to play</h2>
+        <button type="button" onclick="togglePanel('helpPanel')" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Close</button>
+      </div>
+      <p class="text-[var(--muted-foreground)] leading-relaxed">
+        One word on the board is the hidden <strong>Bomb (💣)</strong>. Your goal is to flip down every other word until only the Bomb is left, before you run out of <strong>turns</strong> or <strong>hearts (♥)</strong>.
+      </p>
+      <ul class="list-disc pl-4 space-y-1 text-[var(--muted-foreground)]">
+        <li><strong>Tap a letter NOT in the Bomb (Safe ✓):</strong> Free! Every upright word <em>with</em> that letter flips down.</li>
+        <li><strong>Tap a letter IN the Bomb (Hit 💥):</strong> Costs <strong>1 ♥</strong>, and every upright word <em>without</em> that letter flips down.</li>
+        <li><strong>Call the Bomb directly:</strong> Click any upright word card to defuse it — instant win if right, <strong>-1 ♥</strong> if wrong.</li>
+      </ul>
+    </section>
+
+    <!-- Test Settings Panel -->
+    <section id="settingsPanel" class="hidden rounded-lg border border-[var(--border)] bg-[var(--card)] p-3.5 text-xs space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="font-semibold">Playtest Settings &amp; Debug</h2>
+        <button type="button" onclick="togglePanel('settingsPanel')" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Close</button>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <label class="space-y-1 block">
+          <span class="text-[var(--muted-foreground)]">Hearts (♥)</span>
+          <select id="optLives" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] font-mono">
+            <option value="2">2 hearts (hard)</option>
+            <option value="3" selected>3 hearts</option>
+            <option value="4">4 hearts (chill)</option>
+          </select>
+        </label>
+        <label class="space-y-1 block">
+          <span class="text-[var(--muted-foreground)]">Max turns</span>
+          <select id="optMaxTurns" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] font-mono">
+            <option value="4">4 turns</option>
+            <option value="5" selected>5 turns</option>
+            <option value="6">6 turns</option>
+            <option value="7">7 turns</option>
+            <option value="0">Unlimited</option>
+          </select>
+        </label>
+        <label class="space-y-1 block">
+          <span class="text-[var(--muted-foreground)]">Board size</span>
+          <select id="optBoardSize" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] font-mono">
+            <option value="12">12 words</option>
+            <option value="16" selected>16 words</option>
+            <option value="20">20 words</option>
+            <option value="24">24 words</option>
+          </select>
+        </label>
+        <label class="space-y-1 block">
+          <span class="text-[var(--muted-foreground)]">Board style</span>
+          <select id="optBoardStyle" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] font-mono">
+            <option value="shared" selected>Shared alphabet</option>
+            <option value="mesh">Dense mesh</option>
+            <option value="random">Random</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2 pt-2 border-t border-[var(--border)]">
+        <label class="flex items-center gap-1.5 cursor-pointer select-none">
+          <input id="optLivePreview" type="checkbox" checked class="accent-[var(--primary)]" />
+          <span class="text-[var(--muted-foreground)]">Live hover odds preview</span>
+        </label>
+        <label class="flex items-center gap-1.5 cursor-pointer select-none">
+          <input id="optPeek" type="checkbox" class="accent-[var(--primary)]" />
+          <span class="text-[var(--muted-foreground)]">Peek bomb</span>
+        </label>
+        <span id="peekReadout" class="hidden font-mono font-semibold tracking-wider text-[var(--error)]"></span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[var(--border)]">
+        <span class="text-[var(--muted-foreground)] mr-1">Presets:</span>
+        <button type="button" data-preset="shared11" class="preset-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] font-mono cursor-pointer">5L: 11-letter pool</button>
+        <button type="button" data-preset="ck" class="preset-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] font-mono cursor-pointer">5L: -CK mesh</button>
+        <button type="button" data-preset="ea" class="preset-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] font-mono cursor-pointer">5L: -EA- mesh</button>
+        <button type="button" data-preset="ghosts" class="preset-btn px-2 py-1 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] font-mono cursor-pointer">6L: GHOSTS cluster</button>
+      </div>
+    </section>
+
+    <!-- Status / Action Toast Bar -->
+    <section id="statusBanner" class="rounded-lg border border-[var(--border)] bg-[var(--card)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs transition-colors">
+      <div id="statusMsg" class="text-[var(--foreground)] leading-snug">
+        One word below is the hidden <strong>💣 Bomb</strong>. Tap a letter to flip down safe words — don't run out of turns or ♥!
+      </div>
+      <span id="remainBadge" class="font-mono font-semibold tabular-nums text-[var(--muted-foreground)] shrink-0">
+        16 upright
+      </span>
+    </section>
+
+    <!-- End-of-game Banner -->
+    <section id="resultBanner" class="hidden rounded-lg border p-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="space-y-0.5">
+        <div id="resultTitle" class="text-sm font-semibold"></div>
+        <div id="resultSub" class="text-xs text-[var(--muted-foreground)] font-mono"></div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btnShare" type="button"
+          class="text-xs px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors cursor-pointer">
+          Copy result
+        </button>
+        <button id="btnPlayAgain" type="button"
+          class="text-xs font-medium px-3 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity cursor-pointer">
+          Play again
+        </button>
+      </div>
+    </section>
+
+    <!-- Visible Word Board -->
+    <section class="space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+        <span class="font-medium">Word Board</span>
+        <span>Click an upright word to call it as the Bomb (-1 ♥ if wrong)</span>
+      </div>
+      <div id="wordBoard" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+    </section>
+
+    <!-- Preview Odds + QWERTY Keyboard -->
+    <section class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3.5 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2 min-h-[24px] text-xs">
+        <div id="previewPrompt" class="text-[var(--muted-foreground)]">
+          Hover a letter (or type A–Z + Enter) to see the safe vs. hit odds.
+        </div>
+        <div id="previewStats" class="hidden flex flex-wrap items-center gap-2 font-mono">
+          <span id="previewLetter" class="px-1.5 py-0.5 rounded bg-[var(--content)] border border-[var(--border)] font-bold text-[var(--foreground)]"></span>
+          <span id="previewSafe" class="px-1.5 py-0.5 rounded font-semibold pill-safe"></span>
+          <span id="previewHit" class="px-1.5 py-0.5 rounded font-semibold pill-hit"></span>
+        </div>
+      </div>
+
+      <div id="keyboard" class="space-y-1.5 select-none"></div>
+    </section>
+
+    <!-- Move History -->
+    <section class="rounded-lg border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+      <div class="flex items-center justify-between px-3.5 py-2 border-b border-[var(--border)] bg-[var(--content)] text-xs text-[var(--muted-foreground)]">
+        <span class="font-medium">History</span>
+        <span id="histCount" class="font-mono">0 moves</span>
+      </div>
+      <div id="historyEmpty" class="px-3.5 py-4 text-center text-xs text-[var(--muted-foreground)]">
+        Tap a letter above to take your first turn.
+      </div>
+      <div id="historyList" class="hidden px-3.5 py-2.5 flex flex-wrap gap-1.5"></div>
+    </section>
+
+  </div>
+
+  <script>
+    const DICT_5 = [
+      'APPLE','ARROW','BADGE','BAKER','BEACH','BEARD','BEAST','BENCH','BERRY','BIRTH',
+      'BLACK','BLADE','BLAME','BLANK','BLAST','BLAZE','BLEED','BLEND','BLESS','BLIND',
+      'BLINK','BLISS','BLOCK','BLOOM','BOARD','BOAST','BOUND','BRAIN','BRAKE','BRAND',
+      'BRASS','BRAVE','BREAD','BREAK','BREED','BRICK','BRIDE','BRIEF','BRING','BRINK',
+      'BRISK','BROAD','BROKE','BROOK','BROOM','BROWN','BRUSH','BUILD','BUILT','BUNCH',
+      'BURST','CABIN','CABLE','CAMEL','CANDY','CANOE','CARGO','CARRY','CARVE','CATCH',
+      'CAUSE','CEDAR','CHAIN','CHAIR','CHALK','CHAMP','CHANT','CHAOS','CHARM','CHART',
+      'CHASE','CHEAP','CHEAT','CHECK','CHEEK','CHEER','CHESS','CHEST','CHICK','CHIEF',
+      'CHILD','CHILL','CHIMP','CHIRP','CHOIR','CHOKE','CHORD','CHORE','CHOSE','CHUNK',
+      'CIDER','CIGAR','CIVIC','CIVIL','CLAIM','CLAMP','CLASH','CLASP','CLASS','CLEAN',
+      'CLEAR','CLERK','CLICK','CLIFF','CLIMB','CLING','CLOAK','CLOCK','CLONE','CLOSE',
+      'CLOTH','CLOUD','CLOUT','CLOVE','CLOWN','CLUMP','COACH','COAST','COBRA','COCOA',
+      'COLOR','COMET','COMIC','CORAL','COUCH','COUGH','COUNT','COURT','COVER','CRAFT',
+      'CRAMP','CRANE','CRANK','CRASH','CRASS','CRATE','CRAVE','CRAWL','CRAZE','CRAZY',
+      'CREAK','CREAM','CREED','CREEK','CREEP','CREPE','CREST','CRIME','CRIMP','CRISP',
+      'CROAK','CRONE','CROOK','CROSS','CROWD','CROWN','CRUDE','CRUEL','CRUMB','CRUSH',
+      'CRUST','CRYPT','CURRY','CURSE','CURVE','CYCLE','DAILY','DAIRY','DAISY','DANCE',
+      'DEALT','DEATH','DEBIT','DEBUG','DEBUT','DECAY','DECOR','DECOY','DELAY','DELTA',
+      'DEMON','DENIM','DENSE','DEPOT','DEPTH','DERBY','DEVIL','DIARY','DIGIT','DINER',
+      'DIRTY','DISCO','DITCH','DIVER','DIZZY','DODGE','DONOR','DONUT','DOUBT','DOUGH',
+      'DOZEN','DRAFT','DRAIN','DRAKE','DRAMA','DRANK','DRAPE','DREAD','DREAM','DRESS',
+      'DRIED','DRIFT','DRILL','DRINK','DRIVE','DRONE','DROOL','DROOP','DROVE','DROWN',
+      'DRUID','DRUNK','DRYER','DUMMY','DUSKY','DUSTY','DWARF','DWELL','EAGER','EAGLE',
+      'EARLY','EARTH','EASEL','EATEN','EBONY','EERIE','EIGHT','ELBOW','ELDER','ELECT',
+      'ELITE','ELOPE','ELUDE','EMAIL','EMBED','EMBER','EMPTY','ENEMY','ENJOY','ENTER',
+      'ENTRY','ENVOY','EPOCH','EQUAL','EQUIP','ERASE','ERECT','ERODE','ERROR','ERUPT',
+      'ESSAY','ETHER','ETHIC','EVADE','EVENT','EVERY','EXACT','EXALT','EXCEL','EXERT',
+      'EXILE','EXIST','EXTRA','FABLE','FACET','FAINT','FAIRY','FAITH','FALSE','FANCY',
+      'FARCE','FATAL','FAULT','FAUNA','FAVOR','FEAST','FEIGN','FELON','FENCE','FERAL',
+      'FERRY','FETCH','FEVER','FEWER','FIBER','FIELD','FIEND','FIERY','FIFTH','FIFTY',
+      'FIGHT','FILTH','FINAL','FINCH','FINER','FIRST','FIXER','FIZZY','FJORD','FLAIR',
+      'FLAKE','FLAKY','FLAME','FLANK','FLARE','FLASH','FLASK','FLEET','FLESH','FLICK',
+      'FLIER','FLING','FLINT','FLIRT','FLOAT','FLOCK','FLOOD','FLOOR','FLORA','FLOSS',
+      'FLOUR','FLOUT','FLUFF','FLUID','FLUKE','FLUME','FLUNG','FLUSH','FLUTE','FOAMY',
+      'FOCAL','FOCUS','FOGGY','FOLLY','FORCE','FORGE','FORGO','FORTE','FORTH','FORTY',
+      'FORUM','FOUND','FOYER','FRAIL','FRAME','FRANK','FRAUD','FREAK','FRESH','FRIAR',
+      'FRIED','FRILL','FRISK','FROCK','FRONT','FROST','FROTH','FROWN','FROZE','FRUIT',
+      'FUDGE','FULLY','FUNGI','FUNKY','FUNNY','FURRY','FUSSY','FUZZY','GAMER','GAMMA',
+      'GAUGE','GAUNT','GAUZE','GAVEL','GECKO','GEEKY','GEESE','GENIE','GENRE','GHOST',
+      'GHOUL','GIANT','GIDDY','GIVEN','GIVER','GLADE','GLAND','GLARE','GLASS','GLAZE',
+      'GLEAM','GLEAN','GLIDE','GLINT','GLOAT','GLOBE','GLOOM','GLORY','GLOSS','GLOVE',
+      'GLYPH','GNOME','GOING','GOLEM','GOOSE','GORGE','GOURD','GRACE','GRADE','GRAFT',
+      'GRAIL','GRAIN','GRAND','GRANT','GRAPE','GRAPH','GRASP','GRASS','GRATE','GRAVE',
+      'GRAVY','GRAZE','GREAT','GREED','GREEN','GREET','GRIEF','GRILL','GRIME','GRIMY',
+      'GRIND','GRIPE','GROAN','GROIN','GROOM','GROPE','GROSS','GROUP','GROUT','GROVE',
+      'GROWL','GROWN','GRUEL','GRUFF','GRUNT','GUARD','GUAVA','GUESS','GUEST','GUIDE',
+      'GUILD','GUILT','GUISE','GULCH','GULLY','GUMMY','GUSTO','GUSTY','HABIT','HAIRY',
+      'HALVE','HANDY','HAPPY','HARDY','HARSH','HASTE','HASTY','HATCH','HAUNT','HAVEN',
+      'HAVOC','HAZEL','HEARD','HEART','HEATH','HEAVE','HEAVY','HEDGE','HEFTY','HEIST',
+      'HELIX','HELLO','HENCE','HERON','HINGE','HIPPO','HITCH','HOARD','HOBBY','HOIST',
+      'HOLLY','HOMER','HONEY','HONOR','HORDE','HORSE','HOTEL','HOUND','HOUSE','HOVER',
+      'HUMAN','HUMID','HUMOR','HUNCH','HURRY','HUSKY','HUTCH','HYENA','HYPER','ICING',
+      'IDEAL','IDIOM','IDIOT','IDLER','IGLOO','IMAGE','IMPLY','INDEX','INEPT','INERT',
+      'INFER','INGOT','INLET','INNER','INPUT','INTRO','IRATE','IRONY','ISLET','ISSUE',
+      'ITCHY','IVORY','JAUNT','JAZZY','JELLY','JERKY','JETTY','JEWEL','JIFFY','JOINT',
+      'JOKER','JOLLY','JOUST','JUDGE','JUICE','JUICY','JUMBO','JUMPY','JUROR','KARMA',
+      'KAYAK','KEBAB','KHAKI','KIOSK','KITTY','KNACK','KNEAD','KNEEL','KNELT','KNIFE',
+      'KNOCK','KNOLL','KNOWN','KOALA','LABEL','LABOR','LADEN','LADLE','LAGER','LANCE',
+      'LANKY','LAPEL','LAPSE','LARGE','LARVA','LASSO','LATCH','LATER','LATHE','LATTE',
+      'LAUGH','LAYER','LEACH','LEAFY','LEAKY','LEAPT','LEARN','LEASE','LEASH','LEAST',
+      'LEAVE','LEDGE','LEECH','LEGAL','LEMON','LEMUR','LEVEL','LEVER','LIGHT','LILAC',
+      'LIMBO','LIMIT','LINEN','LINER','LINGO','LIVER','LIVID','LLAMA','LOATH','LOBBY',
+      'LOCAL','LOCUS','LODGE','LOFTY','LOGIC','LOGIN','LOOPY','LOOSE','LORRY','LOSER',
+      'LOUSE','LOVER','LOWER','LOYAL','LUCID','LUCKY','LUMEN','LUMPY','LUNAR','LUNCH',
+      'LUNGE','LURCH','LURID','LUSTY','LYING','LYMPH','LYRIC','MACAW','MACHO','MACRO',
+      'MADAM','MAGIC','MAGMA','MAIZE','MAJOR','MAKER','MAMBO','MANGA','MANGO','MANIA',
+      'MANIC','MANLY','MANOR','MAPLE','MARCH','MARRY','MARSH','MASON','MATCH','MAUVE',
+      'MAXIM','MAYBE','MAYOR','MEANT','MEATY','MEDAL','MEDIA','MEDIC','MELEE','MELON',
+      'MERCY','MERGE','MERIT','MERRY','METAL','METER','METRO','MICRO','MIDGE','MIDST',
+      'MIGHT','MILKY','MIMIC','MINCE','MINER','MINOR','MINTY','MINUS','MIRTH','MISER',
+      'MOCHA','MODAL','MODEL','MODEM','MOGUL','MOIST','MOLAR','MOLDY','MONEY','MONTH',
+      'MOODY','MOOSE','MORAL','MORPH','MOSSY','MOTEL','MOTIF','MOTOR','MOTTO','MOUND',
+      'MOUNT','MOURN','MOUSE','MOUTH','MOVER','MOVIE','MOWER','MUCKY','MUDDY','MULCH',
+      'MUMMY','MUNCH','MURAL','MURKY','MUSHY','MUSIC','MUSKY','MUSTY','NAIVE','NANNY',
+      'NASAL','NASTY','NAVAL','NAVEL','NEEDY','NEIGH','NERDY','NERVE','NEVER','NEWER',
+      'NEWLY','NICER','NICHE','NIECE','NIGHT','NINJA','NINTH','NOBLE','NOISE','NOISY',
+      'NOMAD','NOOSE','NORTH','NOTCH','NOVEL','NUDGE','NURSE','NUTTY','NYLON','NYMPH',
+      'OAKEN','OCCUR','OCEAN','OCTET','OFFER','OFTEN','OLDER','OLIVE','OMEGA','ONION',
+      'ONSET','OPERA','OPTIC','ORBIT','ORDER','ORGAN','OTHER','OTTER','OUGHT','OUNCE',
+      'OUTDO','OUTER','OVARY','OVERT','OWNER','OXIDE','OZONE','PAINT','PANEL','PANIC',
+      'PANSY','PAPER','PARKA','PARRY','PARSE','PARTY','PASTA','PASTE','PASTY','PATCH',
+      'PATIO','PAUSE','PEACE','PEACH','PEARL','PECAN','PEDAL','PENAL','PENCE','PENNY',
+      'PERCH','PERIL','PERKY','PESKY','PESTO','PETAL','PETTY','PHASE','PHONE','PHONY',
+      'PHOTO','PIANO','PICKY','PIECE','PIETY','PIGGY','PILOT','PINCH','PINKY','PINTO',
+      'PIPER','PIQUE','PITCH','PITHY','PIVOT','PIXEL','PIXIE','PIZZA','PLACE','PLAID',
+      'PLAIN','PLAIT','PLANE','PLANK','PLANT','PLATE','PLAZA','PLEAD','PLEAT','PLIED',
+      'PLIER','PLUCK','PLUMB','PLUME','PLUMP','PLUNK','PLUSH','POINT','POISE','POKER',
+      'POLAR','POLKA','POLYP','POOCH','POPPY','PORCH','POSER','POSIT','POSSE','POUCH',
+      'POUND','POUTY','POWER','PRANK','PRAWN','PREEN','PRESS','PRICE','PRICK','PRIDE',
+      'PRIED','PRIME','PRINT','PRIOR','PRISM','PRIVY','PRIZE','PROBE','PRONE','PRONG',
+      'PROOF','PROSE','PROUD','PROVE','PROWL','PROXY','PRUDE','PRUNE','PSALM','PUDGY',
+      'PUFFY','PULPY','PULSE','PUNCH','PUPIL','PUPPY','PUREE','PURGE','PURSE','PUSHY',
+      'PUTTY','PYGMY','QUACK','QUAIL','QUAKE','QUALM','QUARK','QUART','QUASH','QUASI',
+      'QUEEN','QUEER','QUELL','QUERY','QUEST','QUEUE','QUICK','QUIET','QUILL','QUILT',
+      'QUIRK','QUITE','QUOTA','QUOTE','QUOTH','RABBI','RABID','RACER','RADAR','RADIO',
+      'RAINY','RAISE','RALLY','RAMEN','RANCH','RANGE','RAPID','RARER','RASPY','RATIO',
+      'RATTY','RAVEN','RAYON','RAZOR','REACH','REACT','READY','REALM','REBEL','REBUS',
+      'REBUT','RECAP','RECUR','REFER','REGAL','REIGN','RELAX','RELAY','RELIC','REMIT',
+      'RENEW','REPAY','REPEL','REPLY','RERUN','RESET','RESIN','RETRO','RETRY','REUSE',
+      'REVEL','REVUE','RHINO','RHYME','RIDER','RIDGE','RIFLE','RIGHT','RIGID','RIGOR',
+      'RINSE','RIPEN','RISEN','RISER','RISKY','RIVAL','RIVER','RIVET','ROACH','ROAST',
+      'ROBIN','ROBOT','ROCKY','RODEO','ROGUE','ROOMY','ROOST','ROTOR','ROUGE','ROUGH',
+      'ROUND','ROUSE','ROUTE','ROVER','ROWDY','ROWER','ROYAL','RUDDY','RUGBY','RULER',
+      'RUMBA','RUMOR','RUPEE','RURAL','RUSTY','SADLY','SAFER','SAINT','SALAD','SALLY',
+      'SALON','SALSA','SALTY','SALVE','SALVO','SANDY','SANER','SAPPY','SASSY','SATIN',
+      'SATYR','SAUCE','SAUCY','SAUNA','SAUTE','SAVOR','SAVVY','SCALD','SCALE','SCALP',
+      'SCALY','SCAMP','SCANT','SCARE','SCARF','SCARY','SCENE','SCENT','SCOFF','SCOLD',
+      'SCONE','SCOOP','SCOPE','SCORE','SCORN','SCOUR','SCOUT','SCOWL','SCRAM','SCRAP',
+      'SCREW','SCRUB','SCRUM','SCUBA','SEDAN','SEEDY','SEGUE','SEIZE','SENSE','SEPIA',
+      'SERIF','SERUM','SERVE','SETUP','SEVEN','SEVER','SEWER','SHACK','SHADE','SHADY',
+      'SHAFT','SHAKE','SHAKY','SHALE','SHALL','SHAME','SHANK','SHAPE','SHARD','SHARE',
+      'SHARK','SHARP','SHAVE','SHAWL','SHEAF','SHEAR','SHEEN','SHEEP','SHEER','SHEET',
+      'SHELF','SHELL','SHIFT','SHINE','SHINY','SHIRE','SHIRK','SHIRT','SHOAL','SHOCK',
+      'SHONE','SHOOK','SHOOT','SHORE','SHORN','SHORT','SHOUT','SHOVE','SHOWN','SHOWY',
+      'SHREW','SHRUB','SHRUG','SHUCK','SHUNT','SHUSH','SIEGE','SIEVE','SIGHT','SIGMA',
+      'SILKY','SILLY','SINCE','SINEW','SINGE','SIREN','SIXTH','SIXTY','SKATE','SKIER',
+      'SKIFF','SKILL','SKIMP','SKIRT','SKULK','SKULL','SKUNK','SLACK','SLAIN','SLANG',
+      'SLANT','SLASH','SLATE','SLAVE','SLEEK','SLEEP','SLEET','SLEPT','SLICE','SLICK',
+      'SLIDE','SLIME','SLIMY','SLING','SLINK','SLOOP','SLOPE','SLOSH','SLOTH','SLUMP',
+      'SLUNG','SLUNK','SLURP','SLUSH','SMACK','SMALL','SMART','SMASH','SMEAR','SMELL',
+      'SMELT','SMILE','SMIRK','SMITE','SMITH','SMOCK','SMOKE','SMOKY','SMOTE','SNACK',
+      'SNAIL','SNAKE','SNAKY','SNARE','SNARL','SNEAK','SNEER','SNIDE','SNIFF','SNIPE',
+      'SNOOP','SNORE','SNORT','SNOUT','SNOWY','SNUCK','SNUFF','SOAPY','SOBER','SOGGY',
+      'SOLAR','SOLID','SOLVE','SONAR','SONIC','SOOTH','SOOTY','SORRY','SOUND','SOUTH',
+      'SPACE','SPADE','SPANK','SPARE','SPARK','SPASM','SPAWN','SPEAK','SPEAR','SPECK',
+      'SPEED','SPELL','SPELT','SPEND','SPENT','SPICE','SPICY','SPIED','SPIEL','SPIKE',
+      'SPIKY','SPILL','SPILT','SPINE','SPINY','SPIRE','SPITE','SPLAT','SPLIT','SPOIL',
+      'SPOKE','SPOOF','SPOOK','SPOOL','SPOON','SPORE','SPORT','SPOUT','SPRAY','SPREE',
+      'SPRIG','SPUNK','SPURN','SPURT','SQUAD','SQUAT','STACK','STAFF','STAGE','STAID',
+      'STAIN','STAIR','STAKE','STALE','STALK','STALL','STAMP','STAND','STANK','STARE',
+      'STARK','START','STASH','STATE','STAVE','STEAD','STEAK','STEAL','STEAM','STEED',
+      'STEEL','STEEP','STEER','STEIN','STERN','STICK','STIFF','STILL','STILT','STING',
+      'STINK','STINT','STOCK','STOIC','STOKE','STOLE','STOMP','STONE','STONY','STOOD',
+      'STOOL','STOOP','STORE','STORK','STORM','STORY','STOUT','STOVE','STRAP','STRAW',
+      'STRAY','STRIP','STRUT','STUCK','STUDY','STUFF','STUMP','STUNG','STUNK','STUNT',
+      'STYLE','SUAVE','SUGAR','SUING','SUITE','SULKY','SULLY','SUMAC','SUNNY','SUPER',
+      'SURGE','SURLY','SUSHI','SWAMI','SWAMP','SWARM','SWASH','SWATH','SWEAR','SWEAT',
+      'SWEEP','SWEET','SWELL','SWEPT','SWIFT','SWILL','SWINE','SWING','SWIRL','SWISH',
+      'SWOON','SWOOP','SWORD','SWORE','SWORN','SWUNG','SYRUP','TABBY','TABLE','TABOO',
+      'TACIT','TACKY','TAFFY','TAINT','TAKEN','TAKER','TALLY','TALON','TAMER','TANGO',
+      'TANGY','TAPER','TAPIR','TARDY','TAROT','TASTE','TASTY','TATTY','TAUNT','TAWNY',
+      'TEACH','TEARY','TEASE','TEDDY','TEETH','TEMPO','TENET','TENOR','TENSE','TENTH',
+      'TEPEE','TEPID','TERRA','TERSE','TESTY','THANK','THEFT','THEIR','THEME','THERE',
+      'THESE','THETA','THICK','THIEF','THIGH','THING','THINK','THIRD','THORN','THOSE',
+      'THREE','THREW','THROB','THROW','THRUM','THUMB','THUMP','THYME','TIARA','TIDAL',
+      'TIGER','TIGHT','TILDE','TIMER','TIMID','TIPSY','TITAN','TITHE','TITLE','TOAST',
+      'TODAY','TODDY','TOKEN','TONAL','TONIC','TOOTH','TOPAZ','TOPIC','TORCH','TORSO',
+      'TORUS','TOTAL','TOTEM','TOUCH','TOUGH','TOWEL','TOWER','TOXIC','TOXIN','TRACE',
+      'TRACK','TRACT','TRADE','TRAIL','TRAIN','TRAIT','TRAMP','TRASH','TRAWL','TREAD',
+      'TREAT','TREND','TRIAD','TRIAL','TRIBE','TRICK','TRIED','TRIPE','TRITE','TROLL',
+      'TROOP','TROPE','TROUT','TROVE','TRUCE','TRUCK','TRUER','TRULY','TRUMP','TRUNK',
+      'TRUSS','TRUST','TRUTH','TRYST','TUBER','TULIP','TULLE','TUMOR','TUNIC','TURBO',
+      'TUTOR','TWANG','TWEAK','TWEED','TWEET','TWICE','TWINE','TWIRL','TWIST','TYING',
+      'UDDER','ULCER','ULTRA','UMBRA','UNCLE','UNCUT','UNDER','UNDID','UNDUE','UNFED',
+      'UNFIT','UNIFY','UNION','UNITE','UNITY','UNLIT','UNMET','UNSET','UNTIE','UNTIL',
+      'UNWED','UNZIP','UPPER','UPSET','URBAN','URINE','USAGE','USHER','USING','USUAL',
+      'USURP','UTILE','UTTER','VAGUE','VALET','VALID','VALOR','VALUE','VALVE','VAPID',
+      'VAPOR','VAULT','VAUNT','VEGAN','VENOM','VENUE','VERGE','VERSE','VERVE','VICAR',
+      'VIDEO','VIGIL','VIGOR','VILLA','VINYL','VIOLA','VIPER','VIRAL','VIRUS','VISIT',
+      'VISOR','VISTA','VITAL','VIVID','VIXEN','VOCAL','VODKA','VOGUE','VOICE','VOILA',
+      'VOMIT','VOTER','VOUCH','VOWEL','VYING','WACKY','WAFER','WAGER','WAGON','WAIST',
+      'WAIVE','WALTZ','WARTY','WASTE','WATCH','WATER','WAVER','WAXEN','WEARY','WEAVE',
+      'WEDGE','WEEDY','WEIGH','WEIRD','WELCH','WELSH','WHACK','WHALE','WHARF','WHEAT',
+      'WHEEL','WHELP','WHERE','WHICH','WHIFF','WHILE','WHINE','WHINY','WHIRL','WHISK',
+      'WHITE','WHOLE','WHOOP','WHOSE','WIDEN','WIDER','WIDOW','WIDTH','WIELD','WIMPY',
+      'WINCE','WINCH','WINDY','WISER','WISPY','WITCH','WITTY','WOKEN','WOMAN','WOMEN',
+      'WOODY','WOOER','WOOLY','WOOZY','WORDY','WORLD','WORRY','WORSE','WORST','WORTH',
+      'WOULD','WOUND','WOVEN','WRACK','WRATH','WREAK','WRECK','WREST','WRING','WRIST',
+      'WRITE','WRONG','WROTE','WRUNG','WRYLY','YACHT','YEARN','YEAST','YIELD','YOUNG',
+      'YOUTH','ZEBRA','ZESTY','ZONAL'
+    ];
+
+    const PRESETS = {
+      shared11: ['DRIED','ELDER','ETHER','FIRST','FLIER','FLIRT','HEIST','ISSUE','LURID','RESET','SLURP','SPEED','SPIED','SPIRE','SUSHI','THEFT'],
+      ck: ['BLOCK','CLOCK','FLOCK','KNACK','KNOCK','SHACK','SHOCK','SLICK','SMACK','SMOCK','SNACK','SNUCK','STACK','STICK','STOCK','STUCK'],
+      ea: ['BREAD','BREAK','CREAK','CREAM','DREAD','FREAK','GREAT','KNEAD','SNEAK','STEAD','STEAK','SWEAR','TREAD','TREAT','TWEAK','WREAK'],
+      ghosts: ['GHOSTS','GHASTS','GRANTS','GRAFTS','GRUNTS','GRISTS','TWISTS','WRISTS','STILTS','SHIRTS','SKIRTS','FLIRTS','DRIFTS','SHIFTS','FLINTS','PRINTS']
+    };
+
+    const KB_ROWS = [
+      ['Q','W','E','R','T','Y','U','I','O','P'],
+      ['A','S','D','F','G','H','J','K','L'],
+      ['Z','X','C','V','B','N','M']
+    ];
+
+    const state = {
+      board: [],
+      bomb: '',
+      upright: new Set(),
+      maxTurns: 5,
+      maxLives: 3,
+      livesLeft: 3,
+      usedLetters: new Map(), // ch -> 'safe' | 'bomb'
+      previewLetter: null,
+      selectedLetter: null,
+      livePreview: true,
+      history: [], // { label, isDirect, hit, flipped, usedTurn }
+      lastMsg: '',
+      lastTone: 'neutral', // 'neutral' | 'safe' | 'hit'
+      gameOver: false,
+      won: false,
+      lossReason: null
+    };
+
+    const $ = id => document.getElementById(id);
+    function togglePanel(id) { $(id).classList.toggle('hidden'); }
+    function letterSig(w) { return [...new Set(w)].sort().join(''); }
+
+    function shuffle(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function takeUniqueSigs(list, limit) {
+      const seen = new Set();
+      const out = [];
+      for (const w of list) {
+        const s = letterSig(w);
+        if (seen.has(s)) continue;
+        seen.add(s);
+        out.push(w);
+        if (out.length >= limit) break;
+      }
+      return out;
+    }
+
+    function similarity(a, b) {
+      let score = 0;
+      for (let i = 0; i < a.length; i++) {
+        if (a[i] === b[i]) score += 1.5;
+        if (b.includes(a[i])) score += 0.9;
+        if (i < a.length - 1 && b.includes(a.slice(i, i + 2))) score += 0.7;
+      }
+      return score;
+    }
+
+    function genSharedAlphabetWords(size) {
+      const vowels = ['A','E','I','O','U'];
+      const commonCons = ['R','S','T','L','N','C','P','D','M','B','H','G','K','F','W'];
+      const kCons = size >= 20 ? 9 : 8;
+      let best = null;
+      for (let attempt = 0; attempt < 140; attempt++) {
+        const v = shuffle(vowels).slice(0, 3);
+        const c = shuffle(commonCons).slice(0, kCons);
+        const alpha = new Set([...v, ...c]);
+        const pool = DICT_5.filter(w => [...w].every(ch => alpha.has(ch)));
+        if (pool.length < size + 2) continue;
+        const picked = takeUniqueSigs(shuffle(pool), size);
+        if (picked.length < size) continue;
+        const counts = {};
+        for (const w of picked) for (const ch of new Set(w)) counts[ch] = (counts[ch] || 0) + 1;
+        const vals = Object.values(counts);
+        const minC = Math.min(...vals);
+        const maxC = Math.max(...vals);
+        const mid = vals.filter(n => n >= 3 && n <= size - 3).length;
+        const score = mid * 2 + (minC >= 3 ? 6 : minC >= 2 ? 3 : 0) - (maxC >= size - 1 ? 5 : 0);
+        if (!best || score > best.score) best = { words: picked.sort(), score };
+        if (minC >= 3 && maxC <= size - 3 && mid >= 8) break;
+      }
+      return best ? best.words : takeUniqueSigs(shuffle(DICT_5), size).sort();
+    }
+
+    function genDenseMeshWords(size) {
+      let best = null;
+      for (let trial = 0; trial < 4; trial++) {
+        const seed = DICT_5[Math.floor(Math.random() * DICT_5.length)];
+        const near = DICT_5
+          .filter(w => w !== seed)
+          .map(w => ({ w, s: similarity(seed, w) + Math.random() * 0.6 }))
+          .sort((a, b) => b.s - a.s)
+          .slice(0, 80)
+          .map(x => x.w);
+        const board = [seed];
+        const used = new Set([seed]);
+        const seen = new Set([letterSig(seed)]);
+        while (board.length < size) {
+          const cands = [];
+          for (const w of near) {
+            if (used.has(w) || seen.has(letterSig(w))) continue;
+            let sum = 0;
+            for (const bw of board) sum += similarity(w, bw);
+            cands.push({ w, score: sum / board.length + Math.random() * 0.4 });
+          }
+          if (cands.length === 0) break;
+          cands.sort((a, b) => b.score - a.score);
+          const pick = cands[Math.floor(Math.random() * Math.min(5, cands.length))].w;
+          board.push(pick);
+          used.add(pick);
+          seen.add(letterSig(pick));
+        }
+        if (board.length < size) continue;
+        const counts = {};
+        for (const w of board) for (const ch of new Set(w)) counts[ch] = (counts[ch] || 0) + 1;
+        const vals = Object.values(counts);
+        const mid = vals.filter(n => n >= 3 && n <= size - 3).length;
+        const score = mid - vals.length * 0.25;
+        if (!best || score > best.score) best = { words: board.sort(), score };
+      }
+      return best ? best.words : takeUniqueSigs(shuffle(DICT_5), size).sort();
+    }
+
+    function getTurnsUsed() {
+      return state.history.filter(h => h.usedTurn).length;
+    }
+
+    function isUsefulLetter(ch) {
+      if (state.usedLetters.has(ch)) return false;
+      const total = state.upright.size;
+      if (total <= 1) return false;
+      let count = 0;
+      for (const w of state.upright) if (w.includes(ch)) count++;
+      // Must split the upright cards (neither 0 nor 100%)
+      return count > 0 && count < total;
+    }
+
+    function startNewGame(presetWords = null) {
+      state.maxLives = parseInt($('optLives').value, 10);
+      state.livesLeft = state.maxLives;
+      state.maxTurns = parseInt($('optMaxTurns').value, 10);
+      state.livePreview = $('optLivePreview').checked;
+
+      if (presetWords) {
+        state.board = [...presetWords].sort();
+      } else {
+        const size = parseInt($('optBoardSize').value, 10);
+        const style = $('optBoardStyle').value;
+        state.board = style === 'random'
+          ? takeUniqueSigs(shuffle(DICT_5), size).sort()
+          : style === 'mesh'
+            ? genDenseMeshWords(size)
+            : genSharedAlphabetWords(size);
+      }
+
+      state.bomb = state.board[Math.floor(Math.random() * state.board.length)];
+      state.upright = new Set(state.board);
+      state.usedLetters = new Map();
+      state.previewLetter = null;
+      state.selectedLetter = null;
+      state.history = [];
+      state.lastMsg = `One word below is the hidden <strong>💣 Bomb</strong>. Tap a letter to flip down safe words — don't run out of turns or ♥!`;
+      state.lastTone = 'neutral';
+      state.gameOver = false;
+      state.won = false;
+      state.lossReason = null;
+      renderAll();
+    }
+
+    function shakeLives() {
+      const el = $('livesBadge');
+      el.classList.remove('animate-shake');
+      void el.offsetWidth;
+      el.classList.add('animate-shake');
+    }
+
+    function playLetter(ch) {
+      if (state.gameOver || !isUsefulLetter(ch)) return;
+
+      const hitBomb = state.bomb.includes(ch);
+      const before = state.upright.size;
+      const next = new Set();
+
+      if (hitBomb) {
+        state.livesLeft--;
+        state.usedLetters.set(ch, 'bomb');
+        for (const w of state.upright) if (w.includes(ch)) next.add(w);
+      } else {
+        state.usedLetters.set(ch, 'safe');
+        for (const w of state.upright) if (!w.includes(ch)) next.add(w);
+      }
+
+      const flipped = before - next.size;
+      state.upright = next;
+      state.history.push({ label: ch, isDirect: false, hit: hitBomb, flipped, usedTurn: true });
+      state.previewLetter = null;
+      state.selectedLetter = null;
+
+      if (hitBomb) {
+        state.lastTone = 'hit';
+        state.lastMsg = `<strong>💥 Hit (-1 ♥)!</strong> The Bomb contains <strong>${ch}</strong> — flipped down ${flipped} word${flipped === 1 ? '' : 's'} without ${ch}.`;
+      } else {
+        state.lastTone = 'safe';
+        state.lastMsg = `<strong>✓ Safe!</strong> No <strong>${ch}</strong> in the Bomb — flipped down ${flipped} word${flipped === 1 ? '' : 's'} with ${ch}.`;
+      }
+
+      if (state.livesLeft <= 0) {
+        state.gameOver = true;
+        state.won = false;
+        state.lossReason = 'lives';
+      } else if (state.upright.size === 1) {
+        state.gameOver = true;
+        state.won = true;
+      } else if (state.maxTurns > 0 && getTurnsUsed() >= state.maxTurns) {
+        state.gameOver = true;
+        state.won = false;
+        state.lossReason = 'turns';
+      }
+
+      renderAll();
+      if (hitBomb) shakeLives();
+    }
+
+    function callBomb(word) {
+      if (state.gameOver || !state.upright.has(word)) return;
+
+      const correct = word === state.bomb;
+      if (correct) {
+        state.upright = new Set([word]);
+        state.history.push({ label: word, isDirect: true, hit: false, flipped: 0, usedTurn: false });
+        state.lastTone = 'safe';
+        state.lastMsg = `<strong>💣 Defused!</strong> You called <strong>${word}</strong> directly!`;
+        state.gameOver = true;
+        state.won = true;
+      } else {
+        state.livesLeft--;
+        state.upright.delete(word);
+        state.history.push({ label: word, isDirect: true, hit: true, flipped: 1, usedTurn: false });
+        state.lastTone = 'hit';
+        state.lastMsg = `<strong>💔 Wrong call (-1 ♥)!</strong> <strong>${word}</strong> was safe — flipped it down.`;
+        if (state.livesLeft <= 0) {
+          state.gameOver = true;
+          state.won = false;
+          state.lossReason = 'lives';
+        } else if (state.upright.size === 1) {
+          state.gameOver = true;
+          state.won = true;
+        }
+      }
+
+      state.previewLetter = null;
+      state.selectedLetter = null;
+      renderAll();
+      if (!correct) shakeLives();
+    }
+
+    function highlightChar(word, ch) {
+      if (!ch || !word.includes(ch)) return word;
+      return word.split('').map(c => c === ch ? `<span class="mark-letter">${c}</span>` : c).join('');
+    }
+
+    function renderStatus() {
+      const banner = $('statusBanner');
+      banner.classList.remove('tint-success', 'tint-error');
+      if (state.lastTone === 'safe') banner.classList.add('tint-success');
+      else if (state.lastTone === 'hit') banner.classList.add('tint-error');
+      $('statusMsg').innerHTML = state.lastMsg;
+      const n = state.upright.size;
+      $('remainBadge').textContent = state.won ? '💣 Isolated' : `${n} upright`;
+    }
+
+    function renderLives() {
+      let html = '';
+      for (let i = 0; i < state.maxLives; i++) {
+        html += i < state.livesLeft
+          ? `<span class="text-[var(--error)]">♥</span>`
+          : `<span class="text-[var(--muted-foreground)] opacity-30">♡</span>`;
+      }
+      $('livesBadge').innerHTML = html;
+    }
+
+    function renderBoardAndPreview() {
+      const container = $('wordBoard');
+      container.innerHTML = '';
+
+      const rawPrev = state.livePreview && !state.gameOver ? (state.previewLetter || state.selectedLetter) : null;
+      const activePreview = rawPrev && isUsefulLetter(rawPrev) ? rawPrev : null;
+
+      const promptEl = $('previewPrompt');
+      const statsEl = $('previewStats');
+      if (activePreview) {
+        const total = state.upright.size;
+        let withCh = 0;
+        for (const w of state.upright) if (w.includes(activePreview)) withCh++;
+        const hitPct = Math.round((withCh / total) * 100);
+        const safePct = 100 - hitPct;
+
+        promptEl.textContent = state.selectedLetter === activePreview
+          ? `Press Enter or click ${activePreview}:`
+          : `If you tap ${activePreview}:`;
+        $('previewLetter').textContent = activePreview;
+        $('previewSafe').textContent = `Safe ${safePct}% → clears ${withCh}`;
+        $('previewHit').textContent = `Hit ${hitPct}% → -1 ♥, leaves ${withCh}`;
+        statsEl.classList.remove('hidden');
+      } else {
+        promptEl.textContent = state.gameOver
+          ? 'Round finished — hit Play again or New.'
+          : 'Hover a letter (or type A–Z + Enter) to see safe vs. hit odds.';
+        statsEl.classList.add('hidden');
+      }
+
+      for (const w of state.board) {
+        const isBomb = w === state.bomb;
+        const isUp = state.upright.has(w);
+        const hasCh = activePreview && isUp && w.includes(activePreview);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.disabled = state.gameOver || !isUp;
+
+        let cls = 'rounded-lg border px-3 py-2.5 text-left transition-all flex items-center justify-between gap-2 ';
+        let wordHtml = w;
+        let rightHtml = '';
+
+        if (state.gameOver && isBomb) {
+          cls += (state.won ? 'tint-success ' : 'tint-error ') + 'animate-pop cursor-default';
+          rightHtml = `<span class="text-sm">💣</span>`;
+        } else if (!isUp) {
+          cls += 'border-[var(--border)] bg-[var(--card)] card-flipped cursor-default';
+        } else if (hasCh) {
+          cls += 'tint-preview hover:border-[var(--primary)] cursor-pointer';
+          wordHtml = highlightChar(w, activePreview);
+          rightHtml = `<span class="text-xs font-mono font-semibold text-[var(--primary)]">•</span>`;
+        } else {
+          cls += 'border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer';
+        }
+
+        btn.className = cls;
+
+        const textCls = (state.gameOver && isBomb)
+          ? (state.won ? 'text-[var(--success)]' : 'text-[var(--error)]')
+          : !isUp
+            ? 'line-through text-[var(--muted-foreground)]'
+            : 'text-[var(--foreground)]';
+
+        btn.innerHTML = `
+          <span class="font-mono text-sm font-semibold tracking-wider ${textCls}">${wordHtml}</span>
+          <span class="shrink-0">${rightHtml}</span>
+        `;
+
+        if (!btn.disabled) btn.addEventListener('click', () => callBomb(w));
+        container.appendChild(btn);
+      }
+    }
+
+    function renderKeyboard() {
+      const kb = $('keyboard');
+      kb.innerHTML = '';
+
+      for (const row of KB_ROWS) {
+        const rowEl = document.createElement('div');
+        rowEl.className = 'flex justify-center gap-1 sm:gap-1.5';
+
+        for (const ch of row) {
+          const used = state.usedLetters.get(ch);
+          const useful = !state.gameOver && isUsefulLetter(ch);
+          const disabled = !useful;
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.disabled = disabled;
+          btn.textContent = ch;
+
+          let cls = 'h-10 min-w-[28px] sm:min-w-[38px] flex-1 max-w-[46px] rounded-md border font-mono text-sm font-semibold transition-all ';
+          if (used === 'safe') cls += 'key-safe cursor-default';
+          else if (used === 'bomb') cls += 'key-bomb cursor-default';
+          else if (!useful) cls += 'border-[var(--border)] bg-[var(--content)] key-dead cursor-default';
+          else if (state.selectedLetter === ch) cls += 'key-selected cursor-pointer';
+          else cls += 'border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer';
+
+          btn.className = cls;
+
+          if (!disabled) {
+            btn.addEventListener('mouseenter', () => {
+              state.previewLetter = ch;
+              renderBoardAndPreview();
+            });
+            btn.addEventListener('mouseleave', () => {
+              if (state.previewLetter === ch) {
+                state.previewLetter = null;
+                renderBoardAndPreview();
+              }
+            });
+            btn.addEventListener('click', () => playLetter(ch));
+          }
+          rowEl.appendChild(btn);
+        }
+        kb.appendChild(rowEl);
+      }
+    }
+
+    function renderHistory() {
+      const empty = $('historyEmpty');
+      const list = $('historyList');
+      $('histCount').textContent = `${state.history.length} move${state.history.length === 1 ? '' : 's'}`;
+
+      if (state.history.length === 0) {
+        empty.classList.remove('hidden');
+        list.classList.add('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+      list.classList.remove('hidden');
+      list.innerHTML = '';
+
+      state.history.forEach((h, i) => {
+        const pill = document.createElement('span');
+        pill.className = 'inline-flex items-center gap-1.5 px-2 py-1 rounded border border-[var(--border)] bg-[var(--content)] text-xs font-mono';
+        let badge;
+        if (h.isDirect) {
+          badge = h.hit
+            ? `<span class="px-1.5 py-0.5 rounded font-semibold pill-hit">💔 -1♥</span>`
+            : `<span class="px-1.5 py-0.5 rounded font-semibold pill-safe">💣 DEFUSED</span>`;
+        } else {
+          badge = h.hit
+            ? `<span class="px-1.5 py-0.5 rounded font-semibold pill-hit">💥 -1♥ (-${h.flipped})</span>`
+            : `<span class="px-1.5 py-0.5 rounded font-semibold pill-safe">✓ -${h.flipped}</span>`;
+        }
+        pill.innerHTML = `<span class="text-[var(--muted-foreground)]">${i + 1}.</span><span class="font-bold text-[var(--foreground)]">${h.label}</span>${badge}`;
+        list.appendChild(pill);
+      });
+    }
+
+    function renderBanner() {
+      const banner = $('resultBanner');
+      if (!state.gameOver) { banner.classList.add('hidden'); return; }
+      banner.classList.remove('hidden', 'tint-success', 'tint-error');
+      const turns = getTurnsUsed();
+      if (state.won) {
+        banner.classList.add('tint-success');
+        $('resultTitle').textContent = `💣 Defused ${state.bomb} in ${turns} turn${turns === 1 ? '' : 's'}!`;
+        $('resultSub').textContent = `${state.livesLeft}/${state.maxLives} ♥ remaining`;
+      } else {
+        banner.classList.add('tint-error');
+        $('resultTitle').textContent = state.lossReason === 'lives' ? '💥 Boom — out of hearts!' : 'Out of turns!';
+        $('resultSub').textContent = `The Bomb was ${state.bomb}`;
+      }
+    }
+
+    function updatePeek() {
+      const el = $('peekReadout');
+      if ($('optPeek').checked) {
+        el.textContent = `💣 ${state.bomb}`;
+        el.classList.remove('hidden');
+      } else {
+        el.classList.add('hidden');
+      }
+    }
+
+    function renderAll() {
+      const maxStr = state.maxTurns > 0 ? ` / ${state.maxTurns}` : '';
+      $('turnBadge').textContent = `Turn ${getTurnsUsed()}${maxStr}`;
+      renderLives();
+      renderStatus();
+      renderBoardAndPreview();
+      renderKeyboard();
+      renderHistory();
+      renderBanner();
+      updatePeek();
+    }
+
+    function buildShareText() {
+      const maxStr = state.maxTurns > 0 ? `/${state.maxTurns}` : '';
+      const score = state.won ? `${getTurnsUsed()}${maxStr}` : `X${maxStr}`;
+      const hearts = '♥'.repeat(Math.max(0, state.livesLeft)) + '♡'.repeat(Math.max(0, state.maxLives - state.livesLeft));
+      const icons = state.history.map(h => h.isDirect ? (h.hit ? '💔' : '💣') : (h.hit ? '💥' : '🟩'));
+      return [`Letter Sweep (${state.board.length}w) ${score} ${hearts}`, icons.join(' ')].join('\n');
+    }
+
+    // Physical keyboard support: A–Z selects & previews, Enter plays
+    window.addEventListener('keydown', e => {
+      if (state.gameOver || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+      if (/^[a-zA-Z]$/.test(e.key)) {
+        const ch = e.key.toUpperCase();
+        if (isUsefulLetter(ch)) {
+          state.selectedLetter = ch;
+          renderKeyboard();
+          renderBoardAndPreview();
+        }
+      } else if (e.key === 'Enter' && state.selectedLetter) {
+        e.preventDefault();
+        playLetter(state.selectedLetter);
+      } else if (e.key === 'Escape' && state.selectedLetter) {
+        state.selectedLetter = null;
+        renderKeyboard();
+        renderBoardAndPreview();
+      }
+    });
+
+    // Events
+    $('btnNew').addEventListener('click', () => startNewGame());
+    $('btnPlayAgain').addEventListener('click', () => startNewGame());
+    $('btnHelp').addEventListener('click', () => togglePanel('helpPanel'));
+    $('btnSettings').addEventListener('click', () => togglePanel('settingsPanel'));
+    $('optPeek').addEventListener('change', updatePeek);
+
+    $('optLives').addEventListener('change', () => startNewGame());
+    $('optBoardSize').addEventListener('change', () => startNewGame());
+    $('optBoardStyle').addEventListener('change', () => startNewGame());
+    $('optLivePreview').addEventListener('change', () => { state.livePreview = $('optLivePreview').checked; renderAll(); });
+    $('optMaxTurns').addEventListener('change', () => {
+      state.maxTurns = parseInt($('optMaxTurns').value, 10);
+      if (state.lossReason !== 'lives') {
+        if (!state.won && state.maxTurns > 0 && getTurnsUsed() >= state.maxTurns) {
+          state.gameOver = true;
+          state.lossReason = 'turns';
+        } else if (!state.won) {
+          state.gameOver = false;
+          state.lossReason = null;
+        }
+      }
+      renderAll();
+    });
+
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => startNewGame(PRESETS[btn.dataset.preset]));
+    });
+
+    $('btnShare').addEventListener('click', async () => {
+      const txt = buildShareText();
+      try {
+        await navigator.clipboard.writeText(txt);
+        $('btnShare').textContent = 'Copied!';
+        setTimeout(() => { $('btnShare').textContent = 'Copy result'; }, 1400);
+      } catch {
+        prompt('Copy result:', txt);
+      }
+    });
+
+    startNewGame();
+  </script>
+</body>
+</html>

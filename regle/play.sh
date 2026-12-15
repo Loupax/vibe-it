@@ -1,0 +1,2 @@
+#!/usr/bin/env sh
+exec python3 -c 'import functools, http.server, sys, webbrowser; s = http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[2])), functools.partial(http.server.SimpleHTTPRequestHandler, directory=sys.argv[1])); url = f"http://127.0.0.1:{s.server_port}/index.html"; print(f"Serving {url} (Ctrl-C to stop)", flush=True); webbrowser.open(url); s.serve_forever()' "$(dirname "$0")" "${1:-8765}"

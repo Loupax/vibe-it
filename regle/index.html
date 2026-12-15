@@ -1,0 +1,1707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Regle Jam — Regex Deduction Game</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --surface: #f1f5f9;
+      --fg: #0f172a;
+      --muted: #64748b;
+      --placeholder: #94a3b8;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --primary: #2563eb;
+      --primary-fg: #ffffff;
+      --success: #16a34a;
+      --warning: #d97706;
+      --error: #dc2626;
+      --code: #0f172a;
+      --shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0b0f17;
+        --card: #131926;
+        --surface: #1a2233;
+        --fg: #f1f5f9;
+        --muted: #94a3b8;
+        --placeholder: #64748b;
+        --border: #253046;
+        --border-strong: #364663;
+        --primary: #60a5fa;
+        --primary-fg: #0b0f17;
+        --success: #4ade80;
+        --warning: #fbbf24;
+        --error: #f87171;
+        --code: #e2e8f0;
+        --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #0b0f17;
+      --card: #131926;
+      --surface: #1a2233;
+      --fg: #f1f5f9;
+      --muted: #94a3b8;
+      --placeholder: #64748b;
+      --border: #253046;
+      --border-strong: #364663;
+      --primary: #60a5fa;
+      --primary-fg: #0b0f17;
+      --success: #4ade80;
+      --warning: #fbbf24;
+      --error: #f87171;
+      --code: #e2e8f0;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+      line-height: 1.45;
+    }
+    button, input, select { font: inherit; color: inherit; }
+
+    .container {
+      max-width: 740px;
+      margin: 0 auto;
+      padding: 20px 16px 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .mono { font-family: var(--font-mono); }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .hidden { display: none !important; }
+
+    /* Header */
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 9px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 1.12rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .brand-sub {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .chip {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-variant-numeric: tabular-nums;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      white-space: nowrap;
+    }
+    .btn {
+      font-size: 0.75rem;
+      font-weight: 500;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--fg);
+      cursor: pointer;
+      transition: border-color 0.14s, opacity 0.14s, background 0.14s;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--primary); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-fg);
+      font-weight: 600;
+    }
+    .btn-primary:hover:not(:disabled) { opacity: 0.9; }
+    .btn-icon { padding: 5px 8px; }
+    .btn-active {
+      border-color: var(--primary);
+      background: color-mix(in srgb, var(--primary) 12%, var(--card));
+    }
+
+    /* Panels */
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      font-size: 0.8rem;
+      box-shadow: var(--shadow);
+    }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .panel-head h2 { margin: 0; font-size: 0.82rem; font-weight: 600; }
+    .close-link {
+      border: 0; background: transparent; color: var(--muted);
+      font-size: 0.75rem; cursor: pointer; padding: 2px 4px;
+    }
+    .close-link:hover { color: var(--fg); }
+
+    .help-list {
+      margin: 8px 0 12px;
+      padding-left: 18px;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .help-list strong { color: var(--fg); }
+    .cheat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+      gap: 6px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+    .cheat-item {
+      display: flex; align-items: center; gap: 7px;
+      padding: 5px 8px; border-radius: 6px; background: var(--surface);
+      font-size: 0.72rem;
+    }
+    .cheat-code { font-family: var(--font-mono); font-weight: 700; color: var(--primary); white-space: nowrap; }
+    .cheat-desc { color: var(--muted); }
+
+    /* Settings */
+    .settings-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 600px) {
+      .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field-wide { grid-column: 1 / -1; }
+    .field label { font-size: 0.72rem; color: var(--muted); }
+    .field select {
+      width: 100%; padding: 6px 8px; border-radius: 6px;
+      border: 1px solid var(--border); background: var(--surface);
+      font-family: var(--font-mono); font-size: 0.75rem;
+    }
+    .checks-row {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+      padding-top: 10px; margin-top: 10px; border-top: 1px solid var(--border);
+      font-size: 0.75rem; color: var(--muted);
+    }
+    .check-label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+    .check-label input { accent-color: var(--primary); margin: 0; }
+    .presets-row {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      padding-top: 10px; margin-top: 10px; border-top: 1px solid var(--border);
+      font-size: 0.72rem;
+    }
+    .preset-btn {
+      font-family: var(--font-mono); font-size: 0.72rem;
+      padding: 4px 8px; border-radius: 6px;
+      border: 1px solid var(--border); background: var(--surface); cursor: pointer;
+    }
+    .preset-btn:hover { border-color: var(--primary); }
+
+    /* Pills & Tints */
+    .pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 7px; border-radius: 5px;
+      font-family: var(--font-mono); font-size: 0.72rem;
+      font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;
+    }
+    .pill-hit { background: color-mix(in srgb, var(--primary) 16%, transparent); color: var(--primary); }
+    .pill-safe { background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); }
+    .pill-miss { background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--muted); }
+    .pill-warn { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
+    .pill-error { background: color-mix(in srgb, var(--error) 16%, transparent); color: var(--error); }
+
+    .tint-success {
+      background: color-mix(in srgb, var(--success) 12%, var(--card));
+      border-color: color-mix(in srgb, var(--success) 48%, transparent);
+    }
+    .tint-error {
+      background: color-mix(in srgb, var(--error) 11%, var(--card));
+      border-color: color-mix(in srgb, var(--error) 48%, transparent);
+    }
+
+    /* Result Banner */
+    .result-banner {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 13px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      animation: popIn 0.18s ease-out;
+    }
+    .result-title { font-size: 0.95rem; font-weight: 700; }
+    .result-sub { font-family: var(--font-mono); font-size: 0.74rem; color: var(--muted); margin-top: 2px; }
+    .result-stats { font-family: var(--font-mono); font-size: 0.7rem; color: var(--muted); margin-top: 4px; }
+    .result-actions { display: flex; align-items: center; gap: 8px; }
+
+    /* Regex Input Bar */
+    .input-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: var(--shadow);
+    }
+    .input-form { display: flex; align-items: stretch; gap: 8px; }
+    .regex-shell {
+      flex: 1; min-width: 0;
+      display: flex; align-items: center;
+      padding: 0 10px; border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .regex-shell:focus-within {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 20%, transparent);
+    }
+    .regex-shell.invalid { border-color: var(--error); }
+    .regex-delim { font-family: var(--font-mono); color: var(--muted); user-select: none; font-size: 0.88rem; }
+    .regex-flags { font-family: var(--font-mono); font-size: 0.74rem; color: var(--muted); user-select: none; margin-right: 10px; }
+    .regex-input {
+      flex: 1; min-width: 0; border: 0; background: transparent;
+      padding: 8px 6px; font-family: var(--font-mono); font-size: 0.92rem;
+      color: var(--fg); outline: none;
+    }
+    .regex-input::placeholder { color: var(--placeholder); font-size: 0.82rem; }
+    .char-count {
+      font-family: var(--font-mono); font-size: 0.72rem;
+      font-variant-numeric: tabular-nums; color: var(--muted);
+      user-select: none; white-space: nowrap;
+    }
+    .char-count.over { color: var(--error); font-weight: 700; }
+
+    .input-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 10px;
+      font-size: 0.75rem;
+      min-height: 22px;
+    }
+    .feedback { color: var(--muted); }
+    .feedback.err { color: var(--error); font-weight: 500; }
+    .feedback.good { color: var(--success); font-weight: 500; }
+    .feedback.warn { color: var(--warning); font-weight: 500; }
+    .live-stats {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-family: var(--font-mono); font-size: 0.73rem;
+    }
+
+    /* Word Grid — 2 clean states (Bold vs Striked through) */
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+    @media (max-width: 560px) {
+      .board-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .word-card {
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      padding: 11px 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 0.14s, background 0.14s, opacity 0.14s, transform 0.1s;
+      box-shadow: var(--shadow);
+    }
+    .word-card:hover:not(:disabled) {
+      border-color: var(--primary);
+      transform: translateY(-1px);
+    }
+    .word-card:disabled { cursor: default; }
+    .word-card.eliminated { opacity: 0.34; box-shadow: none; }
+    .word-card.preview-match {
+      background: color-mix(in srgb, var(--primary) 10%, var(--card));
+      border-color: color-mix(in srgb, var(--primary) 55%, transparent);
+    }
+    .word-card.preview-direct {
+      background: color-mix(in srgb, var(--success) 12%, var(--card));
+      border-color: color-mix(in srgb, var(--success) 55%, transparent);
+    }
+
+    .word-text {
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--fg);
+    }
+    .word-text.struck {
+      text-decoration: line-through;
+      color: var(--muted);
+      font-weight: 500;
+    }
+    .word-text.solved { color: var(--success); }
+    .word-text.danger { color: var(--error); }
+
+    .mark-match {
+      background: color-mix(in srgb, var(--primary) 28%, transparent);
+      color: var(--fg);
+      border-radius: 2px;
+      padding: 0 1px;
+    }
+
+    /* Pips (Char count mode) */
+    .pips { display: inline-flex; align-items: center; gap: 3px; }
+    .pip { width: 6px; height: 6px; border-radius: 999px; display: inline-block; }
+    .pip-filled { background: var(--primary); }
+    .pip-full { background: var(--success); }
+    .pip-empty { background: color-mix(in srgb, var(--muted) 26%, transparent); }
+
+    /* History Table */
+    .history-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    .history-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 14px; border-bottom: 1px solid var(--border);
+      background: var(--surface); font-size: 0.74rem; color: var(--muted);
+    }
+    .history-empty {
+      padding: 16px 14px; text-align: center;
+      font-size: 0.76rem; color: var(--muted);
+    }
+    .history-wrap { overflow-x: auto; }
+    .history-table { width: 100%; border-collapse: collapse; font-size: 0.76rem; }
+    .history-table th {
+      text-align: left; font-weight: 500; color: var(--muted);
+      padding: 7px 11px; border-bottom: 1px solid var(--border);
+    }
+    .history-table th.right, .history-table td.right { text-align: right; }
+    .history-table td { padding: 7px 11px; border-bottom: 1px solid var(--border); }
+    .history-table tr:last-child td { border-bottom: 0; }
+    .history-table tbody tr:hover { background: var(--surface); }
+    .reuse-btn {
+      border: 0; background: transparent; padding: 0; cursor: pointer;
+      font-family: var(--font-mono); color: var(--code);
+    }
+    .reuse-btn:hover { text-decoration: underline; color: var(--primary); }
+
+    .footer {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; padding-top: 4px; font-size: 0.72rem; color: var(--muted);
+    }
+    .shortcuts-hint { display: inline; }
+    @media (max-width: 600px) {
+      .shortcuts-hint { display: none; }
+    }
+    kbd {
+      font-family: var(--font-mono); font-size: 0.68rem;
+      padding: 1px 5px; border-radius: 4px;
+      border: 1px solid var(--border-strong); background: var(--surface); color: var(--fg);
+    }
+
+    .heart-on { color: var(--error); }
+    .heart-off { color: var(--muted); opacity: 0.3; }
+
+    @keyframes popIn {
+      0% { transform: scale(0.96); opacity: 0.4; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      22% { transform: translateX(-4px); }
+      50% { transform: translateX(4px); }
+      78% { transform: translateX(-2px); }
+    }
+    .animate-pop { animation: popIn 0.16s ease-out; }
+    .animate-shake { animation: shake 0.26s ease-in-out; }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- Header -->
+    <header class="header">
+      <div class="brand">
+        <h1>Regle Jam</h1>
+        <span id="remainSub" class="brand-sub">16 words left</span>
+      </div>
+      <div class="header-actions">
+        <span id="turnBadge" class="chip">Turn 0 / 7</span>
+        <span id="livesBadge" class="chip" title="Direct word-click lives"></span>
+        <button id="btnHelp" type="button" class="btn btn-icon" title="How to play & regex cheat sheet">?</button>
+        <button id="btnSettings" type="button" class="btn" title="Rules, presets & debug">Settings</button>
+        <button id="btnTheme" type="button" class="btn btn-icon" title="Toggle light / dark theme">☾</button>
+        <button id="btnNew" type="button" class="btn btn-primary" title="Start a new random board">New</button>
+      </div>
+    </header>
+
+    <!-- Collapsible Help Panel -->
+    <section id="helpPanel" class="panel hidden">
+      <div class="panel-head">
+        <h2>How to play Regle Jam</h2>
+        <button type="button" class="close-link" onclick="togglePanel('helpPanel')">Close</button>
+      </div>
+      <p style="margin: 0; color: var(--muted);">
+        Find the <strong style="color: var(--fg);">1 hidden Target word</strong> on the board before running out of turns.
+        Hidden on the board is also a <strong style="color: var(--fg);">Jammer</strong> (or 2–3 in Settings).
+      </p>
+      <ul class="help-list">
+        <li><strong>Clean probe (misses the Jammer):</strong> Reports whether the Target matched (<strong>MATCH ✓</strong> or <strong>MISS ✗</strong>) and strikes through eliminated words.</li>
+        <li><strong>Jammed probe (hits the Jammer):</strong> Burns the turn with no Target clue — watch the live <strong>jam risk %</strong> before submitting.</li>
+        <li><strong>Direct click:</strong> Click any bold word (or type its full word) to guess it directly — wins immediately if right, or costs <strong>1 ♥</strong> if wrong.</li>
+      </ul>
+      <div class="cheat-grid" aria-label="Regex quick reference">
+        <div class="cheat-item"><span class="cheat-code">^S</span><span class="cheat-desc">starts with S</span></div>
+        <div class="cheat-item"><span class="cheat-code">K$</span><span class="cheat-desc">ends with K</span></div>
+        <div class="cheat-item"><span class="cheat-code">[AE]</span><span class="cheat-desc">has A or E</span></div>
+        <div class="cheat-item"><span class="cheat-code">[^AEIOU]</span><span class="cheat-desc">any consonant</span></div>
+        <div class="cheat-item"><span class="cheat-code">A.E</span><span class="cheat-desc">A, any char, E</span></div>
+        <div class="cheat-item"><span class="cheat-code">BR|CR</span><span class="cheat-desc">BR or CR</span></div>
+        <div class="cheat-item"><span class="cheat-code">(.)\1</span><span class="cheat-desc">double letter</span></div>
+        <div class="cheat-item"><span class="cheat-code">^.{2}A</span><span class="cheat-desc">3rd letter is A</span></div>
+      </div>
+    </section>
+
+    <!-- Collapsible Settings Panel -->
+    <section id="settingsPanel" class="panel hidden">
+      <div class="panel-head">
+        <h2>Rules, Presets &amp; Debug</h2>
+        <button type="button" class="close-link" onclick="togglePanel('settingsPanel')">Close</button>
+      </div>
+
+      <div class="settings-grid">
+        <div class="field">
+          <label for="optJammerCount">Jammers</label>
+          <select id="optJammerCount">
+            <option value="1" selected>1 jammer</option>
+            <option value="2">2 jammers</option>
+            <option value="3">3 jammers</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="optMode">Clean clue mode</label>
+          <select id="optMode">
+            <option value="binary" selected>Yes / No match</option>
+            <option value="count">Char count (0–N)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="optBoardSize">Board size</label>
+          <select id="optBoardSize">
+            <option value="12">12 words</option>
+            <option value="16" selected>16 words</option>
+            <option value="20">20 words</option>
+            <option value="24">24 words</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="optBoardStyle">Board style</label>
+          <select id="optBoardStyle">
+            <option value="mesh" selected>Dense mesh (regex)</option>
+            <option value="shared">Shared alphabet (balanced)</option>
+            <option value="random">Random</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="optMaxTurns">Max turns</label>
+          <select id="optMaxTurns">
+            <option value="5">5 turns</option>
+            <option value="6">6 turns</option>
+            <option value="7" selected>7 turns</option>
+            <option value="8">8 turns</option>
+            <option value="10">10 turns</option>
+            <option value="0">Unlimited</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="optMaxRegex">Max regex length</label>
+          <select id="optMaxRegex">
+            <option value="8">8 chars</option>
+            <option value="10">10 chars</option>
+            <option value="12" selected>12 chars</option>
+            <option value="16">16 chars</option>
+            <option value="0">Unlimited</option>
+          </select>
+        </div>
+        <div class="field field-wide">
+          <label for="optClickLives">Direct word click rule</label>
+          <select id="optClickLives">
+            <option value="0">Wrong guess (uses 1 turn)</option>
+            <option value="1" selected>1 life (sudden death)</option>
+            <option value="2">2 lives (♥ per wrong click)</option>
+            <option value="3">3 lives (♥ per wrong click)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="checks-row">
+        <label class="check-label">
+          <input id="optShowHitCount" type="checkbox" checked />
+          <span>Show jam hit count (multi-jammer)</span>
+        </label>
+        <label class="check-label">
+          <input id="optLivePreview" type="checkbox" checked />
+          <span>Live highlight + jam risk %</span>
+        </label>
+        <label class="check-label">
+          <input id="optAutoLock" type="checkbox" checked />
+          <span>Auto-win at 1 word left</span>
+        </label>
+        <label class="check-label">
+          <input id="optPeek" type="checkbox" />
+          <span>Peek answer</span>
+        </label>
+        <span id="peekReadout" class="hidden mono" style="font-weight: 700; color: var(--warning);"></span>
+      </div>
+
+      <div class="presets-row">
+        <span style="color: var(--muted); margin-right: 4px;">Presets:</span>
+        <button type="button" data-preset="ny" class="preset-btn">5L: -NY board</button>
+        <button type="button" data-preset="ck" class="preset-btn">5L: -CK mesh</button>
+        <button type="button" data-preset="ea" class="preset-btn">5L: -EA- mesh</button>
+        <button type="button" data-preset="shared11" class="preset-btn">5L: 11-letter pool</button>
+        <button type="button" data-preset="crane" class="preset-btn">5L: CRANE / CHESS</button>
+        <button type="button" data-preset="ghosts" class="preset-btn">6L: GHOSTS / GHASTS</button>
+      </div>
+    </section>
+
+    <!-- Result Banner -->
+    <section id="resultBanner" class="result-banner hidden">
+      <div>
+        <div id="resultTitle" class="result-title"></div>
+        <div id="resultSub" class="result-sub"></div>
+        <div id="resultStats" class="result-stats"></div>
+      </div>
+      <div class="result-actions">
+        <button id="btnShare" type="button" class="btn">Copy result</button>
+        <button id="btnPlayAgain" type="button" class="btn btn-primary">Play again</button>
+      </div>
+    </section>
+
+    <!-- Regex Input + Live Jam Risk -->
+    <section class="input-card">
+      <form id="guessForm" class="input-form">
+        <div id="regexShell" class="regex-shell">
+          <span class="regex-delim">/</span>
+          <input id="regexInput" class="regex-input" type="text"
+            autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+            placeholder="write a regex to probe the board..." />
+          <span class="regex-flags">/giu</span>
+          <span id="charCount" class="char-count">0/12</span>
+        </div>
+        <button id="btnSubmit" type="submit" class="btn btn-primary" style="padding: 8px 16px;">Probe</button>
+      </form>
+      <div class="input-meta">
+        <span id="inputFeedback" class="feedback">Write a regex to narrow the board, or click any bold word to guess it.</span>
+        <div id="liveStats" class="live-stats hidden">
+          <span id="splitSummary" style="color: var(--muted);"></span>
+          <span id="riskBadge" class="pill"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Word Grid -->
+    <section>
+      <div id="wordBoard" class="board-grid"></div>
+    </section>
+
+    <!-- Probe History -->
+    <section class="history-card">
+      <div class="history-head">
+        <span style="font-weight: 600;">History</span>
+        <span>Click pattern to reuse</span>
+      </div>
+      <div id="historyEmpty" class="history-empty">
+        No probes yet.
+      </div>
+      <div id="historyWrap" class="history-wrap hidden">
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th style="width: 34px;">#</th>
+              <th>Pattern</th>
+              <th class="right">Result</th>
+              <th class="right">Left</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <span class="shortcuts-hint">Shortcuts: <kbd>/</kbd> focus · <kbd>↑</kbd><kbd>↓</kbd> history · <kbd>Esc</kbd> clear</span>
+      <span id="footerStats" class="mono"></span>
+    </footer>
+
+  </div>
+
+  <script>
+    const DICT_5 = [
+      'APPLE','ARROW','BADGE','BAKER','BEACH','BEARD','BEAST','BENCH','BERRY','BIRTH',
+      'BLACK','BLADE','BLAME','BLANK','BLAST','BLAZE','BLEED','BLEND','BLESS','BLIND',
+      'BLINK','BLISS','BLOCK','BLOOM','BOARD','BOAST','BOUND','BRAIN','BRAKE','BRAND',
+      'BRASS','BRAVE','BREAD','BREAK','BREED','BRICK','BRIDE','BRIEF','BRING','BRINK',
+      'BRISK','BROAD','BROKE','BROOK','BROOM','BROWN','BRUSH','BUILD','BUILT','BUNCH',
+      'BURST','CABIN','CABLE','CAMEL','CANDY','CANOE','CARGO','CARRY','CARVE','CATCH',
+      'CAUSE','CEDAR','CHAIN','CHAIR','CHALK','CHAMP','CHANT','CHAOS','CHARM','CHART',
+      'CHASE','CHEAP','CHEAT','CHECK','CHEEK','CHEER','CHESS','CHEST','CHICK','CHIEF',
+      'CHILD','CHILL','CHIMP','CHIRP','CHOIR','CHOKE','CHORD','CHORE','CHOSE','CHUNK',
+      'CIDER','CIGAR','CIVIC','CIVIL','CLAIM','CLAMP','CLASH','CLASP','CLASS','CLEAN',
+      'CLEAR','CLERK','CLICK','CLIFF','CLIMB','CLING','CLOAK','CLOCK','CLONE','CLOSE',
+      'CLOTH','CLOUD','CLOUT','CLOVE','CLOWN','CLUMP','COACH','COAST','COBRA','COCOA',
+      'COLOR','COMET','COMIC','CORAL','COUCH','COUGH','COUNT','COURT','COVER','CRAFT',
+      'CRAMP','CRANE','CRANK','CRASH','CRASS','CRATE','CRAVE','CRAWL','CRAZE','CRAZY',
+      'CREAK','CREAM','CREED','CREEK','CREEP','CREPE','CREST','CRIME','CRIMP','CRISP',
+      'CROAK','CRONE','CROOK','CROSS','CROWD','CROWN','CRUDE','CRUEL','CRUMB','CRUSH',
+      'CRUST','CRYPT','CURRY','CURSE','CURVE','CYCLE','DAILY','DAIRY','DAISY','DANCE',
+      'DEALT','DEATH','DEBIT','DEBUG','DEBUT','DECAY','DECOR','DECOY','DELAY','DELTA',
+      'DEMON','DENIM','DENSE','DEPOT','DEPTH','DERBY','DEVIL','DIARY','DIGIT','DINER',
+      'DIRTY','DISCO','DITCH','DIVER','DIZZY','DODGE','DONOR','DONUT','DOUBT','DOUGH',
+      'DOZEN','DRAFT','DRAIN','DRAKE','DRAMA','DRANK','DRAPE','DREAD','DREAM','DRESS',
+      'DRIED','DRIFT','DRILL','DRINK','DRIVE','DRONE','DROOL','DROOP','DROVE','DROWN',
+      'DRUID','DRUNK','DRYER','DUMMY','DUSKY','DUSTY','DWARF','DWELL','EAGER','EAGLE',
+      'EARLY','EARTH','EASEL','EATEN','EBONY','EERIE','EIGHT','ELBOW','ELDER','ELECT',
+      'ELITE','ELOPE','ELUDE','EMAIL','EMBED','EMBER','EMPTY','ENEMY','ENJOY','ENTER',
+      'ENTRY','ENVOY','EPOCH','EQUAL','EQUIP','ERASE','ERECT','ERODE','ERROR','ERUPT',
+      'ESSAY','ETHER','ETHIC','EVADE','EVENT','EVERY','EXACT','EXALT','EXCEL','EXERT',
+      'EXILE','EXIST','EXTRA','FABLE','FACET','FAINT','FAIRY','FAITH','FALSE','FANCY',
+      'FARCE','FATAL','FAULT','FAUNA','FAVOR','FEAST','FEIGN','FELON','FENCE','FERAL',
+      'FERRY','FETCH','FEVER','FEWER','FIBER','FIELD','FIEND','FIERY','FIFTH','FIFTY',
+      'FIGHT','FILTH','FINAL','FINCH','FINER','FIRST','FIXER','FIZZY','FJORD','FLAIR',
+      'FLAKE','FLAKY','FLAME','FLANK','FLARE','FLASH','FLASK','FLEET','FLESH','FLICK',
+      'FLIER','FLING','FLINT','FLIRT','FLOAT','FLOCK','FLOOD','FLOOR','FLORA','FLOSS',
+      'FLOUR','FLOUT','FLUFF','FLUID','FLUKE','FLUME','FLUNG','FLUSH','FLUTE','FOAMY',
+      'FOCAL','FOCUS','FOGGY','FOLLY','FORCE','FORGE','FORGO','FORTE','FORTH','FORTY',
+      'FORUM','FOUND','FOYER','FRAIL','FRAME','FRANK','FRAUD','FREAK','FRESH','FRIAR',
+      'FRIED','FRILL','FRISK','FROCK','FRONT','FROST','FROTH','FROWN','FROZE','FRUIT',
+      'FUDGE','FULLY','FUNGI','FUNKY','FUNNY','FURRY','FUSSY','FUZZY','GAMER','GAMMA',
+      'GAUGE','GAUNT','GAUZE','GAVEL','GECKO','GEEKY','GEESE','GENIE','GENRE','GHOST',
+      'GHOUL','GIANT','GIDDY','GIVEN','GIVER','GLADE','GLAND','GLARE','GLASS','GLAZE',
+      'GLEAM','GLEAN','GLIDE','GLINT','GLOAT','GLOBE','GLOOM','GLORY','GLOSS','GLOVE',
+      'GLYPH','GNOME','GOING','GOLEM','GOOSE','GORGE','GOURD','GRACE','GRADE','GRAFT',
+      'GRAIL','GRAIN','GRAND','GRANT','GRAPE','GRAPH','GRASP','GRASS','GRATE','GRAVE',
+      'GRAVY','GRAZE','GREAT','GREED','GREEN','GREET','GRIEF','GRILL','GRIME','GRIMY',
+      'GRIND','GRIPE','GROAN','GROIN','GROOM','GROPE','GROSS','GROUP','GROUT','GROVE',
+      'GROWL','GROWN','GRUEL','GRUFF','GRUNT','GUARD','GUAVA','GUESS','GUEST','GUIDE',
+      'GUILD','GUILT','GUISE','GULCH','GULLY','GUMMY','GUSTO','GUSTY','HABIT','HAIRY',
+      'HALVE','HANDY','HAPPY','HARDY','HARSH','HASTE','HASTY','HATCH','HAUNT','HAVEN',
+      'HAVOC','HAZEL','HEARD','HEART','HEATH','HEAVE','HEAVY','HEDGE','HEFTY','HEIST',
+      'HELIX','HELLO','HENCE','HERON','HINGE','HIPPO','HITCH','HOARD','HOBBY','HOIST',
+      'HOLLY','HOMER','HONEY','HONOR','HORDE','HORSE','HOTEL','HOUND','HOUSE','HOVER',
+      'HUMAN','HUMID','HUMOR','HUNCH','HURRY','HUSKY','HUTCH','HYENA','HYPER','ICING',
+      'IDEAL','IDIOM','IDIOT','IDLER','IGLOO','IMAGE','IMPLY','INDEX','INEPT','INERT',
+      'INFER','INGOT','INLET','INNER','INPUT','INTRO','IRATE','IRONY','ISLET','ISSUE',
+      'ITCHY','IVORY','JAUNT','JAZZY','JELLY','JERKY','JETTY','JEWEL','JIFFY','JOINT',
+      'JOKER','JOLLY','JOUST','JUDGE','JUICE','JUICY','JUMBO','JUMPY','JUROR','KARMA',
+      'KAYAK','KEBAB','KHAKI','KIOSK','KITTY','KNACK','KNEAD','KNEEL','KNELT','KNIFE',
+      'KNOCK','KNOLL','KNOWN','KOALA','LABEL','LABOR','LADEN','LADLE','LAGER','LANCE',
+      'LANKY','LAPEL','LAPSE','LARGE','LARVA','LASSO','LATCH','LATER','LATHE','LATTE',
+      'LAUGH','LAYER','LEACH','LEAFY','LEAKY','LEAPT','LEARN','LEASE','LEASH','LEAST',
+      'LEAVE','LEDGE','LEECH','LEGAL','LEMON','LEMUR','LEVEL','LEVER','LIGHT','LILAC',
+      'LIMBO','LIMIT','LINEN','LINER','LINGO','LIVER','LIVID','LLAMA','LOATH','LOBBY',
+      'LOCAL','LOCUS','LODGE','LOFTY','LOGIC','LOGIN','LOOPY','LOOSE','LORRY','LOSER',
+      'LOUSE','LOVER','LOWER','LOYAL','LUCID','LUCKY','LUMEN','LUMPY','LUNAR','LUNCH',
+      'LUNGE','LURCH','LURID','LUSTY','LYING','LYMPH','LYRIC','MACAW','MACHO','MACRO',
+      'MADAM','MAGIC','MAGMA','MAIZE','MAJOR','MAKER','MAMBO','MANGA','MANGO','MANIA',
+      'MANIC','MANLY','MANOR','MAPLE','MARCH','MARRY','MARSH','MASON','MATCH','MAUVE',
+      'MAXIM','MAYBE','MAYOR','MEANT','MEATY','MEDAL','MEDIA','MEDIC','MELEE','MELON',
+      'MERCY','MERGE','MERIT','MERRY','METAL','METER','METRO','MICRO','MIDGE','MIDST',
+      'MIGHT','MILKY','MIMIC','MINCE','MINER','MINOR','MINTY','MINUS','MIRTH','MISER',
+      'MOCHA','MODAL','MODEL','MODEM','MOGUL','MOIST','MOLAR','MOLDY','MONEY','MONTH',
+      'MOODY','MOOSE','MORAL','MORPH','MOSSY','MOTEL','MOTIF','MOTOR','MOTTO','MOUND',
+      'MOUNT','MOURN','MOUSE','MOUTH','MOVER','MOVIE','MOWER','MUCKY','MUDDY','MULCH',
+      'MUMMY','MUNCH','MURAL','MURKY','MUSHY','MUSIC','MUSKY','MUSTY','NAIVE','NANNY',
+      'NASAL','NASTY','NAVAL','NAVEL','NEEDY','NEIGH','NERDY','NERVE','NEVER','NEWER',
+      'NEWLY','NICER','NICHE','NIECE','NIGHT','NINJA','NINTH','NOBLE','NOISE','NOISY',
+      'NOMAD','NOOSE','NORTH','NOTCH','NOVEL','NUDGE','NURSE','NUTTY','NYLON','NYMPH',
+      'OAKEN','OCCUR','OCEAN','OCTET','OFFER','OFTEN','OLDER','OLIVE','OMEGA','ONION',
+      'ONSET','OPERA','OPTIC','ORBIT','ORDER','ORGAN','OTHER','OTTER','OUGHT','OUNCE',
+      'OUTDO','OUTER','OVARY','OVERT','OWNER','OXIDE','OZONE','PAINT','PANEL','PANIC',
+      'PANSY','PAPER','PARKA','PARRY','PARSE','PARTY','PASTA','PASTE','PASTY','PATCH',
+      'PATIO','PAUSE','PEACE','PEACH','PEARL','PECAN','PEDAL','PENAL','PENCE','PENNY',
+      'PERCH','PERIL','PERKY','PESKY','PESTO','PETAL','PETTY','PHASE','PHONE','PHONY',
+      'PHOTO','PIANO','PICKY','PIECE','PIETY','PIGGY','PILOT','PINCH','PINKY','PINTO',
+      'PIPER','PIQUE','PITCH','PITHY','PIVOT','PIXEL','PIXIE','PIZZA','PLACE','PLAID',
+      'PLAIN','PLAIT','PLANE','PLANK','PLANT','PLATE','PLAZA','PLEAD','PLEAT','PLIED',
+      'PLIER','PLUCK','PLUMB','PLUME','PLUMP','PLUNK','PLUSH','POINT','POISE','POKER',
+      'POLAR','POLKA','POLYP','POOCH','POPPY','PORCH','POSER','POSIT','POSSE','POUCH',
+      'POUND','POUTY','POWER','PRANK','PRAWN','PREEN','PRESS','PRICE','PRICK','PRIDE',
+      'PRIED','PRIME','PRINT','PRIOR','PRISM','PRIVY','PRIZE','PROBE','PRONE','PRONG',
+      'PROOF','PROSE','PROUD','PROVE','PROWL','PROXY','PRUDE','PRUNE','PSALM','PUDGY',
+      'PUFFY','PULPY','PULSE','PUNCH','PUPIL','PUPPY','PUREE','PURGE','PURSE','PUSHY',
+      'PUTTY','PYGMY','QUACK','QUAIL','QUAKE','QUALM','QUARK','QUART','QUASH','QUASI',
+      'QUEEN','QUEER','QUELL','QUERY','QUEST','QUEUE','QUICK','QUIET','QUILL','QUILT',
+      'QUIRK','QUITE','QUOTA','QUOTE','QUOTH','RABBI','RABID','RACER','RADAR','RADIO',
+      'RAINY','RAISE','RALLY','RAMEN','RANCH','RANGE','RAPID','RARER','RASPY','RATIO',
+      'RATTY','RAVEN','RAYON','RAZOR','REACH','REACT','READY','REALM','REBEL','REBUS',
+      'REBUT','RECAP','RECUR','REFER','REGAL','REIGN','RELAX','RELAY','RELIC','REMIT',
+      'RENEW','REPAY','REPEL','REPLY','RERUN','RESET','RESIN','RETRO','RETRY','REUSE',
+      'REVEL','REVUE','RHINO','RHYME','RIDER','RIDGE','RIFLE','RIGHT','RIGID','RIGOR',
+      'RINSE','RIPEN','RISEN','RISER','RISKY','RIVAL','RIVER','RIVET','ROACH','ROAST',
+      'ROBIN','ROBOT','ROCKY','RODEO','ROGUE','ROOMY','ROOST','ROTOR','ROUGE','ROUGH',
+      'ROUND','ROUSE','ROUTE','ROVER','ROWDY','ROWER','ROYAL','RUDDY','RUGBY','RULER',
+      'RUMBA','RUMOR','RUPEE','RURAL','RUSTY','SADLY','SAFER','SAINT','SALAD','SALLY',
+      'SALON','SALSA','SALTY','SALVE','SALVO','SANDY','SANER','SAPPY','SASSY','SATIN',
+      'SATYR','SAUCE','SAUCY','SAUNA','SAUTE','SAVOR','SAVVY','SCALD','SCALE','SCALP',
+      'SCALY','SCAMP','SCANT','SCARE','SCARF','SCARY','SCENE','SCENT','SCOFF','SCOLD',
+      'SCONE','SCOOP','SCOPE','SCORE','SCORN','SCOUR','SCOUT','SCOWL','SCRAM','SCRAP',
+      'SCREW','SCRUB','SCRUM','SCUBA','SEDAN','SEEDY','SEGUE','SEIZE','SENSE','SEPIA',
+      'SERIF','SERUM','SERVE','SETUP','SEVEN','SEVER','SEWER','SHACK','SHADE','SHADY',
+      'SHAFT','SHAKE','SHAKY','SHALE','SHALL','SHAME','SHANK','SHAPE','SHARD','SHARE',
+      'SHARK','SHARP','SHAVE','SHAWL','SHEAF','SHEAR','SHEEN','SHEEP','SHEER','SHEET',
+      'SHELF','SHELL','SHIFT','SHINE','SHINY','SHIRE','SHIRK','SHIRT','SHOAL','SHOCK',
+      'SHONE','SHOOK','SHOOT','SHORE','SHORN','SHORT','SHOUT','SHOVE','SHOWN','SHOWY',
+      'SHREW','SHRUB','SHRUG','SHUCK','SHUNT','SHUSH','SIEGE','SIEVE','SIGHT','SIGMA',
+      'SILKY','SILLY','SINCE','SINEW','SINGE','SIREN','SIXTH','SIXTY','SKATE','SKIER',
+      'SKIFF','SKILL','SKIMP','SKIRT','SKULK','SKULL','SKUNK','SLACK','SLAIN','SLANG',
+      'SLANT','SLASH','SLATE','SLAVE','SLEEK','SLEEP','SLEET','SLEPT','SLICE','SLICK',
+      'SLIDE','SLIME','SLIMY','SLING','SLINK','SLOOP','SLOPE','SLOSH','SLOTH','SLUMP',
+      'SLUNG','SLUNK','SLURP','SLUSH','SMACK','SMALL','SMART','SMASH','SMEAR','SMELL',
+      'SMELT','SMILE','SMIRK','SMITE','SMITH','SMOCK','SMOKE','SMOKY','SMOTE','SNACK',
+      'SNAIL','SNAKE','SNAKY','SNARE','SNARL','SNEAK','SNEER','SNIDE','SNIFF','SNIPE',
+      'SNOOP','SNORE','SNORT','SNOUT','SNOWY','SNUCK','SNUFF','SOAPY','SOBER','SOGGY',
+      'SOLAR','SOLID','SOLVE','SONAR','SONIC','SOOTH','SOOTY','SORRY','SOUND','SOUTH',
+      'SPACE','SPADE','SPANK','SPARE','SPARK','SPASM','SPAWN','SPEAK','SPEAR','SPECK',
+      'SPEED','SPELL','SPELT','SPEND','SPENT','SPICE','SPICY','SPIED','SPIEL','SPIKE',
+      'SPIKY','SPILL','SPILT','SPINE','SPINY','SPIRE','SPITE','SPLAT','SPLIT','SPOIL',
+      'SPOKE','SPOOF','SPOOK','SPOOL','SPOON','SPORE','SPORT','SPOUT','SPRAY','SPREE',
+      'SPRIG','SPUNK','SPURN','SPURT','SQUAD','SQUAT','STACK','STAFF','STAGE','STAID',
+      'STAIN','STAIR','STAKE','STALE','STALK','STALL','STAMP','STAND','STANK','STARE',
+      'STARK','START','STASH','STATE','STAVE','STEAD','STEAK','STEAL','STEAM','STEED',
+      'STEEL','STEEP','STEER','STEIN','STERN','STICK','STIFF','STILL','STILT','STING',
+      'STINK','STINT','STOCK','STOIC','STOKE','STOLE','STOMP','STONE','STONY','STOOD',
+      'STOOL','STOOP','STORE','STORK','STORM','STORY','STOUT','STOVE','STRAP','STRAW',
+      'STRAY','STRIP','STRUT','STUCK','STUDY','STUFF','STUMP','STUNG','STUNK','STUNT',
+      'STYLE','SUAVE','SUGAR','SUING','SUITE','SULKY','SULLY','SUMAC','SUNNY','SUPER',
+      'SURGE','SURLY','SUSHI','SWAMI','SWAMP','SWARM','SWASH','SWATH','SWEAR','SWEAT',
+      'SWEEP','SWEET','SWELL','SWEPT','SWIFT','SWILL','SWINE','SWING','SWIRL','SWISH',
+      'SWOON','SWOOP','SWORD','SWORE','SWORN','SWUNG','SYRUP','TABBY','TABLE','TABOO',
+      'TACIT','TACKY','TAFFY','TAINT','TAKEN','TAKER','TALLY','TALON','TAMER','TANGO',
+      'TANGY','TAPER','TAPIR','TARDY','TAROT','TASTE','TASTY','TATTY','TAUNT','TAWNY',
+      'TEACH','TEARY','TEASE','TEDDY','TEETH','TEMPO','TENET','TENOR','TENSE','TENTH',
+      'TEPEE','TEPID','TERRA','TERSE','TESTY','THANK','THEFT','THEIR','THEME','THERE',
+      'THESE','THETA','THICK','THIEF','THIGH','THING','THINK','THIRD','THORN','THOSE',
+      'THREE','THREW','THROB','THROW','THRUM','THUMB','THUMP','THYME','TIARA','TIDAL',
+      'TIGER','TIGHT','TILDE','TIMER','TIMID','TIPSY','TITAN','TITHE','TITLE','TOAST',
+      'TODAY','TODDY','TOKEN','TONAL','TONIC','TOOTH','TOPAZ','TOPIC','TORCH','TORSO',
+      'TORUS','TOTAL','TOTEM','TOUCH','TOUGH','TOWEL','TOWER','TOXIC','TOXIN','TRACE',
+      'TRACK','TRACT','TRADE','TRAIL','TRAIN','TRAIT','TRAMP','TRASH','TRAWL','TREAD',
+      'TREAT','TREND','TRIAD','TRIAL','TRIBE','TRICK','TRIED','TRIPE','TRITE','TROLL',
+      'TROOP','TROPE','TROUT','TROVE','TRUCE','TRUCK','TRUER','TRULY','TRUMP','TRUNK',
+      'TRUSS','TRUST','TRUTH','TRYST','TUBER','TULIP','TULLE','TUMOR','TUNIC','TURBO',
+      'TUTOR','TWANG','TWEAK','TWEED','TWEET','TWICE','TWINE','TWIRL','TWIST','TYING',
+      'UDDER','ULCER','ULTRA','UMBRA','UNCLE','UNCUT','UNDER','UNDID','UNDUE','UNFED',
+      'UNFIT','UNIFY','UNION','UNITE','UNITY','UNLIT','UNMET','UNSET','UNTIE','UNTIL',
+      'UNWED','UNZIP','UPPER','UPSET','URBAN','URINE','USAGE','USHER','USING','USUAL',
+      'USURP','UTILE','UTTER','VAGUE','VALET','VALID','VALOR','VALUE','VALVE','VAPID',
+      'VAPOR','VAULT','VAUNT','VEGAN','VENOM','VENUE','VERGE','VERSE','VERVE','VICAR',
+      'VIDEO','VIGIL','VIGOR','VILLA','VINYL','VIOLA','VIPER','VIRAL','VIRUS','VISIT',
+      'VISOR','VISTA','VITAL','VIVID','VIXEN','VOCAL','VODKA','VOGUE','VOICE','VOILA',
+      'VOMIT','VOTER','VOUCH','VOWEL','VYING','WACKY','WAFER','WAGER','WAGON','WAIST',
+      'WAIVE','WALTZ','WARTY','WASTE','WATCH','WATER','WAVER','WAXEN','WEARY','WEAVE',
+      'WEDGE','WEEDY','WEIGH','WEIRD','WELCH','WELSH','WHACK','WHALE','WHARF','WHEAT',
+      'WHEEL','WHELP','WHERE','WHICH','WHIFF','WHILE','WHINE','WHINY','WHIRL','WHISK',
+      'WHITE','WHOLE','WHOOP','WHOSE','WIDEN','WIDER','WIDOW','WIDTH','WIELD','WIMPY',
+      'WINCE','WINCH','WINDY','WISER','WISPY','WITCH','WITTY','WOKEN','WOMAN','WOMEN',
+      'WOODY','WOOER','WOOLY','WOOZY','WORDY','WORLD','WORRY','WORSE','WORST','WORTH',
+      'WOULD','WOUND','WOVEN','WRACK','WRATH','WREAK','WRECK','WREST','WRING','WRIST',
+      'WRITE','WRONG','WROTE','WRUNG','WRYLY','YACHT','YEARN','YEAST','YIELD','YOUNG',
+      'YOUTH','ZEBRA','ZESTY','ZONAL'
+    ];
+
+    const PRESETS = {
+      ny: {
+        words: ['EBONY','IRONY','NANNY','PENNY','PHONE','PHONY','RAINY','SHINY','SNOWY','SPINY','STONE','STONY','STORY','SUNNY','TAWNY','WHINY'],
+        target: 'SHINY',
+        jammers: ['SNOWY','STONE','STORY']
+      },
+      ck: {
+        words: ['BLOCK','CLOCK','FLOCK','KNACK','KNOCK','SHACK','SHOCK','SLICK','SMACK','SMOCK','SNACK','SNUCK','STACK','STICK','STOCK','STUCK']
+      },
+      ea: {
+        words: ['BREAD','BREAK','CREAK','CREAM','DREAD','FREAK','GREAT','KNEAD','SNEAK','STEAD','STEAK','SWEAR','TREAD','TREAT','TWEAK','WREAK']
+      },
+      shared11: {
+        words: ['DRIED','ELDER','ETHER','FIRST','FLIER','FLIRT','HEIST','ISSUE','LURID','RESET','SLURP','SPEED','SPIED','SPIRE','SUSHI','THEFT']
+      },
+      crane: {
+        words: ['CRANE','CRATE','CRONE','CLONE','CHESS','CREST','CHEST','DRESS','BLESS','PRESS','TRACE','GRACE','BRACE','PLACE','PLANE','SLATE'],
+        target: 'CHESS',
+        jammers: ['CRANE','CHEST','CREST']
+      },
+      ghosts: {
+        words: ['GHOSTS','GHASTS','GRANTS','GRAFTS','GRUNTS','GRISTS','TWISTS','WRISTS','STILTS','SHIRTS','SKIRTS','FLIRTS','DRIFTS','SHIFTS','FLINTS','PRINTS'],
+        target: 'GHASTS',
+        jammers: ['GHOSTS','GRANTS','GRISTS']
+      }
+    };
+
+    const STORAGE_STATS = 'regle_jam_stats_v1';
+    const STORAGE_THEME = 'regle_jam_theme_v1';
+
+    const state = {
+      mode: 'binary', // 'binary' | 'count'
+      jammerCount: 1,
+      showHitCount: true,
+      board: [],
+      wordLen: 5,
+      target: '',
+      jammers: [],
+      targetCands: new Set(),
+      jammerTuples: [],
+      confirmedJammers: new Set(),
+      jamCount: 0,
+      maxTurns: 7,
+      maxRegexLen: 12,
+      maxLives: 1,
+      livesLeft: 1,
+      livePreview: true,
+      autoLock: true,
+      lastNotice: null, // { text, tone }
+      history: [],
+      historyCursor: -1,
+      solved: false,
+      gameOver: false,
+      won: false,
+      lossReason: null,
+      statsRecorded: false
+    };
+
+    const $ = id => document.getElementById(id);
+
+    // Safe localStorage helpers
+    function readStore(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch {
+        return fallback;
+      }
+    }
+    function writeStore(key, val) {
+      try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
+    }
+
+    function loadStats() {
+      return readStore(STORAGE_STATS, { played: 0, won: 0, streak: 0, bestStreak: 0 });
+    }
+    function recordGameResult(won) {
+      if (state.statsRecorded) return;
+      state.statsRecorded = true;
+      const s = loadStats();
+      s.played++;
+      if (won) {
+        s.won++;
+        s.streak++;
+        if (s.streak > s.bestStreak) s.bestStreak = s.streak;
+      } else {
+        s.streak = 0;
+      }
+      writeStore(STORAGE_STATS, s);
+    }
+
+    // Theme toggle
+    function initTheme() {
+      const saved = readStore(STORAGE_THEME, null);
+      if (saved === 'dark' || saved === 'light') {
+        document.documentElement.setAttribute('data-theme', saved);
+      }
+      updateThemeIcon();
+    }
+    function isDarkActive() {
+      const attr = document.documentElement.getAttribute('data-theme');
+      if (attr === 'dark') return true;
+      if (attr === 'light') return false;
+      return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    }
+    function updateThemeIcon() {
+      $('btnTheme').textContent = isDarkActive() ? '☀' : '☾';
+    }
+    function toggleTheme() {
+      const next = isDarkActive() ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      writeStore(STORAGE_THEME, next);
+      updateThemeIcon();
+    }
+
+    function togglePanel(id) {
+      const target = $(id);
+      const opening = target.classList.contains('hidden');
+      $('helpPanel').classList.add('hidden');
+      $('settingsPanel').classList.add('hidden');
+      $('btnHelp').classList.remove('btn-active');
+      $('btnSettings').classList.remove('btn-active');
+      if (opening) {
+        target.classList.remove('hidden');
+        if (id === 'helpPanel') $('btnHelp').classList.add('btn-active');
+        if (id === 'settingsPanel') $('btnSettings').classList.add('btn-active');
+      }
+    }
+
+    function generateCombinations(arr, k) {
+      const out = [], cur = [];
+      function rec(start) {
+        if (cur.length === k) { out.push([...cur]); return; }
+        for (let i = start; i <= arr.length - (k - cur.length); i++) {
+          cur.push(arr[i]); rec(i + 1); cur.pop();
+        }
+      }
+      rec(0);
+      return out;
+    }
+
+    function getMatchedRanges(pattern, word) {
+      const re = new RegExp(pattern, 'giu');
+      const ranges = [];
+      let m, guard = 0;
+      while ((m = re.exec(word)) !== null && guard++ < 100) {
+        if (m[0].length === 0) { re.lastIndex++; continue; }
+        ranges.push([m.index, m.index + m[0].length]);
+      }
+      return ranges;
+    }
+
+    function countMatchedChars(pattern, word) {
+      return Math.min(getMatchedRanges(pattern, word).reduce((s, [a, b]) => s + (b - a), 0), word.length);
+    }
+
+    function evalScore(pattern, word) {
+      const c = countMatchedChars(pattern, word);
+      return state.mode === 'binary' ? (c > 0 ? 1 : 0) : c;
+    }
+
+    function renderHighlightedWord(word, pattern) {
+      if (!pattern) return word;
+      let ranges;
+      try { ranges = getMatchedRanges(pattern, word); } catch { return word; }
+      if (ranges.length === 0) return word;
+      let out = '', cursor = 0;
+      for (const [s, e] of ranges) {
+        if (s > cursor) out += word.slice(cursor, s);
+        out += `<span class="mark-match">${word.slice(s, e)}</span>`;
+        cursor = e;
+      }
+      if (cursor < word.length) out += word.slice(cursor);
+      return out;
+    }
+
+    function similarity(a, b) {
+      let score = 0;
+      for (let i = 0; i < a.length; i++) {
+        if (a[i] === b[i]) score += 1.6;
+        if (b.includes(a[i])) score += 0.9;
+        if (i < a.length - 1 && b.includes(a.slice(i, i + 2))) score += 0.8;
+      }
+      return score;
+    }
+
+    function shuffle(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function genSharedAlphabetWords(size) {
+      const vowels = ['A','E','I','O','U'];
+      const cons = ['R','S','T','L','N','C','P','D','M','B','H','G','K','F','W'];
+      const kCons = size >= 20 ? 9 : 8;
+      let best = null;
+      for (let attempt = 0; attempt < 120; attempt++) {
+        const alpha = new Set([...shuffle(vowels).slice(0, 3), ...shuffle(cons).slice(0, kCons)]);
+        const pool = DICT_5.filter(w => [...w].every(ch => alpha.has(ch)));
+        if (pool.length < size + 2) continue;
+        const picked = shuffle(pool).slice(0, size);
+        const counts = {};
+        for (const w of picked) for (const ch of new Set(w)) counts[ch] = (counts[ch] || 0) + 1;
+        const vals = Object.values(counts);
+        const minC = Math.min(...vals), maxC = Math.max(...vals);
+        const mid = vals.filter(n => n >= 3 && n <= size - 3).length;
+        const score = mid * 2 + (minC >= 3 ? 6 : minC >= 2 ? 3 : 0) - (maxC >= size - 1 ? 5 : 0);
+        if (!best || score > best.score) best = { words: picked.sort(), score };
+        if (minC >= 3 && maxC <= size - 3 && mid >= 8) break;
+      }
+      return best ? best.words : shuffle(DICT_5).slice(0, size).sort();
+    }
+
+    function genDenseMeshWords(size) {
+      let best = null;
+      for (let trial = 0; trial < 4; trial++) {
+        const seed = DICT_5[Math.floor(Math.random() * DICT_5.length)];
+        const near = DICT_5.filter(w => w !== seed)
+          .map(w => ({ w, s: similarity(seed, w) + Math.random() * 0.6 }))
+          .sort((a, b) => b.s - a.s).slice(0, 75).map(x => x.w);
+        const board = [seed], used = new Set([seed]);
+        while (board.length < size) {
+          const cands = [];
+          for (const w of near) {
+            if (used.has(w)) continue;
+            let sum = 0;
+            for (const bw of board) sum += similarity(w, bw);
+            cands.push({ w, score: sum / board.length + Math.random() * 0.4 });
+          }
+          if (!cands.length) break;
+          cands.sort((a, b) => b.score - a.score);
+          const pick = cands[Math.floor(Math.random() * Math.min(5, cands.length))].w;
+          board.push(pick); used.add(pick);
+        }
+        if (board.length < size) continue;
+        const counts = {};
+        for (const w of board) for (const ch of new Set(w)) counts[ch] = (counts[ch] || 0) + 1;
+        const vals = Object.values(counts);
+        const mid = vals.filter(n => n >= 3 && n <= size - 3).length;
+        const score = mid - vals.length * 0.25;
+        if (!best || score > best.score) best = { words: board.sort(), score };
+      }
+      return best ? best.words : shuffle(DICT_5).slice(0, size).sort();
+    }
+
+    function getTurnsUsed() {
+      return state.history.filter(h => h.usedTurn).length;
+    }
+
+    function startNewGame(preset = null) {
+      state.mode = $('optMode').value;
+      state.jammerCount = parseInt($('optJammerCount').value, 10);
+      state.showHitCount = $('optShowHitCount').checked;
+      state.maxTurns = parseInt($('optMaxTurns').value, 10);
+      state.maxRegexLen = parseInt($('optMaxRegex').value, 10);
+      state.maxLives = parseInt($('optClickLives').value, 10);
+      state.livesLeft = state.maxLives;
+      state.livePreview = $('optLivePreview').checked;
+      state.autoLock = $('optAutoLock').checked;
+
+      if (preset) {
+        state.board = [...preset.words].sort();
+        if (preset.target && preset.jammers) {
+          state.target = preset.target;
+          state.jammers = preset.jammers.slice(0, state.jammerCount);
+        } else {
+          const picked = shuffle(state.board);
+          state.target = picked[0];
+          state.jammers = picked.slice(1, 1 + state.jammerCount);
+        }
+      } else {
+        const size = parseInt($('optBoardSize').value, 10);
+        const style = $('optBoardStyle').value;
+        const words = style === 'random'
+          ? shuffle(DICT_5).slice(0, size).sort()
+          : style === 'shared' ? genSharedAlphabetWords(size) : genDenseMeshWords(size);
+        const picked = shuffle(words);
+        state.board = words;
+        state.target = picked[0];
+        state.jammers = picked.slice(1, 1 + state.jammerCount);
+      }
+
+      state.wordLen = state.board[0].length;
+      state.targetCands = new Set(state.board);
+      state.jammerTuples = generateCombinations(state.board, state.jammerCount);
+      state.confirmedJammers = new Set();
+      state.jamCount = 0;
+      state.lastNotice = null;
+      state.history = [];
+      state.historyCursor = -1;
+      state.solved = false;
+      state.gameOver = false;
+      state.won = false;
+      state.lossReason = null;
+      state.statsRecorded = false;
+      $('regexInput').value = '';
+      renderAll();
+      $('regexInput').focus();
+    }
+
+    function isBoardWord(raw) {
+      return state.board.includes(raw.toUpperCase());
+    }
+
+    function validateInput(raw) {
+      if (!raw) {
+        if (state.lastNotice) return { ok: false, msg: state.lastNotice.text, tone: state.lastNotice.tone };
+        return { ok: false, msg: 'Write a regex to narrow the board, or click any bold word to guess it.', tone: 'neutral' };
+      }
+      const cardGuess = isBoardWord(raw);
+      if (!cardGuess && state.maxRegexLen > 0 && raw.length > state.maxRegexLen) {
+        return { ok: false, msg: `Too long — max ${state.maxRegexLen} chars.`, tone: 'err' };
+      }
+      if (state.history.some(h => h.pattern === raw)) {
+        return { ok: false, msg: 'Already tried that exact pattern.', tone: 'err' };
+      }
+      try {
+        new RegExp(raw, 'giu');
+      } catch (err) {
+        const clean = err.message.replace(/^Invalid regular expression: \/.*\/[a-z]*:\s*/i, '');
+        return { ok: false, msg: `Invalid regex: ${clean}`, tone: 'err' };
+      }
+      if (cardGuess) {
+        const up = raw.toUpperCase();
+        if (!state.targetCands.has(up)) {
+          return { ok: false, msg: `${up} is already eliminated.`, tone: 'err' };
+        }
+        const costNote = state.maxLives > 0 ? 'costs 1 ♥ if wrong' : 'uses 1 turn';
+        return { ok: true, isCardGuess: true, msg: `Direct guess for ${up} (${costNote}).`, tone: 'good' };
+      }
+      if (!state.board.some(w => countMatchedChars(raw, w) > 0)) {
+        return { ok: false, msg: 'Matches 0 words on the board — check for typos.', tone: 'err' };
+      }
+      return { ok: true, isCardGuess: false, msg: 'Valid regex — watch live jam risk before probing.', tone: 'neutral' };
+    }
+
+    function checkAutoDeductions() {
+      let changed = true;
+      while (changed) {
+        changed = false;
+        const total = state.jammerTuples.length;
+        if (total > 0) {
+          const counts = new Map();
+          for (const tuple of state.jammerTuples) {
+            for (const w of tuple) counts.set(w, (counts.get(w) || 0) + 1);
+          }
+          for (const [w, c] of counts) {
+            if (c === total && !state.confirmedJammers.has(w)) {
+              state.confirmedJammers.add(w);
+              if (state.targetCands.delete(w)) changed = true;
+            }
+          }
+        }
+        if (state.targetCands.size === 1) {
+          const onlyT = [...state.targetCands][0];
+          const before = state.jammerTuples.length;
+          state.jammerTuples = state.jammerTuples.filter(t => !t.includes(onlyT));
+          if (state.jammerTuples.length !== before) changed = true;
+          if (!state.solved && state.autoLock && onlyT === state.target) {
+            state.solved = true;
+          }
+        }
+      }
+    }
+
+    function pulseEl(id, cls) {
+      const el = $(id);
+      if (!el) return;
+      el.classList.remove(cls);
+      void el.offsetWidth;
+      el.classList.add(cls);
+    }
+
+    function submitGuess(rawInput) {
+      if (state.gameOver) return;
+      const raw = rawInput.trim();
+      const check = validateInput(raw);
+      if (!check.ok) {
+        updateInputAndPreview();
+        pulseEl('regexShell', 'animate-shake');
+        return;
+      }
+
+      const prevCount = state.targetCands.size;
+      const pattern = check.isCardGuess ? `^${raw.toUpperCase()}$` : raw;
+      const matchedSet = new Set(state.board.filter(w => countMatchedChars(pattern, w) > 0));
+      const jamHits = state.jammers.filter(j => matchedSet.has(j)).length;
+      const usesLifeSystem = check.isCardGuess && state.maxLives > 0;
+
+      const entry = {
+        pattern: raw,
+        isCardGuess: check.isCardGuess,
+        usedTurn: !usesLifeSystem,
+        lostLife: false,
+        jamHits,
+        showedCount: state.showHitCount && state.jammerCount > 1,
+        result: null,
+        solvedNow: false,
+        tLeft: 0
+      };
+
+      if (jamHits > 0) {
+        state.jamCount++;
+        if (state.showHitCount) {
+          state.jammerTuples = state.jammerTuples.filter(tuple => {
+            let h = 0;
+            for (const w of tuple) if (matchedSet.has(w)) h++;
+            return h === jamHits;
+          });
+        } else {
+          state.jammerTuples = state.jammerTuples.filter(tuple => tuple.some(w => matchedSet.has(w)));
+        }
+        if (usesLifeSystem) {
+          state.livesLeft--;
+          entry.lostLife = true;
+          state.lastNotice = { text: `${raw.toUpperCase()} was a Jammer (-1 ♥).`, tone: 'err' };
+        } else {
+          const hitWord = entry.showedCount && jamHits > 1 ? `${jamHits} Jammers` : 'a Jammer';
+          state.lastNotice = { text: `Jammed — /${raw}/ hit ${hitWord} (no Target clue).`, tone: 'warn' };
+        }
+      } else {
+        state.jammerTuples = state.jammerTuples.filter(tuple => tuple.every(w => !matchedSet.has(w)));
+
+        if (check.isCardGuess && raw.toUpperCase() === state.target) {
+          state.solved = true;
+          state.targetCands = new Set([state.target]);
+          entry.result = state.mode === 'binary' ? 1 : state.wordLen;
+          state.lastNotice = { text: `Found ${state.target}!`, tone: 'good' };
+        } else {
+          const score = evalScore(pattern, state.target);
+          entry.result = score;
+          const nextT = new Set();
+          for (const w of state.targetCands) {
+            if (evalScore(pattern, w) === score) nextT.add(w);
+          }
+          state.targetCands = nextT;
+          if (usesLifeSystem) {
+            state.livesLeft--;
+            entry.lostLife = true;
+            state.lastNotice = { text: `${raw.toUpperCase()} wasn't the Target (-1 ♥).`, tone: 'err' };
+          } else if (state.mode === 'binary') {
+            state.lastNotice = score === 1
+              ? { text: `MATCH ✓ — /${raw}/ narrowed board ${prevCount} → ${state.targetCands.size}.`, tone: 'good' }
+              : { text: `MISS ✗ — /${raw}/ narrowed board ${prevCount} → ${state.targetCands.size}.`, tone: 'neutral' };
+          } else {
+            state.lastNotice = { text: `Matched ${score}/${state.wordLen} chars — ${state.targetCands.size} left.`, tone: 'good' };
+          }
+        }
+      }
+
+      const outOfLives = usesLifeSystem && state.livesLeft <= 0;
+      if (!outOfLives) checkAutoDeductions();
+
+      entry.solvedNow = state.solved;
+      entry.tLeft = state.targetCands.size;
+      state.history.push(entry);
+      state.historyCursor = -1;
+
+      if (state.solved) {
+        state.gameOver = true; state.won = true;
+        recordGameResult(true);
+      } else if (outOfLives) {
+        state.gameOver = true; state.won = false; state.lossReason = 'lives';
+        recordGameResult(false);
+      } else if (state.maxTurns > 0 && getTurnsUsed() >= state.maxTurns) {
+        state.gameOver = true; state.won = false; state.lossReason = 'turns';
+        recordGameResult(false);
+      }
+
+      $('regexInput').value = '';
+      renderAll();
+
+      if (entry.lostLife) pulseEl('livesBadge', 'animate-shake');
+      else if (entry.jamHits > 0) pulseEl('regexShell', 'animate-shake');
+
+      if (!state.gameOver) $('regexInput').focus();
+    }
+
+    function formatResultBadge(entry) {
+      if (entry.lostLife) {
+        return `<span class="pill pill-error">-1 ♥</span>`;
+      }
+      if (entry.jamHits > 0) {
+        const label = entry.showedCount && entry.jamHits > 1 ? `JAMMED (${entry.jamHits})` : 'JAMMED';
+        return `<span class="pill pill-warn">${label}</span>`;
+      }
+      if (entry.solvedNow) {
+        return `<span class="pill pill-safe">${state.target} ✓</span>`;
+      }
+      if (state.mode === 'binary') {
+        return entry.result === 1
+          ? `<span class="pill pill-hit">MATCH ✓</span>`
+          : `<span class="pill pill-miss">MISS ✗</span>`;
+      }
+      let dots = '';
+      for (let i = 0; i < state.wordLen; i++) {
+        dots += `<span class="pip ${i < entry.result ? (entry.result === state.wordLen ? 'pip-full' : 'pip-filled') : 'pip-empty'}"></span>`;
+      }
+      return `<span class="pips">${dots}<span class="mono tabular" style="font-weight: 700; margin-left: 4px;">${entry.result}</span></span>`;
+    }
+
+    function renderBoard(rawPattern) {
+      const container = $('wordBoard');
+      container.innerHTML = '';
+
+      const directTarget = !state.gameOver && rawPattern && isBoardWord(rawPattern) ? rawPattern.toUpperCase() : null;
+      const validPreview = state.livePreview && !state.gameOver && rawPattern && !directTarget &&
+        !(state.maxRegexLen > 0 && rawPattern.length > state.maxRegexLen) &&
+        (() => { try { new RegExp(rawPattern, 'giu'); return true; } catch { return false; } })();
+
+      const liveStats = $('liveStats');
+      if (validPreview) {
+        const activeT = [...state.targetCands];
+        const splitEl = $('splitSummary');
+        const riskEl = $('riskBadge');
+
+        if (state.mode === 'binary') {
+          const tHits = activeT.filter(w => evalScore(rawPattern, w) === 1).length;
+          splitEl.textContent = `Matches ${tHits}/${activeT.length}`;
+        } else {
+          const buckets = new Set(activeT.map(w => evalScore(rawPattern, w)));
+          splitEl.textContent = `${buckets.size} groups`;
+        }
+
+        // Exact probability of hitting a Jammer across all surviving k-tuples
+        const matchedSet = new Set(state.board.filter(w => countMatchedChars(rawPattern, w) > 0));
+        const totalTuples = state.jammerTuples.length;
+        let riskyTuples = 0;
+        for (const tuple of state.jammerTuples) {
+          if (tuple.some(w => matchedSet.has(w))) riskyTuples++;
+        }
+        const pct = totalTuples > 0 ? Math.round((riskyTuples / totalTuples) * 100) : 0;
+
+        if (riskyTuples === 0) {
+          riskEl.textContent = '0% jam risk (safe)';
+          riskEl.className = 'pill pill-safe';
+        } else if (riskyTuples === totalTuples) {
+          riskEl.textContent = '100% jam risk';
+          riskEl.className = 'pill pill-error';
+        } else {
+          riskEl.textContent = `${pct}% jam risk`;
+          riskEl.className = 'pill pill-warn';
+        }
+        liveStats.classList.remove('hidden');
+      } else {
+        liveStats.classList.add('hidden');
+      }
+
+      for (const w of state.board) {
+        const isSolvedTarget = state.solved && w === state.target;
+        const isMissedTarget = state.gameOver && !state.solved && w === state.target;
+        const isRevealedJammer = state.gameOver && state.jammers.includes(w);
+        const inT = !state.solved && state.targetCands.has(w);
+        const canClick = !state.gameOver && inT;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.disabled = !canClick;
+
+        let cls = 'word-card';
+        let textCls = 'word-text';
+        let wordHtml = w;
+        let rightHtml = '';
+
+        const matchedNow = validPreview ? countMatchedChars(rawPattern, w) : 0;
+        const scoreNow = validPreview ? evalScore(rawPattern, w) : 0;
+
+        if (isSolvedTarget) {
+          cls += ' tint-success animate-pop';
+          textCls += ' solved';
+          rightHtml = `<span class="pill pill-safe">TARGET ✓</span>`;
+        } else if (isMissedTarget) {
+          cls += ' tint-error animate-pop';
+          textCls += ' danger';
+          rightHtml = `<span class="pill pill-error">TARGET</span>`;
+        } else if (isRevealedJammer) {
+          cls += ' eliminated';
+          textCls += ' struck danger';
+          rightHtml = `<span class="pill pill-warn">JAMMER</span>`;
+        } else if (!inT) {
+          cls += ' eliminated';
+          textCls += ' struck';
+        } else {
+          if (directTarget === w) {
+            cls += ' preview-direct';
+            rightHtml = `<span class="pill pill-safe">GUESS</span>`;
+          } else if (validPreview && matchedNow > 0) {
+            cls += ' preview-match';
+            wordHtml = renderHighlightedWord(w, rawPattern);
+            rightHtml = state.mode === 'binary'
+              ? `<span class="pill pill-hit">✓</span>`
+              : `<span class="pill pill-hit">${scoreNow}</span>`;
+          } else if (validPreview && state.mode === 'count') {
+            rightHtml = `<span class="pill pill-miss">0</span>`;
+          }
+        }
+
+        btn.className = cls;
+        btn.innerHTML = `<span class="${textCls}">${wordHtml}</span><span>${rightHtml}</span>`;
+
+        if (canClick) {
+          btn.addEventListener('click', () => submitGuess(w));
+        }
+        container.appendChild(btn);
+      }
+    }
+
+    function renderHistory() {
+      const empty = $('historyEmpty');
+      const wrap = $('historyWrap');
+      const body = $('historyBody');
+      if (state.history.length === 0) {
+        empty.classList.remove('hidden');
+        wrap.classList.add('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+      wrap.classList.remove('hidden');
+      body.innerHTML = '';
+
+      for (let idx = state.history.length - 1; idx >= 0; idx--) {
+        const h = state.history[idx];
+        const tr = document.createElement('tr');
+        const patHtml = h.isCardGuess
+          ? `<span style="font-weight: 700; text-transform: uppercase;">${escapeHtml(h.pattern)}</span>`
+          : `/${escapeHtml(h.pattern)}/`;
+
+        tr.innerHTML = `
+          <td class="mono tabular" style="color: var(--muted);">${idx + 1}</td>
+          <td><button type="button" class="reuse-btn" data-pat="${escapeAttr(h.pattern)}">${patHtml}</button></td>
+          <td class="right">${formatResultBadge(h)}</td>
+          <td class="right mono tabular" style="color: var(--muted);">${h.tLeft}</td>
+        `;
+        body.appendChild(tr);
+      }
+
+      body.querySelectorAll('.reuse-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (state.gameOver) return;
+          $('regexInput').value = btn.dataset.pat;
+          updateInputAndPreview();
+          $('regexInput').focus();
+        });
+      });
+    }
+
+    function renderLivesBadge() {
+      const el = $('livesBadge');
+      if (state.maxLives <= 0) { el.classList.add('hidden'); return; }
+      el.classList.remove('hidden');
+      let html = '';
+      for (let i = 0; i < state.maxLives; i++) {
+        html += i < state.livesLeft
+          ? `<span class="heart-on">♥</span>`
+          : `<span class="heart-off">♡</span>`;
+      }
+      el.innerHTML = html;
+    }
+
+    function renderBanner() {
+      const banner = $('resultBanner');
+      const stats = loadStats();
+      const winPct = stats.played > 0 ? Math.round((stats.won / stats.played) * 100) : 0;
+      $('footerStats').textContent = stats.played > 0
+        ? `Played ${stats.played} · Win ${winPct}% · Streak ${stats.streak}`
+        : '';
+
+      if (!state.gameOver) { banner.classList.add('hidden'); return; }
+      banner.classList.remove('hidden', 'tint-success', 'tint-error');
+      const turns = getTurnsUsed();
+      const probeChars = state.history.filter(h => !h.isCardGuess).reduce((s, h) => s + h.pattern.length, 0);
+      const jLabel = state.jammers.length === 1 ? 'Jammer' : 'Jammers';
+      const livesNote = state.maxLives > 0 ? ` · ${state.livesLeft}/${state.maxLives} ♥` : '';
+
+      if (state.won) {
+        banner.classList.add('tint-success');
+        $('resultTitle').textContent = `Found ${state.target} in ${turns} turn${turns === 1 ? '' : 's'}!`;
+        $('resultSub').textContent = `${jLabel}: ${state.jammers.join(', ')} · ${state.jamCount} jam${state.jamCount === 1 ? '' : 's'}${livesNote} · ${probeChars} regex chars`;
+      } else {
+        banner.classList.add('tint-error');
+        $('resultTitle').textContent = state.lossReason === 'lives' ? 'Out of lives' : 'Out of turns';
+        $('resultSub').textContent = `Target: ${state.target} · ${jLabel}: ${state.jammers.join(', ')}`;
+      }
+      $('resultStats').textContent = stats.played > 0
+        ? `Stats: ${stats.played} played · ${winPct}% win · streak ${stats.streak} (best ${stats.bestStreak})`
+        : '';
+    }
+
+    function updateInputAndPreview() {
+      const input = $('regexInput');
+      const shell = $('regexShell');
+      const raw = input.value.trim();
+      const check = validateInput(raw);
+      const countEl = $('charCount');
+      const fbEl = $('inputFeedback');
+      const btn = $('btnSubmit');
+
+      input.disabled = state.gameOver;
+      if (state.maxRegexLen > 0) {
+        countEl.textContent = `${raw.length}/${state.maxRegexLen}`;
+        countEl.className = (!isBoardWord(raw) && raw.length > state.maxRegexLen) ? 'char-count over' : 'char-count';
+      } else {
+        countEl.textContent = `${raw.length}`;
+        countEl.className = 'char-count';
+      }
+
+      if (state.gameOver) {
+        btn.disabled = true;
+        btn.textContent = 'Done';
+        shell.classList.remove('invalid');
+        fbEl.textContent = 'Round finished — hit Play again or New.';
+        fbEl.className = 'feedback';
+      } else {
+        btn.disabled = !check.ok;
+        btn.textContent = check.isCardGuess ? 'Guess' : 'Probe';
+        shell.classList.toggle('invalid', raw.length > 0 && check.tone === 'err');
+        fbEl.textContent = check.msg;
+        fbEl.className = `feedback ${check.tone && check.tone !== 'neutral' ? check.tone : ''}`.trim();
+      }
+
+      renderBoard(raw);
+    }
+
+    function updatePeek() {
+      const el = $('peekReadout');
+      if ($('optPeek').checked) {
+        el.textContent = `Target: ${state.target} · Jammer: ${state.jammers.join(', ')}`;
+        el.classList.remove('hidden');
+      } else {
+        el.classList.add('hidden');
+      }
+    }
+
+    function renderAll() {
+      const maxStr = state.maxTurns > 0 ? ` / ${state.maxTurns}` : '';
+      $('turnBadge').textContent = `Turn ${getTurnsUsed()}${maxStr}`;
+      $('remainSub').textContent = state.solved
+        ? `${state.target} ✓`
+        : `${state.targetCands.size} word${state.targetCands.size === 1 ? '' : 's'} left`;
+      renderLivesBadge();
+      renderHistory();
+      renderBanner();
+      updatePeek();
+      updateInputAndPreview();
+    }
+
+    function escapeHtml(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    function escapeAttr(s) { return escapeHtml(s).replace(/"/g, '&quot;'); }
+
+    function buildShareText() {
+      const maxStr = state.maxTurns > 0 ? `/${state.maxTurns}` : '';
+      const score = state.won ? `${getTurnsUsed()}${maxStr}` : `X${maxStr}`;
+      const probeChars = state.history.filter(h => !h.isCardGuess).reduce((s, h) => s + h.pattern.length, 0);
+      const icons = state.history.map(h => {
+        if (h.lostLife) return '💔';
+        if (h.jamHits > 0) return '🟨';
+        if (h.solvedNow) return '🟩';
+        return h.result > 0 ? '🟦' : '⬜';
+      });
+      return [
+        `Regle Jam (${state.board.length}w) ${score} · ${state.jamCount} jam${state.jamCount === 1 ? '' : 's'} · ${probeChars} chars`,
+        icons.join(' ')
+      ].join('\n');
+    }
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', e => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const input = $('regexInput');
+      const inField = e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName);
+      if (e.key === '/' && !inField && !state.gameOver) {
+        e.preventDefault(); input.focus(); input.select();
+      } else if (e.key === 'Escape' && e.target === input) {
+        input.value = ''; state.historyCursor = -1; updateInputAndPreview();
+      } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.target === input && state.history.length > 0) {
+        e.preventDefault();
+        const pats = state.history.map(h => h.pattern);
+        if (e.key === 'ArrowUp') {
+          state.historyCursor = state.historyCursor === -1 ? pats.length - 1 : Math.max(0, state.historyCursor - 1);
+          input.value = pats[state.historyCursor];
+        } else if (state.historyCursor !== -1) {
+          state.historyCursor++;
+          input.value = state.historyCursor >= pats.length ? (state.historyCursor = -1, '') : pats[state.historyCursor];
+        }
+        updateInputAndPreview();
+      }
+    });
+
+    // Events
+    $('guessForm').addEventListener('submit', e => { e.preventDefault(); submitGuess($('regexInput').value); });
+    $('regexInput').addEventListener('input', () => { state.historyCursor = -1; updateInputAndPreview(); });
+    $('btnNew').addEventListener('click', () => startNewGame());
+    $('btnPlayAgain').addEventListener('click', () => startNewGame());
+    $('btnHelp').addEventListener('click', () => togglePanel('helpPanel'));
+    $('btnSettings').addEventListener('click', () => togglePanel('settingsPanel'));
+    $('btnTheme').addEventListener('click', toggleTheme);
+    $('optPeek').addEventListener('change', updatePeek);
+
+    ['optJammerCount', 'optShowHitCount', 'optMode', 'optBoardSize', 'optBoardStyle', 'optClickLives'].forEach(id => {
+      $(id).addEventListener('change', () => startNewGame());
+    });
+    $('optLivePreview').addEventListener('change', () => { state.livePreview = $('optLivePreview').checked; renderAll(); });
+    $('optAutoLock').addEventListener('change', () => { state.autoLock = $('optAutoLock').checked; });
+    $('optMaxRegex').addEventListener('change', () => { state.maxRegexLen = parseInt($('optMaxRegex').value, 10); updateInputAndPreview(); });
+    $('optMaxTurns').addEventListener('change', () => {
+      state.maxTurns = parseInt($('optMaxTurns').value, 10);
+      if (state.lossReason !== 'lives') {
+        if (!state.won && state.maxTurns > 0 && getTurnsUsed() >= state.maxTurns) {
+          state.gameOver = true; state.lossReason = 'turns';
+        } else if (!state.won) {
+          state.gameOver = false; state.lossReason = null;
+        }
+      }
+      renderAll();
+    });
+
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => startNewGame(PRESETS[btn.dataset.preset]));
+    });
+
+    $('btnShare').addEventListener('click', async () => {
+      const txt = buildShareText();
+      try {
+        await navigator.clipboard.writeText(txt);
+        $('btnShare').textContent = 'Copied!';
+        setTimeout(() => { $('btnShare').textContent = 'Copy result'; }, 1400);
+      } catch {
+        prompt('Copy result:', txt);
+      }
+    });
+
+    initTheme();
+    startNewGame();
+  </script>
+</body>
+</html>

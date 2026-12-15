@@ -1,0 +1,1060 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Regle Board — Regex Guess Who Prototype</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #f8fafc;
+      --card: #ffffff;
+      --content: #f1f5f9;
+      --foreground: #0f172a;
+      --muted-foreground: #64748b;
+      --placeholder: #94a3b8;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --success: #16a34a;
+      --warning: #d97706;
+      --error: #dc2626;
+      --code-foreground: #0f172a;
+      --link: #2563eb;
+      --chart-1: #2563eb;
+      --chart-2: #7c3aed;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0b0f17;
+        --card: #131926;
+        --content: #1a2233;
+        --foreground: #f1f5f9;
+        --muted-foreground: #94a3b8;
+        --placeholder: #64748b;
+        --border: #263044;
+        --primary: #60a5fa;
+        --primary-foreground: #0b0f17;
+        --success: #4ade80;
+        --warning: #fbbf24;
+        --error: #f87171;
+        --code-foreground: #e2e8f0;
+        --link: #60a5fa;
+        --chart-1: #60a5fa;
+        --chart-2: #a78bfa;
+      }
+    }
+
+    .tint-success {
+      background-color: color-mix(in srgb, var(--success) 14%, transparent);
+      border-color: color-mix(in srgb, var(--success) 45%, transparent);
+    }
+    .tint-error {
+      background-color: color-mix(in srgb, var(--error) 12%, transparent);
+      border-color: color-mix(in srgb, var(--error) 40%, transparent);
+    }
+    .badge-w1 {
+      background-color: color-mix(in srgb, var(--chart-1) 18%, transparent);
+      color: var(--chart-1);
+      border-color: color-mix(in srgb, var(--chart-1) 45%, transparent);
+    }
+    .badge-w2 {
+      background-color: color-mix(in srgb, var(--chart-2) 18%, transparent);
+      color: var(--chart-2);
+      border-color: color-mix(in srgb, var(--chart-2) 45%, transparent);
+    }
+    .pip-w1 { background-color: var(--chart-1); }
+    .pip-w2 { background-color: var(--chart-2); }
+    .pip-full { background-color: var(--success); }
+    .pip-empty { background-color: color-mix(in srgb, var(--muted-foreground) 25%, transparent); }
+    .preview-pill {
+      background-color: color-mix(in srgb, var(--primary) 16%, transparent);
+      color: var(--primary);
+    }
+    .preview-zero {
+      background-color: color-mix(in srgb, var(--muted-foreground) 12%, transparent);
+      color: var(--muted-foreground);
+    }
+    .card-eliminated {
+      opacity: 0.28;
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.94); opacity: 0.5; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop { animation: popIn 0.16s ease-out; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen">
+  <div class="max-w-3xl mx-auto px-4 py-5 space-y-4">
+
+    <!-- Header -->
+    <header class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--border)]">
+      <div class="flex items-baseline gap-2.5">
+        <h1 class="text-lg font-semibold tracking-tight">Regle Board</h1>
+        <span class="text-xs text-[var(--muted-foreground)] font-mono">regex guess who · prototype</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <span id="turnBadge" class="text-xs font-mono tabular-nums px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]">
+          Turn 0 / 6
+        </span>
+        <button id="btnHelp" type="button" title="How to play"
+          class="text-xs px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors cursor-pointer">
+          ?
+        </button>
+        <button id="btnSettings" type="button" title="Playtest settings & debug"
+          class="text-xs px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors cursor-pointer">
+          Test
+        </button>
+        <button id="btnNew" type="button"
+          class="text-xs font-medium px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity cursor-pointer">
+          New
+        </button>
+      </div>
+    </header>
+
+    <!-- Collapsible Help Panel -->
+    <section id="helpPanel" class="hidden rounded-lg border border-[var(--border)] bg-[var(--card)] p-3.5 text-xs space-y-2">
+      <div class="flex items-center justify-between">
+        <h2 class="font-semibold">How to play</h2>
+        <button type="button" onclick="togglePanel('helpPanel')" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Close</button>
+      </div>
+      <p class="text-[var(--muted-foreground)] leading-relaxed">
+        Two words on the board below are secretly chosen as <strong class="text-[var(--chart-1)]">Word 1</strong> and <strong class="text-[var(--chart-2)]">Word 2</strong>.
+        Write a JavaScript regex (<code class="font-mono text-[var(--code-foreground)]">/gi</code>) to split the board: each probe returns the <strong>total matched character count</strong> for Word 1 and Word 2, eliminating cards that don't match those counts.
+        While typing, each active card previews what count it would return so you can craft clean splits before committing.
+        Narrow a target down to 1 card (auto-locks) or click any card to guess it directly.
+      </p>
+    </section>
+
+    <!-- Collapsible Test Settings Panel -->
+    <section id="settingsPanel" class="hidden rounded-lg border border-[var(--border)] bg-[var(--card)] p-3.5 text-xs space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="font-semibold">Playtest Settings &amp; Debug</h2>
+        <button type="button" onclick="togglePanel('settingsPanel')" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Close</button>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <label class="space-y-1 block">
+          <span class="text-[var(--muted-foreground)]">Board size</span>
+          <select id="optBoardSize" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] font-mono">
+            <option value="12">12 words</option>
+            <option value="16" selected>16 words</option>
+            <option value="20">20 words</option>
+            <option value="24">24 words</option>
+          </select>
+        </label>
+        <label class="space-y-1 block">
+          <span class="text-[var(--muted-foreground)]">Board style</span>
+          <select id="optBoardStyle" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] font-mono">
+            <option value="clustered" selected>Clustered</option>
+            <option value="random">Random</option>
+          </select>
+        </label>
+        <label class="space-y-1 block">
+          <span class="text-[var(--muted-foreground)]">Max turns</span>
+          <select id="optMaxTurns" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] font-mono">
+            <option value="4">4 turns</option>
+            <option value="5">5 turns</option>
+            <option value="6" selected>6 turns</option>
+            <option value="8">8 turns</option>
+            <option value="0">Unlimited</option>
+          </select>
+        </label>
+        <label class="space-y-1 block">
+          <span class="text-[var(--muted-foreground)]">Max regex</span>
+          <select id="optMaxRegex" class="w-full px-2 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] font-mono">
+            <option value="8">8 chars</option>
+            <option value="10">10 chars</option>
+            <option value="12" selected>12 chars</option>
+            <option value="16">16 chars</option>
+            <option value="0">Unlimited</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2 pt-2 border-t border-[var(--border)]">
+        <label class="flex items-center gap-1.5 cursor-pointer select-none">
+          <input id="optAutoFilter" type="checkbox" checked class="accent-[var(--primary)]" />
+          <span class="text-[var(--muted-foreground)]">Auto-dim eliminated</span>
+        </label>
+        <label class="flex items-center gap-1.5 cursor-pointer select-none">
+          <input id="optLivePreview" type="checkbox" checked class="accent-[var(--primary)]" />
+          <span class="text-[var(--muted-foreground)]">Live split preview</span>
+        </label>
+        <label class="flex items-center gap-1.5 cursor-pointer select-none">
+          <input id="optAutoLock" type="checkbox" checked class="accent-[var(--primary)]" />
+          <span class="text-[var(--muted-foreground)]">Auto-lock last suspect</span>
+        </label>
+        <label class="flex items-center gap-1.5 cursor-pointer select-none">
+          <input id="optPeek" type="checkbox" class="accent-[var(--primary)]" />
+          <span class="text-[var(--muted-foreground)]">Peek targets</span>
+        </label>
+        <span id="peekReadout" class="hidden font-mono font-semibold tracking-wider text-[var(--warning)]"></span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[var(--border)]">
+        <span class="text-[var(--muted-foreground)] mr-1">Preset boards:</span>
+        <button type="button" id="presetGhosts" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] font-mono cursor-pointer">
+          6L: GHOSTS / GHASTS cluster
+        </button>
+        <button type="button" id="presetCrane" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] font-mono cursor-pointer">
+          5L: CRANE / CHESS cluster
+        </button>
+      </div>
+    </section>
+
+    <!-- Target Summary Bar -->
+    <section class="grid grid-cols-2 gap-3">
+      <div id="targetCard0" class="rounded-lg border border-[var(--border)] bg-[var(--card)] px-3.5 py-2.5 flex items-center justify-between gap-2 transition-colors">
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="inline-flex items-center justify-center w-4 h-4 rounded text-xs font-mono font-bold border badge-w1">1</span>
+            <span id="targetWord0" class="font-mono text-sm font-bold tracking-wider">?????</span>
+          </div>
+          <div id="targetMeta0" class="text-xs text-[var(--muted-foreground)] mt-0.5 font-mono">16 suspects</div>
+        </div>
+        <div id="targetLast0" class="text-xs font-mono tabular-nums text-[var(--muted-foreground)] shrink-0">—</div>
+      </div>
+
+      <div id="targetCard1" class="rounded-lg border border-[var(--border)] bg-[var(--card)] px-3.5 py-2.5 flex items-center justify-between gap-2 transition-colors">
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="inline-flex items-center justify-center w-4 h-4 rounded text-xs font-mono font-bold border badge-w2">2</span>
+            <span id="targetWord1" class="font-mono text-sm font-bold tracking-wider">?????</span>
+          </div>
+          <div id="targetMeta1" class="text-xs text-[var(--muted-foreground)] mt-0.5 font-mono">16 suspects</div>
+        </div>
+        <div id="targetLast1" class="text-xs font-mono tabular-nums text-[var(--muted-foreground)] shrink-0">—</div>
+      </div>
+    </section>
+
+    <!-- Result Banner -->
+    <section id="resultBanner" class="hidden rounded-lg border p-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="space-y-0.5">
+        <div id="resultTitle" class="text-sm font-semibold"></div>
+        <div id="resultSub" class="text-xs text-[var(--muted-foreground)] font-mono"></div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btnShare" type="button"
+          class="text-xs px-3 py-1.5 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors cursor-pointer">
+          Copy result
+        </button>
+        <button id="btnPlayAgain" type="button"
+          class="text-xs font-medium px-3 py-1.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity cursor-pointer">
+          Play again
+        </button>
+      </div>
+    </section>
+
+    <!-- Regex Input -->
+    <section class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 space-y-2">
+      <form id="guessForm" class="flex items-stretch gap-2">
+        <div class="flex-1 flex items-center rounded-md border border-[var(--border)] bg-[var(--content)] px-2.5 focus-within:border-[var(--primary)] transition-colors min-w-0">
+          <span class="font-mono text-[var(--muted-foreground)] select-none">/</span>
+          <input id="regexInput" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+            placeholder="write a regex to split the board..."
+            class="flex-1 min-w-0 bg-transparent px-1.5 py-1.5 font-mono text-sm text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none" />
+          <span class="font-mono text-xs text-[var(--muted-foreground)] select-none mr-2">/giu</span>
+          <span id="charCount" class="font-mono text-xs tabular-nums text-[var(--muted-foreground)] select-none shrink-0">0/12</span>
+        </div>
+        <button id="btnSubmit" type="submit"
+          class="px-4 py-1.5 rounded-md text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 disabled:opacity-40 transition-opacity shrink-0 cursor-pointer">
+          Probe
+        </button>
+      </form>
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span id="inputFeedback" class="text-[var(--muted-foreground)]">Type a regex to preview how it splits the active words, or click a card to guess it.</span>
+        <span id="splitSummary" class="font-mono text-[var(--muted-foreground)] hidden"></span>
+      </div>
+    </section>
+
+    <!-- Visible Word Board -->
+    <section class="space-y-2">
+      <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
+        <span id="boardCaption" class="font-medium">Word Board (click any active card to guess)</span>
+        <span class="font-mono">
+          <span class="inline-block w-2 h-2 rounded-full pip-w1 mr-1"></span>W1
+          <span class="inline-block w-2 h-2 rounded-full pip-w2 ml-2 mr-1"></span>W2
+        </span>
+      </div>
+      <div id="wordBoard" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+    </section>
+
+    <!-- History Table -->
+    <section class="rounded-lg border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+      <div class="flex items-center justify-between px-3.5 py-2 border-b border-[var(--border)] bg-[var(--content)] text-xs text-[var(--muted-foreground)]">
+        <span class="font-medium">Probe History</span>
+        <span>Click any pattern to reuse</span>
+      </div>
+      <div id="historyEmpty" class="px-3.5 py-5 text-center text-xs text-[var(--muted-foreground)]">
+        Read the board and write a regex that spreads these words across different counts (<code class="font-mono">0–5</code>).
+      </div>
+      <div id="historyWrap" class="hidden overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+              <th class="py-2 pl-3.5 pr-2 font-medium w-8">#</th>
+              <th class="py-2 px-2 font-medium">Pattern</th>
+              <th class="py-2 px-2 font-medium text-right">Word 1</th>
+              <th class="py-2 pl-2 pr-3.5 font-medium text-right">Word 2</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody" class="divide-y divide-[var(--border)]"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    const DICT_5 = [
+      'APPLE','ARROW','BADGE','BAKER','BEACH','BEARD','BEAST','BENCH','BERRY','BIRTH',
+      'BLACK','BLADE','BLAME','BLANK','BLAST','BLAZE','BLEED','BLEND','BLESS','BLIND',
+      'BLINK','BLISS','BLOCK','BLOOM','BOARD','BOAST','BOUND','BRAIN','BRAKE','BRAND',
+      'BRASS','BRAVE','BREAD','BREAK','BREED','BRICK','BRIDE','BRIEF','BRING','BRINK',
+      'BRISK','BROAD','BROKE','BROOK','BROOM','BROWN','BRUSH','BUILD','BUILT','BUNCH',
+      'BURST','CABIN','CABLE','CAMEL','CANDY','CANOE','CARGO','CARRY','CARVE','CATCH',
+      'CAUSE','CEDAR','CHAIN','CHAIR','CHALK','CHAMP','CHANT','CHAOS','CHARM','CHART',
+      'CHASE','CHEAP','CHEAT','CHECK','CHEEK','CHEER','CHESS','CHEST','CHICK','CHIEF',
+      'CHILD','CHILL','CHIMP','CHIRP','CHOIR','CHOKE','CHORD','CHORE','CHOSE','CHUNK',
+      'CIDER','CIGAR','CIVIC','CIVIL','CLAIM','CLAMP','CLASH','CLASP','CLASS','CLEAN',
+      'CLEAR','CLERK','CLICK','CLIFF','CLIMB','CLING','CLOAK','CLOCK','CLONE','CLOSE',
+      'CLOTH','CLOUD','CLOUT','CLOVE','CLOWN','CLUMP','COACH','COAST','COBRA','COCOA',
+      'COLOR','COMET','COMIC','CORAL','COUCH','COUGH','COUNT','COURT','COVER','CRAFT',
+      'CRAMP','CRANE','CRANK','CRASH','CRASS','CRATE','CRAVE','CRAWL','CRAZE','CRAZY',
+      'CREAK','CREAM','CREED','CREEK','CREEP','CREPE','CREST','CRIME','CRIMP','CRISP',
+      'CROAK','CRONE','CROOK','CROSS','CROWD','CROWN','CRUDE','CRUEL','CRUMB','CRUSH',
+      'CRUST','CRYPT','CURRY','CURSE','CURVE','CYCLE','DAILY','DAIRY','DAISY','DANCE',
+      'DEALT','DEATH','DEBIT','DEBUG','DEBUT','DECAY','DECOR','DECOY','DELAY','DELTA',
+      'DEMON','DENIM','DENSE','DEPOT','DEPTH','DERBY','DEVIL','DIARY','DIGIT','DINER',
+      'DIRTY','DISCO','DITCH','DIVER','DIZZY','DODGE','DONOR','DONUT','DOUBT','DOUGH',
+      'DOZEN','DRAFT','DRAIN','DRAKE','DRAMA','DRANK','DRAPE','DREAD','DREAM','DRESS',
+      'DRIED','DRIFT','DRILL','DRINK','DRIVE','DRONE','DROOL','DROOP','DROVE','DROWN',
+      'DRUID','DRUNK','DRYER','DUMMY','DUSKY','DUSTY','DWARF','DWELL','EAGER','EAGLE',
+      'EARLY','EARTH','EASEL','EATEN','EBONY','EERIE','EIGHT','ELBOW','ELDER','ELECT',
+      'ELITE','ELOPE','ELUDE','EMAIL','EMBED','EMBER','EMPTY','ENEMY','ENJOY','ENTER',
+      'ENTRY','ENVOY','EPOCH','EQUAL','EQUIP','ERASE','ERECT','ERODE','ERROR','ERUPT',
+      'ESSAY','ETHER','ETHIC','EVADE','EVENT','EVERY','EXACT','EXALT','EXCEL','EXERT',
+      'EXILE','EXIST','EXTRA','FABLE','FACET','FAINT','FAIRY','FAITH','FALSE','FANCY',
+      'FARCE','FATAL','FAULT','FAUNA','FAVOR','FEAST','FEIGN','FELON','FENCE','FERAL',
+      'FERRY','FETCH','FEVER','FEWER','FIBER','FIELD','FIEND','FIERY','FIFTH','FIFTY',
+      'FIGHT','FILTH','FINAL','FINCH','FINER','FIRST','FIXER','FIZZY','FJORD','FLAIR',
+      'FLAKE','FLAKY','FLAME','FLANK','FLARE','FLASH','FLASK','FLEET','FLESH','FLICK',
+      'FLIER','FLING','FLINT','FLIRT','FLOAT','FLOCK','FLOOD','FLOOR','FLORA','FLOSS',
+      'FLOUR','FLOUT','FLUFF','FLUID','FLUKE','FLUME','FLUNG','FLUSH','FLUTE','FOAMY',
+      'FOCAL','FOCUS','FOGGY','FOLLY','FORCE','FORGE','FORGO','FORTE','FORTH','FORTY',
+      'FORUM','FOUND','FOYER','FRAIL','FRAME','FRANK','FRAUD','FREAK','FRESH','FRIAR',
+      'FRIED','FRILL','FRISK','FROCK','FRONT','FROST','FROTH','FROWN','FROZE','FRUIT',
+      'FUDGE','FULLY','FUNGI','FUNKY','FUNNY','FURRY','FUSSY','FUZZY','GAMER','GAMMA',
+      'GAUGE','GAUNT','GAUZE','GAVEL','GECKO','GEEKY','GEESE','GENIE','GENRE','GHOST',
+      'GHOUL','GIANT','GIDDY','GIVEN','GIVER','GLADE','GLAND','GLARE','GLASS','GLAZE',
+      'GLEAM','GLEAN','GLIDE','GLINT','GLOAT','GLOBE','GLOOM','GLORY','GLOSS','GLOVE',
+      'GLYPH','GNOME','GOING','GOLEM','GOOSE','GORGE','GOURD','GRACE','GRADE','GRAFT',
+      'GRAIL','GRAIN','GRAND','GRANT','GRAPE','GRAPH','GRASP','GRASS','GRATE','GRAVE',
+      'GRAVY','GRAZE','GREAT','GREED','GREEN','GREET','GRIEF','GRILL','GRIME','GRIMY',
+      'GRIND','GRIPE','GROAN','GROIN','GROOM','GROPE','GROSS','GROUP','GROUT','GROVE',
+      'GROWL','GROWN','GRUEL','GRUFF','GRUNT','GUARD','GUAVA','GUESS','GUEST','GUIDE',
+      'GUILD','GUILT','GUISE','GULCH','GULLY','GUMMY','GUSTO','GUSTY','HABIT','HAIRY',
+      'HALVE','HANDY','HAPPY','HARDY','HARSH','HASTE','HASTY','HATCH','HAUNT','HAVEN',
+      'HAVOC','HAZEL','HEARD','HEART','HEATH','HEAVE','HEAVY','HEDGE','HEFTY','HEIST',
+      'HELIX','HELLO','HENCE','HERON','HINGE','HIPPO','HITCH','HOARD','HOBBY','HOIST',
+      'HOLLY','HOMER','HONEY','HONOR','HORDE','HORSE','HOTEL','HOUND','HOUSE','HOVER',
+      'HUMAN','HUMID','HUMOR','HUNCH','HURRY','HUSKY','HUTCH','HYENA','HYPER','ICING',
+      'IDEAL','IDIOM','IDIOT','IDLER','IGLOO','IMAGE','IMPLY','INDEX','INEPT','INERT',
+      'INFER','INGOT','INLET','INNER','INPUT','INTRO','IRATE','IRONY','ISLET','ISSUE',
+      'ITCHY','IVORY','JAUNT','JAZZY','JELLY','JERKY','JETTY','JEWEL','JIFFY','JOINT',
+      'JOKER','JOLLY','JOUST','JUDGE','JUICE','JUICY','JUMBO','JUMPY','JUROR','KARMA',
+      'KAYAK','KEBAB','KHAKI','KIOSK','KITTY','KNACK','KNEAD','KNEEL','KNELT','KNIFE',
+      'KNOCK','KNOLL','KNOWN','KOALA','LABEL','LABOR','LADEN','LADLE','LAGER','LANCE',
+      'LANKY','LAPEL','LAPSE','LARGE','LARVA','LASSO','LATCH','LATER','LATHE','LATTE',
+      'LAUGH','LAYER','LEACH','LEAFY','LEAKY','LEAPT','LEARN','LEASE','LEASH','LEAST',
+      'LEAVE','LEDGE','LEECH','LEGAL','LEMON','LEMUR','LEVEL','LEVER','LIGHT','LILAC',
+      'LIMBO','LIMIT','LINEN','LINER','LINGO','LIVER','LIVID','LLAMA','LOATH','LOBBY',
+      'LOCAL','LOCUS','LODGE','LOFTY','LOGIC','LOGIN','LOOPY','LOOSE','LORRY','LOSER',
+      'LOUSE','LOVER','LOWER','LOYAL','LUCID','LUCKY','LUMEN','LUMPY','LUNAR','LUNCH',
+      'LUNGE','LURCH','LURID','LUSTY','LYING','LYMPH','LYRIC','MACAW','MACHO','MACRO',
+      'MADAM','MAGIC','MAGMA','MAIZE','MAJOR','MAKER','MAMBO','MANGA','MANGO','MANIA',
+      'MANIC','MANLY','MANOR','MAPLE','MARCH','MARRY','MARSH','MASON','MATCH','MAUVE',
+      'MAXIM','MAYBE','MAYOR','MEANT','MEATY','MEDAL','MEDIA','MEDIC','MELEE','MELON',
+      'MERCY','MERGE','MERIT','MERRY','METAL','METER','METRO','MICRO','MIDGE','MIDST',
+      'MIGHT','MILKY','MIMIC','MINCE','MINER','MINOR','MINTY','MINUS','MIRTH','MISER',
+      'MOCHA','MODAL','MODEL','MODEM','MOGUL','MOIST','MOLAR','MOLDY','MONEY','MONTH',
+      'MOODY','MOOSE','MORAL','MORPH','MOSSY','MOTEL','MOTIF','MOTOR','MOTTO','MOUND',
+      'MOUNT','MOURN','MOUSE','MOUTH','MOVER','MOVIE','MOWER','MUCKY','MUDDY','MULCH',
+      'MUMMY','MUNCH','MURAL','MURKY','MUSHY','MUSIC','MUSKY','MUSTY','NAIVE','NANNY',
+      'NASAL','NASTY','NAVAL','NAVEL','NEEDY','NEIGH','NERDY','NERVE','NEVER','NEWER',
+      'NEWLY','NICER','NICHE','NIECE','NIGHT','NINJA','NINTH','NOBLE','NOISE','NOISY',
+      'NOMAD','NOOSE','NORTH','NOTCH','NOVEL','NUDGE','NURSE','NUTTY','NYLON','NYMPH',
+      'OAKEN','OCCUR','OCEAN','OCTET','OFFER','OFTEN','OLDER','OLIVE','OMEGA','ONION',
+      'ONSET','OPERA','OPTIC','ORBIT','ORDER','ORGAN','OTHER','OTTER','OUGHT','OUNCE',
+      'OUTDO','OUTER','OVARY','OVERT','OWNER','OXIDE','OZONE','PAINT','PANEL','PANIC',
+      'PANSY','PAPER','PARKA','PARRY','PARSE','PARTY','PASTA','PASTE','PASTY','PATCH',
+      'PATIO','PAUSE','PEACE','PEACH','PEARL','PECAN','PEDAL','PENAL','PENCE','PENNY',
+      'PERCH','PERIL','PERKY','PESKY','PESTO','PETAL','PETTY','PHASE','PHONE','PHONY',
+      'PHOTO','PIANO','PICKY','PIECE','PIETY','PIGGY','PILOT','PINCH','PINKY','PINTO',
+      'PIPER','PIQUE','PITCH','PITHY','PIVOT','PIXEL','PIXIE','PIZZA','PLACE','PLAID',
+      'PLAIN','PLAIT','PLANE','PLANK','PLANT','PLATE','PLAZA','PLEAD','PLEAT','PLIED',
+      'PLIER','PLUCK','PLUMB','PLUME','PLUMP','PLUNK','PLUSH','POINT','POISE','POKER',
+      'POLAR','POLKA','POLYP','POOCH','POPPY','PORCH','POSER','POSIT','POSSE','POUCH',
+      'POUND','POUTY','POWER','PRANK','PRAWN','PREEN','PRESS','PRICE','PRICK','PRIDE',
+      'PRIED','PRIME','PRINT','PRIOR','PRISM','PRIVY','PRIZE','PROBE','PRONE','PRONG',
+      'PROOF','PROSE','PROUD','PROVE','PROWL','PROXY','PRUDE','PRUNE','PSALM','PUDGY',
+      'PUFFY','PULPY','PULSE','PUNCH','PUPIL','PUPPY','PUREE','PURGE','PURSE','PUSHY',
+      'PUTTY','PYGMY','QUACK','QUAIL','QUAKE','QUALM','QUARK','QUART','QUASH','QUASI',
+      'QUEEN','QUEER','QUELL','QUERY','QUEST','QUEUE','QUICK','QUIET','QUILL','QUILT',
+      'QUIRK','QUITE','QUOTA','QUOTE','QUOTH','RABBI','RABID','RACER','RADAR','RADIO',
+      'RAINY','RAISE','RALLY','RAMEN','RANCH','RANGE','RAPID','RARER','RASPY','RATIO',
+      'RATTY','RAVEN','RAYON','RAZOR','REACH','REACT','READY','REALM','REBEL','REBUS',
+      'REBUT','RECAP','RECUR','REFER','REGAL','REIGN','RELAX','RELAY','RELIC','REMIT',
+      'RENEW','REPAY','REPEL','REPLY','RERUN','RESET','RESIN','RETRO','RETRY','REUSE',
+      'REVEL','REVUE','RHINO','RHYME','RIDER','RIDGE','RIFLE','RIGHT','RIGID','RIGOR',
+      'RINSE','RIPEN','RISEN','RISER','RISKY','RIVAL','RIVER','RIVET','ROACH','ROAST',
+      'ROBIN','ROBOT','ROCKY','RODEO','ROGUE','ROOMY','ROOST','ROTOR','ROUGE','ROUGH',
+      'ROUND','ROUSE','ROUTE','ROVER','ROWDY','ROWER','ROYAL','RUDDY','RUGBY','RULER',
+      'RUMBA','RUMOR','RUPEE','RURAL','RUSTY','SADLY','SAFER','SAINT','SALAD','SALLY',
+      'SALON','SALSA','SALTY','SALVE','SALVO','SANDY','SANER','SAPPY','SASSY','SATIN',
+      'SATYR','SAUCE','SAUCY','SAUNA','SAUTE','SAVOR','SAVVY','SCALD','SCALE','SCALP',
+      'SCALY','SCAMP','SCANT','SCARE','SCARF','SCARY','SCENE','SCENT','SCOFF','SCOLD',
+      'SCONE','SCOOP','SCOPE','SCORE','SCORN','SCOUR','SCOUT','SCOWL','SCRAM','SCRAP',
+      'SCREW','SCRUB','SCRUM','SCUBA','SEDAN','SEEDY','SEGUE','SEIZE','SENSE','SEPIA',
+      'SERIF','SERUM','SERVE','SETUP','SEVEN','SEVER','SEWER','SHACK','SHADE','SHADY',
+      'SHAFT','SHAKE','SHAKY','SHALE','SHALL','SHAME','SHANK','SHAPE','SHARD','SHARE',
+      'SHARK','SHARP','SHAVE','SHAWL','SHEAF','SHEAR','SHEEN','SHEEP','SHEER','SHEET',
+      'SHELF','SHELL','SHIFT','SHINE','SHINY','SHIRE','SHIRK','SHIRT','SHOAL','SHOCK',
+      'SHONE','SHOOK','SHOOT','SHORE','SHORN','SHORT','SHOUT','SHOVE','SHOWN','SHOWY',
+      'SHREW','SHRUB','SHRUG','SHUCK','SHUNT','SHUSH','SIEGE','SIEVE','SIGHT','SIGMA',
+      'SILKY','SILLY','SINCE','SINEW','SINGE','SIREN','SIXTH','SIXTY','SKATE','SKIER',
+      'SKIFF','SKILL','SKIMP','SKIRT','SKULK','SKULL','SKUNK','SLACK','SLAIN','SLANG',
+      'SLANT','SLASH','SLATE','SLAVE','SLEEK','SLEEP','SLEET','SLEPT','SLICE','SLICK',
+      'SLIDE','SLIME','SLIMY','SLING','SLINK','SLOOP','SLOPE','SLOSH','SLOTH','SLUMP',
+      'SLUNG','SLUNK','SLURP','SLUSH','SMACK','SMALL','SMART','SMASH','SMEAR','SMELL',
+      'SMELT','SMILE','SMIRK','SMITE','SMITH','SMOCK','SMOKE','SMOKY','SMOTE','SNACK',
+      'SNAIL','SNAKE','SNAKY','SNARE','SNARL','SNEAK','SNEER','SNIDE','SNIFF','SNIPE',
+      'SNOOP','SNORE','SNORT','SNOUT','SNOWY','SNUCK','SNUFF','SOAPY','SOBER','SOGGY',
+      'SOLAR','SOLID','SOLVE','SONAR','SONIC','SOOTH','SOOTY','SORRY','SOUND','SOUTH',
+      'SPACE','SPADE','SPANK','SPARE','SPARK','SPASM','SPAWN','SPEAK','SPEAR','SPECK',
+      'SPEED','SPELL','SPELT','SPEND','SPENT','SPICE','SPICY','SPIED','SPIEL','SPIKE',
+      'SPIKY','SPILL','SPILT','SPINE','SPINY','SPIRE','SPITE','SPLAT','SPLIT','SPOIL',
+      'SPOKE','SPOOF','SPOOK','SPOOL','SPOON','SPORE','SPORT','SPOUT','SPRAY','SPREE',
+      'SPRIG','SPUNK','SPURN','SPURT','SQUAD','SQUAT','STACK','STAFF','STAGE','STAID',
+      'STAIN','STAIR','STAKE','STALE','STALK','STALL','STAMP','STAND','STANK','STARE',
+      'STARK','START','STASH','STATE','STAVE','STEAD','STEAK','STEAL','STEAM','STEED',
+      'STEEL','STEEP','STEER','STEIN','STERN','STICK','STIFF','STILL','STILT','STING',
+      'STINK','STINT','STOCK','STOIC','STOKE','STOLE','STOMP','STONE','STONY','STOOD',
+      'STOOL','STOOP','STORE','STORK','STORM','STORY','STOUT','STOVE','STRAP','STRAW',
+      'STRAY','STRIP','STRUT','STUCK','STUDY','STUFF','STUMP','STUNG','STUNK','STUNT',
+      'STYLE','SUAVE','SUGAR','SUING','SUITE','SULKY','SULLY','SUMAC','SUNNY','SUPER',
+      'SURGE','SURLY','SUSHI','SWAMI','SWAMP','SWARM','SWASH','SWATH','SWEAR','SWEAT',
+      'SWEEP','SWEET','SWELL','SWEPT','SWIFT','SWILL','SWINE','SWING','SWIRL','SWISH',
+      'SWOON','SWOOP','SWORD','SWORE','SWORN','SWUNG','SYRUP','TABBY','TABLE','TABOO',
+      'TACIT','TACKY','TAFFY','TAINT','TAKEN','TAKER','TALLY','TALON','TAMER','TANGO',
+      'TANGY','TAPER','TAPIR','TARDY','TAROT','TASTE','TASTY','TATTY','TAUNT','TAWNY',
+      'TEACH','TEARY','TEASE','TEDDY','TEETH','TEMPO','TENET','TENOR','TENSE','TENTH',
+      'TEPEE','TEPID','TERRA','TERSE','TESTY','THANK','THEFT','THEIR','THEME','THERE',
+      'THESE','THETA','THICK','THIEF','THIGH','THING','THINK','THIRD','THORN','THOSE',
+      'THREE','THREW','THROB','THROW','THRUM','THUMB','THUMP','THYME','TIARA','TIDAL',
+      'TIGER','TIGHT','TILDE','TIMER','TIMID','TIPSY','TITAN','TITHE','TITLE','TOAST',
+      'TODAY','TODDY','TOKEN','TONAL','TONIC','TOOTH','TOPAZ','TOPIC','TORCH','TORSO',
+      'TORUS','TOTAL','TOTEM','TOUCH','TOUGH','TOWEL','TOWER','TOXIC','TOXIN','TRACE',
+      'TRACK','TRACT','TRADE','TRAIL','TRAIN','TRAIT','TRAMP','TRASH','TRAWL','TREAD',
+      'TREAT','TREND','TRIAD','TRIAL','TRIBE','TRICK','TRIED','TRIPE','TRITE','TROLL',
+      'TROOP','TROPE','TROUT','TROVE','TRUCE','TRUCK','TRUER','TRULY','TRUMP','TRUNK',
+      'TRUSS','TRUST','TRUTH','TRYST','TUBER','TULIP','TULLE','TUMOR','TUNIC','TURBO',
+      'TUTOR','TWANG','TWEAK','TWEED','TWEET','TWICE','TWINE','TWIRL','TWIST','TYING',
+      'UDDER','ULCER','ULTRA','UMBRA','UNCLE','UNCUT','UNDER','UNDID','UNDUE','UNFED',
+      'UNFIT','UNIFY','UNION','UNITE','UNITY','UNLIT','UNMET','UNSET','UNTIE','UNTIL',
+      'UNWED','UNZIP','UPPER','UPSET','URBAN','URINE','USAGE','USHER','USING','USUAL',
+      'USURP','UTILE','UTTER','VAGUE','VALET','VALID','VALOR','VALUE','VALVE','VAPID',
+      'VAPOR','VAULT','VAUNT','VEGAN','VENOM','VENUE','VERGE','VERSE','VERVE','VICAR',
+      'VIDEO','VIGIL','VIGOR','VILLA','VINYL','VIOLA','VIPER','VIRAL','VIRUS','VISIT',
+      'VISOR','VISTA','VITAL','VIVID','VIXEN','VOCAL','VODKA','VOGUE','VOICE','VOILA',
+      'VOMIT','VOTER','VOUCH','VOWEL','VYING','WACKY','WAFER','WAGER','WAGON','WAIST',
+      'WAIVE','WALTZ','WARTY','WASTE','WATCH','WATER','WAVER','WAXEN','WEARY','WEAVE',
+      'WEDGE','WEEDY','WEIGH','WEIRD','WELCH','WELSH','WHACK','WHALE','WHARF','WHEAT',
+      'WHEEL','WHELP','WHERE','WHICH','WHIFF','WHILE','WHINE','WHINY','WHIRL','WHISK',
+      'WHITE','WHOLE','WHOOP','WHOSE','WIDEN','WIDER','WIDOW','WIDTH','WIELD','WIMPY',
+      'WINCE','WINCH','WINDY','WISER','WISPY','WITCH','WITTY','WOKEN','WOMAN','WOMEN',
+      'WOODY','WOOER','WOOLY','WOOZY','WORDY','WORLD','WORRY','WORSE','WORST','WORTH',
+      'WOULD','WOUND','WOVEN','WRACK','WRATH','WREAK','WRECK','WREST','WRING','WRIST',
+      'WRITE','WRONG','WROTE','WRUNG','WRYLY','YACHT','YEARN','YEAST','YIELD','YOUNG',
+      'YOUTH','ZEBRA','ZESTY','ZONAL'
+    ];
+
+    const PRESET_GHOSTS = {
+      words: [
+        'GHOSTS','GHASTS','GRANTS','GRAFTS','GRUNTS','GRISTS',
+        'TWISTS','WRISTS','STILTS','SHIRTS','SKIRTS','FLIRTS',
+        'DRIFTS','SHIFTS','FLINTS','PRINTS'
+      ],
+      targets: ['GHOSTS', 'GHASTS']
+    };
+
+    const PRESET_CRANE = {
+      words: [
+        'CRANE','CRATE','CRONE','CLONE','CHESS','CREST',
+        'CHEST','DRESS','BLESS','PRESS','TRACE','GRACE',
+        'BRACE','PLACE','PLANE','SLATE'
+      ],
+      targets: ['CRANE', 'CHESS']
+    };
+
+    const state = {
+      board: [],
+      wordLen: 5,
+      targets: ['', ''],
+      solved: [false, false],
+      candidates: [new Set(), new Set()], // valid candidate words for W1 and W2
+      maxTurns: 6,
+      maxRegexLen: 12,
+      autoFilter: true,
+      livePreview: true,
+      autoLock: true,
+      history: [],
+      gameOver: false,
+      won: false
+    };
+
+    const $ = id => document.getElementById(id);
+
+    function togglePanel(id) { $(id).classList.toggle('hidden'); }
+
+    function countMatchedChars(pattern, word) {
+      const re = new RegExp(pattern, 'giu');
+      let total = 0;
+      let match;
+      let guard = 0;
+      while ((match = re.exec(word)) !== null && guard++ < 100) {
+        if (match[0].length === 0) {
+          re.lastIndex++;
+          continue;
+        }
+        total += match[0].length;
+      }
+      return Math.min(total, word.length);
+    }
+
+    function similarity(a, b) {
+      let score = 0;
+      const setA = new Set(a);
+      for (const ch of new Set(b)) if (setA.has(ch)) score += 1;
+      for (let i = 0; i < a.length; i++) if (a[i] === b[i]) score += 1.5;
+      return score;
+    }
+
+    function shuffle(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function generateBoard(size, style) {
+      if (style === 'random') {
+        return shuffle(DICT_5).slice(0, size).sort();
+      }
+      // Clustered: pick 2 anchor seeds, pull overlapping neighbors around them
+      const seed1 = DICT_5[Math.floor(Math.random() * DICT_5.length)];
+      const scored1 = DICT_5
+        .filter(w => w !== seed1)
+        .map(w => ({ w, s: similarity(seed1, w) + Math.random() * 1.4 }))
+        .sort((a, b) => b.s - a.s);
+      const half = Math.ceil(size / 2);
+      const picked = new Set([seed1, ...scored1.slice(0, half - 1).map(x => x.w)]);
+
+      const remaining = DICT_5.filter(w => !picked.has(w));
+      const seed2 = remaining[Math.floor(Math.random() * remaining.length)];
+      picked.add(seed2);
+      const scored2 = remaining
+        .filter(w => w !== seed2)
+        .map(w => ({ w, s: similarity(seed2, w) + Math.random() * 1.4 }))
+        .sort((a, b) => b.s - a.s);
+      for (const x of scored2) {
+        if (picked.size >= size) break;
+        picked.add(x.w);
+      }
+      return [...picked].sort();
+    }
+
+    function startNewGame(preset = null) {
+      state.maxTurns = parseInt($('optMaxTurns').value, 10);
+      state.maxRegexLen = parseInt($('optMaxRegex').value, 10);
+      state.autoFilter = $('optAutoFilter').checked;
+      state.livePreview = $('optLivePreview').checked;
+      state.autoLock = $('optAutoLock').checked;
+
+      if (preset) {
+        state.board = [...preset.words].sort();
+        state.targets = [...preset.targets];
+      } else {
+        const size = parseInt($('optBoardSize').value, 10);
+        const style = $('optBoardStyle').value;
+        state.board = generateBoard(size, style);
+        const pair = shuffle(state.board).slice(0, 2);
+        state.targets = pair;
+      }
+
+      state.wordLen = state.board[0].length;
+      state.solved = [false, false];
+      state.candidates = [new Set(state.board), new Set(state.board)];
+      state.history = [];
+      state.gameOver = false;
+      state.won = false;
+      $('regexInput').value = '';
+      renderAll();
+      $('regexInput').focus();
+    }
+
+    function isBoardWord(raw) {
+      return state.board.includes(raw.toUpperCase());
+    }
+
+    function validateInput(raw) {
+      if (!raw) {
+        return { ok: false, msg: 'Type a regex to preview how it splits the active words, or click a card to guess it.', isError: false };
+      }
+      const boardHit = isBoardWord(raw);
+      if (!boardHit && state.maxRegexLen > 0 && raw.length > state.maxRegexLen) {
+        return { ok: false, msg: `Too long — max ${state.maxRegexLen} chars.`, isError: true };
+      }
+      if (state.history.some(h => h.pattern === raw)) {
+        return { ok: false, msg: 'Already tried that exact pattern.', isError: true };
+      }
+      try {
+        new RegExp(raw, 'giu');
+      } catch (err) {
+        const clean = err.message.replace(/^Invalid regular expression: \/.*\/[a-z]*:\s*/i, '');
+        return { ok: false, msg: `Invalid regex: ${clean}`, isError: true };
+      }
+      if (boardHit) {
+        return { ok: true, isCardGuess: true, msg: `Direct guess for ${raw.toUpperCase()} — locks if it matches Word 1 or Word 2.`, isError: false };
+      }
+      if (!state.board.some(w => countMatchedChars(raw, w) > 0)) {
+        return { ok: false, msg: 'Matches 0 words on the board — check for typos.', isError: true };
+      }
+      return { ok: true, isCardGuess: false, msg: 'Valid regex — check the live count preview on each active card before submitting.', isError: false };
+    }
+
+    function tryAutoLock() {
+      if (!state.autoLock) return [false, false];
+      const locked = [false, false];
+      for (let i = 0; i < 2; i++) {
+        if (!state.solved[i] && state.candidates[i].size === 1) {
+          const only = [...state.candidates[i]][0];
+          if (only === state.targets[i]) {
+            state.solved[i] = true;
+            locked[i] = true;
+            // The other word cannot be the same as this solved word
+            const other = 1 - i;
+            if (!state.solved[other]) state.candidates[other].delete(only);
+          }
+        }
+      }
+      // Second pass in case deleting the solved word left the other with 1 candidate!
+      for (let i = 0; i < 2; i++) {
+        if (!state.solved[i] && state.candidates[i].size === 1) {
+          const only = [...state.candidates[i]][0];
+          if (only === state.targets[i]) {
+            state.solved[i] = true;
+            locked[i] = true;
+          }
+        }
+      }
+      return locked;
+    }
+
+    function submitGuess(rawInput) {
+      if (state.gameOver) return;
+      const raw = rawInput.trim();
+      const check = validateInput(raw);
+      if (!check.ok) {
+        updateInputAndPreview();
+        return;
+      }
+
+      const entry = {
+        pattern: raw,
+        isCardGuess: check.isCardGuess,
+        counts: [null, null],
+        solvedNow: [false, false]
+      };
+
+      if (check.isCardGuess) {
+        const guessWord = raw.toUpperCase();
+        let hit = false;
+        for (let i = 0; i < 2; i++) {
+          if (state.solved[i]) continue;
+          if (guessWord === state.targets[i]) {
+            state.solved[i] = true;
+            state.candidates[i] = new Set([guessWord]);
+            entry.counts[i] = state.wordLen;
+            entry.solvedNow[i] = true;
+            hit = true;
+            const other = 1 - i;
+            if (!state.solved[other]) state.candidates[other].delete(guessWord);
+          } else {
+            entry.counts[i] = 0;
+            state.candidates[i].delete(guessWord);
+          }
+        }
+        const autoLocked = tryAutoLock();
+        for (let i = 0; i < 2; i++) if (autoLocked[i]) entry.solvedNow[i] = true;
+      } else {
+        for (let i = 0; i < 2; i++) {
+          if (state.solved[i]) continue;
+          const score = countMatchedChars(raw, state.targets[i]);
+          entry.counts[i] = score;
+          const next = new Set();
+          for (const w of state.candidates[i]) {
+            if (countMatchedChars(raw, w) === score) next.add(w);
+          }
+          state.candidates[i] = next;
+        }
+        const autoLocked = tryAutoLock();
+        for (let i = 0; i < 2; i++) if (autoLocked[i]) entry.solvedNow[i] = true;
+      }
+
+      state.history.push(entry);
+
+      if (state.solved[0] && state.solved[1]) {
+        state.gameOver = true;
+        state.won = true;
+      } else if (state.maxTurns > 0 && state.history.length >= state.maxTurns) {
+        state.gameOver = true;
+        state.won = false;
+      }
+
+      $('regexInput').value = '';
+      renderAll();
+      if (!state.gameOver) $('regexInput').focus();
+    }
+
+    function renderPips(count, max, idx) {
+      let dots = '';
+      const fillCls = count === max ? 'pip-full' : (idx === 0 ? 'pip-w1' : 'pip-w2');
+      for (let i = 0; i < max; i++) {
+        dots += `<span class="inline-block w-1.5 h-1.5 rounded-full ${i < count ? fillCls : 'pip-empty'}"></span>`;
+      }
+      return `<span class="inline-flex items-center gap-1.5"><span class="inline-flex gap-0.5">${dots}</span><span class="font-semibold text-[var(--foreground)] w-3 text-right">${count}</span></span>`;
+    }
+
+    function renderTargets() {
+      for (let i = 0; i < 2; i++) {
+        const card = $(`targetCard${i}`);
+        const wordEl = $(`targetWord${i}`);
+        const metaEl = $(`targetMeta${i}`);
+        const lastEl = $(`targetLast${i}`);
+
+        card.classList.remove('tint-success', 'tint-error');
+        if (state.solved[i]) {
+          card.classList.add('tint-success');
+          wordEl.textContent = state.targets[i];
+          wordEl.className = 'font-mono text-sm font-bold tracking-wider text-[var(--success)]';
+          metaEl.textContent = 'SOLVED ✓';
+        } else if (state.gameOver) {
+          card.classList.add('tint-error');
+          wordEl.textContent = state.targets[i];
+          wordEl.className = 'font-mono text-sm font-bold tracking-wider text-[var(--error)]';
+          metaEl.textContent = 'MISSED';
+        } else {
+          wordEl.textContent = '·'.repeat(state.wordLen);
+          wordEl.className = 'font-mono text-sm font-bold tracking-widest text-[var(--muted-foreground)]';
+          const left = state.candidates[i].size;
+          metaEl.textContent = state.autoFilter ? `${left} suspect${left === 1 ? '' : 's'} left` : `${state.board.length} words`;
+        }
+
+        const last = [...state.history].reverse().find(h => h.counts[i] !== null);
+        if (!last) {
+          lastEl.textContent = '—';
+        } else if (last.solvedNow[i]) {
+          lastEl.innerHTML = `<span class="text-[var(--success)] font-semibold">✓</span>`;
+        } else {
+          lastEl.innerHTML = renderPips(last.counts[i], state.wordLen, i);
+        }
+      }
+    }
+
+    function getLivePreviewMap() {
+      if (!state.livePreview || state.gameOver) return null;
+      const raw = $('regexInput').value.trim();
+      if (!raw || isBoardWord(raw)) return null;
+      if (state.maxRegexLen > 0 && raw.length > state.maxRegexLen) return null;
+      try {
+        new RegExp(raw, 'giu');
+      } catch {
+        return null;
+      }
+      const map = new Map();
+      for (const w of state.board) {
+        map.set(w, countMatchedChars(raw, w));
+      }
+      return map;
+    }
+
+    function renderBoard() {
+      const container = $('wordBoard');
+      const preview = getLivePreviewMap();
+      container.innerHTML = '';
+
+      // Compute bucket diversity summary for active candidates if preview is on
+      const splitEl = $('splitSummary');
+      if (preview) {
+        const active = state.board.filter(w =>
+          (!state.solved[0] && state.candidates[0].has(w)) ||
+          (!state.solved[1] && state.candidates[1].has(w))
+        );
+        const buckets = new Set(active.map(w => preview.get(w)));
+        splitEl.textContent = `Splits ${active.length} active → ${buckets.size} bucket${buckets.size === 1 ? '' : 's'}`;
+        splitEl.classList.remove('hidden');
+      } else {
+        splitEl.classList.add('hidden');
+      }
+
+      for (const w of state.board) {
+        const isT0 = state.solved[0] && w === state.targets[0];
+        const isT1 = state.solved[1] && w === state.targets[1];
+        const isMissed = state.gameOver && ((w === state.targets[0] && !state.solved[0]) || (w === state.targets[1] && !state.solved[1]));
+        const in0 = !state.solved[0] && state.candidates[0].has(w);
+        const in1 = !state.solved[1] && state.candidates[1].has(w);
+        const active = state.autoFilter ? (in0 || in1) : (!isT0 && !isT1);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.disabled = state.gameOver || isT0 || isT1 || (state.autoFilter && !active);
+
+        let cls = 'rounded-lg border px-3 py-2.5 text-left transition-all flex items-center justify-between gap-2 ';
+        if (isT0 || isT1) {
+          cls += 'tint-success animate-pop cursor-default';
+        } else if (isMissed) {
+          cls += 'tint-error animate-pop cursor-default';
+        } else if (!active) {
+          cls += 'border-[var(--border)] bg-[var(--card)] card-eliminated cursor-default';
+        } else {
+          cls += 'border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] cursor-pointer';
+        }
+        btn.className = cls;
+
+        // Badges for W1 / W2
+        let badges = '';
+        if (isT0) {
+          badges += `<span class="px-1.5 py-0.5 rounded text-xs font-mono font-bold text-[var(--success)]">1✓</span>`;
+        } else if (isT1) {
+          badges += `<span class="px-1.5 py-0.5 rounded text-xs font-mono font-bold text-[var(--success)]">2✓</span>`;
+        } else if (isMissed) {
+          const num = w === state.targets[0] ? '1' : '2';
+          badges += `<span class="px-1.5 py-0.5 rounded text-xs font-mono font-bold text-[var(--error)]">${num}✗</span>`;
+        } else if (state.autoFilter) {
+          if (in0) badges += `<span class="inline-flex items-center justify-center w-4 h-4 rounded text-xs font-mono font-bold border badge-w1">1</span>`;
+          if (in1) badges += `<span class="inline-flex items-center justify-center w-4 h-4 rounded text-xs font-mono font-bold border badge-w2">2</span>`;
+        }
+
+        // Live preview pill
+        let previewHtml = '';
+        if (preview && active) {
+          const val = preview.get(w);
+          const pCls = val === 0 ? 'preview-zero' : 'preview-pill';
+          previewHtml = `<span class="px-1.5 py-0.5 rounded font-mono text-xs font-semibold tabular-nums ${pCls}">${val}</span>`;
+        }
+
+        const wordCls = (isT0 || isT1) ? 'text-[var(--success)]'
+          : isMissed ? 'text-[var(--error)]'
+          : !active ? 'line-through text-[var(--muted-foreground)]'
+          : 'text-[var(--foreground)]';
+
+        btn.innerHTML = `
+          <span class="font-mono text-sm font-semibold tracking-wider ${wordCls}">${w}</span>
+          <span class="inline-flex items-center gap-1 shrink-0">${previewHtml}${badges}</span>
+        `;
+
+        if (!btn.disabled) {
+          btn.addEventListener('click', () => submitGuess(w));
+        }
+
+        container.appendChild(btn);
+      }
+    }
+
+    function renderHistory() {
+      const empty = $('historyEmpty');
+      const wrap = $('historyWrap');
+      const body = $('historyBody');
+      if (state.history.length === 0) {
+        empty.classList.remove('hidden');
+        wrap.classList.add('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+      wrap.classList.remove('hidden');
+      body.innerHTML = '';
+
+      for (let idx = state.history.length - 1; idx >= 0; idx--) {
+        const h = state.history[idx];
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-[var(--content)] transition-colors';
+
+        const cell = (i) => {
+          if (h.counts[i] === null) return `<span class="text-[var(--muted-foreground)]">✓</span>`;
+          if (h.solvedNow[i]) return `<span class="text-[var(--success)] font-semibold">${state.targets[i]} ✓</span>`;
+          return renderPips(h.counts[i], state.wordLen, i);
+        };
+
+        const patHtml = h.isCardGuess
+          ? `<span class="font-mono font-semibold uppercase">${escapeHtml(h.pattern)}</span>`
+          : `<span class="font-mono text-[var(--code-foreground)]">/${escapeHtml(h.pattern)}/</span>`;
+
+        tr.innerHTML = `
+          <td class="py-2 pl-3.5 pr-2 font-mono tabular-nums text-[var(--muted-foreground)]">${idx + 1}</td>
+          <td class="py-2 px-2"><button type="button" class="reuse-btn hover:underline cursor-pointer" data-pat="${escapeAttr(h.pattern)}">${patHtml}</button></td>
+          <td class="py-2 px-2 text-right font-mono tabular-nums">${cell(0)}</td>
+          <td class="py-2 pl-2 pr-3.5 text-right font-mono tabular-nums">${cell(1)}</td>
+        `;
+        body.appendChild(tr);
+      }
+
+      body.querySelectorAll('.reuse-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (state.gameOver) return;
+          $('regexInput').value = btn.dataset.pat;
+          updateInputAndPreview();
+          $('regexInput').focus();
+        });
+      });
+    }
+
+    function renderBanner() {
+      const banner = $('resultBanner');
+      if (!state.gameOver) {
+        banner.classList.add('hidden');
+        return;
+      }
+      banner.classList.remove('hidden', 'tint-success', 'tint-error');
+      const probeChars = state.history.filter(h => !h.isCardGuess).reduce((s, h) => s + h.pattern.length, 0);
+      if (state.won) {
+        banner.classList.add('tint-success');
+        $('resultTitle').textContent = `Isolated both words in ${state.history.length} turn${state.history.length === 1 ? '' : 's'}!`;
+        $('resultSub').textContent = `${state.targets[0]} & ${state.targets[1]} · ${probeChars} regex chars`;
+      } else {
+        banner.classList.add('tint-error');
+        $('resultTitle').textContent = 'Out of turns';
+        $('resultSub').textContent = `Targets were ${state.targets[0]} & ${state.targets[1]}`;
+      }
+    }
+
+    function updateInputAndPreview() {
+      const input = $('regexInput');
+      const raw = input.value.trim();
+      const check = validateInput(raw);
+      const countEl = $('charCount');
+      const fbEl = $('inputFeedback');
+      const btn = $('btnSubmit');
+
+      input.disabled = state.gameOver;
+      if (state.maxRegexLen > 0) {
+        countEl.textContent = `${raw.length}/${state.maxRegexLen}`;
+        const over = !isBoardWord(raw) && raw.length > state.maxRegexLen;
+        countEl.className = `font-mono text-xs tabular-nums select-none shrink-0 ${over ? 'text-[var(--error)] font-semibold' : 'text-[var(--muted-foreground)]'}`;
+      } else {
+        countEl.textContent = `${raw.length}`;
+        countEl.className = 'font-mono text-xs tabular-nums select-none shrink-0 text-[var(--muted-foreground)]';
+      }
+
+      if (state.gameOver) {
+        btn.disabled = true;
+        btn.textContent = 'Done';
+        fbEl.textContent = 'Round finished — hit Play again or New.';
+        fbEl.className = 'text-[var(--muted-foreground)]';
+      } else {
+        btn.disabled = !check.ok;
+        btn.textContent = check.isCardGuess ? 'Guess' : 'Probe';
+        fbEl.textContent = check.msg;
+        fbEl.className = check.isError ? 'text-[var(--error)]' : check.isCardGuess ? 'text-[var(--success)]' : 'text-[var(--muted-foreground)]';
+      }
+
+      renderBoard();
+    }
+
+    function updatePeek() {
+      const el = $('peekReadout');
+      if ($('optPeek').checked) {
+        el.textContent = `1: ${state.targets[0]} · 2: ${state.targets[1]}`;
+        el.classList.remove('hidden');
+      } else {
+        el.classList.add('hidden');
+      }
+    }
+
+    function renderAll() {
+      const maxStr = state.maxTurns > 0 ? ` / ${state.maxTurns}` : '';
+      $('turnBadge').textContent = `Turn ${state.history.length}${maxStr}`;
+      renderTargets();
+      renderHistory();
+      renderBanner();
+      updatePeek();
+      updateInputAndPreview();
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+    function escapeAttr(s) { return escapeHtml(s).replace(/"/g, '&quot;'); }
+
+    function buildShareText() {
+      const maxStr = state.maxTurns > 0 ? `/${state.maxTurns}` : '';
+      const score = state.won ? `${state.history.length}${maxStr}` : `X${maxStr}`;
+      const probeChars = state.history.filter(h => !h.isCardGuess).reduce((s, h) => s + h.pattern.length, 0);
+      const pips = (c, solvedNow) => {
+        if (c === null) return '✅';
+        if (solvedNow) return '🟩'.repeat(state.wordLen);
+        return '🟦'.repeat(c) + '⬜'.repeat(state.wordLen - c);
+      };
+      return [
+        `Regle Board (${state.board.length}w) ${score} · ${probeChars} chars`,
+        ...state.history.map(h => `${pips(h.counts[0], h.solvedNow[0])}  ${pips(h.counts[1], h.solvedNow[1])}`)
+      ].join('\n');
+    }
+
+    // Events
+    $('guessForm').addEventListener('submit', e => {
+      e.preventDefault();
+      submitGuess($('regexInput').value);
+    });
+    $('regexInput').addEventListener('input', updateInputAndPreview);
+    $('btnNew').addEventListener('click', () => startNewGame());
+    $('btnPlayAgain').addEventListener('click', () => startNewGame());
+    $('btnHelp').addEventListener('click', () => togglePanel('helpPanel'));
+    $('btnSettings').addEventListener('click', () => togglePanel('settingsPanel'));
+    $('optPeek').addEventListener('change', updatePeek);
+
+    $('optBoardSize').addEventListener('change', () => startNewGame());
+    $('optBoardStyle').addEventListener('change', () => startNewGame());
+    $('optAutoFilter').addEventListener('change', () => { state.autoFilter = $('optAutoFilter').checked; renderAll(); });
+    $('optLivePreview').addEventListener('change', () => { state.livePreview = $('optLivePreview').checked; renderAll(); });
+    $('optAutoLock').addEventListener('change', () => { state.autoLock = $('optAutoLock').checked; });
+    $('optMaxRegex').addEventListener('change', () => { state.maxRegexLen = parseInt($('optMaxRegex').value, 10); updateInputAndPreview(); });
+    $('optMaxTurns').addEventListener('change', () => {
+      state.maxTurns = parseInt($('optMaxTurns').value, 10);
+      if (!state.won && state.maxTurns > 0 && state.history.length >= state.maxTurns) state.gameOver = true;
+      else if (!state.won) state.gameOver = false;
+      renderAll();
+    });
+
+    $('presetGhosts').addEventListener('click', () => startNewGame(PRESET_GHOSTS));
+    $('presetCrane').addEventListener('click', () => startNewGame(PRESET_CRANE));
+
+    $('btnShare').addEventListener('click', async () => {
+      const txt = buildShareText();
+      try {
+        await navigator.clipboard.writeText(txt);
+        $('btnShare').textContent = 'Copied!';
+        setTimeout(() => { $('btnShare').textContent = 'Copy result'; }, 1400);
+      } catch {
+        prompt('Copy result:', txt);
+      }
+    });
+
+    startNewGame();
+  </script>
+</body>
+</html>
