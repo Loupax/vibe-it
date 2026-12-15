@@ -47,5 +47,22 @@ were playtested separately. User: "Let's focus on the Regex variant. Create a
 PR with all our prototypes in a folder, but let's polish Regle Jam."
 
 Polished [`index.html`](index.html) is a single zero-dependency HTML file with
-Daily (date-seeded) and Practice modes, light/dark theme toggle, regex cheat
-sheet, terminal-style `↑`/`↓` history recall, and local stats.
+light/dark theme toggle, regex cheat sheet, terminal-style `↑`/`↓` history
+recall, and local stats.
+
+## 2026-12-15: strip thunder card feedback, 1 heart default, random board on load
+
+After playtesting on mobile, showing `⚡` risk badges on individual cards,
+crossed-out jammer-only cards, and separate Target/Jammer status panels felt
+cluttered and contradictory. User: "Remove the thunder feedback. It's
+confusing. The main information should be just the grid of words and the
+history. Words that are confirmed to not be the match can be striked through.
+Keep the live feedback of how likely it is to keep the jammer." and "set one
+heart as the default and update the 'polished' version accordingly. Have the
+polished version start with a random grid of words every time."
+
+- Removed all `⚡` card icons, top status cards, and Daily mode from
+  [`index.html`](index.html); every load starts with a fresh random grid.
+- Kept only two card states during play (bold vs. striked through) plus the
+  exact live jam-risk `%` under the regex input.
+- Default direct-click rule set to `1` heart (sudden death).

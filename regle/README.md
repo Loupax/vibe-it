@@ -4,12 +4,12 @@
 
 ## How to play
 
-Hidden on a 16-word board are **1 Target** and **1–3 Jammers (`⚡`)**. Write a JavaScript regex (`/pattern/giu`) to isolate the Target before running out of turns.
+Hidden on a fresh 16-word board are **1 Target** and **1 Jammer** (or 2–3 in Settings). Write a JavaScript regex (`/pattern/giu`) to isolate the Target before running out of turns.
 
-- **Clean probe (misses all Jammers):** Reports whether the Target matched (`MATCH ✓` / `MISS ✗`) and clears `⚡` risk from every matched card.
-- **Jammed probe (hits ≥ 1 Jammer):** Burns the turn with no Target clue, but traps the hit Jammer(s) inside the matched cards and updates exact `⚡` probabilities across the board.
-- **Direct click:** Click any bold Target suspect (or type its full word) to guess it directly — instant win if right, `-1 ♥` if wrong.
-- **Daily & Practice:** `Daily` generates a deterministic daily board per date (`YYYY-MM-DD`) and saves progress locally; `Practice` and `Settings` unlock multi-jammer (`1–3 ⚡`), char-count clues, board sizes (`12–24`), board generators, and presets.
+- **Clean probe (misses the Jammer):** Reports whether the Target matched (`MATCH ✓` / `MISS ✗`) and strikes through eliminated words.
+- **Jammed probe (hits the Jammer):** Burns the turn with no Target clue — watch the live **jam risk %** under the input before submitting.
+- **Direct click:** Click any bold word (or type its full word) to guess it directly — instant win if right, costs **1 ♥** if wrong (default: 1 heart, configurable in Settings).
+- **Random board every load:** Starts on a new board every time; `Settings` lets you adjust Jammers (`1–3`), clue mode (`Yes/No` or `0–N`), board size (`12–24`), board style, turn/regex caps, direct-click lives, and presets.
 
 ## Prototypes
 
