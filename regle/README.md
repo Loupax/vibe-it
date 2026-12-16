@@ -44,6 +44,29 @@ make install                  # installs regle to ~/.local/bin
    ```
    Serves a filterable index of all stored puzzle JSONs, a puzzle-styled inline editor (live regex tester, click-to-edit words, `T`/`J` role toggles, atomic save with re-encrypted `secret`), and live `/play/<file>` previews.
 
+## Deployment (`deploy/`)
+
+Two standalone scripts support both **user-level** (no root) and **system-wide** (`root`/`sudo`) setups, and can run locally on the server or remotely from your machine via `--ssh user@host`:
+
+- **[`deploy/setup-nginx.sh`](deploy/setup-nginx.sh)** — configures nginx to serve the daily `index.html` with `Cache-Control: no-cache, must-revalidate` (either a system site under `/etc/nginx/{sites-available,conf.d}` or a self-contained user-level nginx + `systemd --user` service on an unprivileged port).
+- **[`deploy/setup-timer.sh`](deploy/setup-timer.sh)** — installs a systemd `.service` + `.timer` (`regle-daily`) that locates today's `<puzzles-dir>/**/YYYY-MM-DD.json` and atomically builds `<web-root>/index.html` via `regle build` every day after midnight (`Persistent=true`).
+
+```sh
+# Example 1: System nginx (port 80) + user-owned web root + user timer (run from laptop over SSH)
+./deploy/setup-nginx.sh --ssh admin@myserver --scope system --server-name regle.example.com --owner regle
+./deploy/setup-timer.sh --ssh regle@myserver --scope user --web-root /var/www/regle
+
+# Example 2: Fully unprivileged user setup (no root; user nginx on port 8080 + user timer)
+./deploy/setup-nginx.sh --ssh regle@myserver --scope user --port 8080
+./deploy/setup-timer.sh --ssh regle@myserver --scope user
+
+# Example 3: Fully system-wide root setup (reading /home/regle/.local/share/regle/puzzles)
+./deploy/setup-nginx.sh --ssh root@myserver --scope system --server-name regle.example.com
+./deploy/setup-timer.sh --ssh root@myserver --scope system --user regle
+```
+
+Both scripts accept `--dry-run` to preview generated configs and systemd units without touching the host.
+
 ## Prototypes
 
 Earlier design explorations from the brainstorming session are preserved under [`prototypes/`](prototypes/):
