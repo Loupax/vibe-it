@@ -1,0 +1,1164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Regle Jam — __PUZZLE_TITLE__</title>
+  <style>
+    :root {
+      --bg: #f6f4ef;
+      --card: #ffffff;
+      --surface: #eeebe3;
+      --fg: #181715;
+      --muted: #6b665c;
+      --placeholder: #9a9488;
+      --border: #ded9ce;
+      --border-strong: #c8c1b2;
+      --primary: #1d4ed8;
+      --primary-fg: #ffffff;
+      --success: #15803d;
+      --warning: #b45309;
+      --error: #b91c1c;
+      --shadow: 0 1px 2px rgba(24, 23, 21, 0.05);
+      --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+      line-height: 1.45;
+    }
+    button, input { font: inherit; color: inherit; }
+
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 20px 16px 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .mono { font-family: var(--font-mono); }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .hidden { display: none !important; }
+
+    /* Header */
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .brand-date {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+    .header-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .chip {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-variant-numeric: tabular-nums;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      white-space: nowrap;
+    }
+    .btn {
+      font-size: 0.75rem;
+      font-weight: 500;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--fg);
+      cursor: pointer;
+      transition: border-color 0.14s, opacity 0.14s, background 0.14s;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--primary); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-fg);
+      font-weight: 600;
+    }
+    .btn-primary:hover:not(:disabled) { opacity: 0.9; }
+    .btn-active {
+      border-color: var(--primary);
+      background: color-mix(in srgb, var(--primary) 10%, var(--card));
+    }
+
+    /* Help drawer */
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      font-size: 0.8rem;
+      box-shadow: var(--shadow);
+    }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .panel-head h2 { margin: 0; font-size: 0.84rem; font-weight: 600; }
+    .close-link {
+      border: 0; background: transparent; color: var(--muted);
+      font-size: 0.75rem; cursor: pointer; padding: 2px 4px;
+    }
+    .close-link:hover { color: var(--fg); }
+    .help-list {
+      margin: 8px 0 12px;
+      padding-left: 18px;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .help-list strong { color: var(--fg); }
+    .cheat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 6px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+    .cheat-item {
+      display: flex; align-items: center; gap: 7px;
+      padding: 5px 8px; border-radius: 6px; background: var(--surface);
+      font-size: 0.72rem;
+    }
+    .cheat-code { font-family: var(--font-mono); font-weight: 700; color: var(--primary); white-space: nowrap; }
+    .cheat-desc { color: var(--muted); }
+
+    /* Pills & Tints */
+    .pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 7px; border-radius: 5px;
+      font-family: var(--font-mono); font-size: 0.72rem;
+      font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;
+    }
+    .pill-hit { background: color-mix(in srgb, var(--primary) 13%, transparent); color: var(--primary); }
+    .pill-safe { background: color-mix(in srgb, var(--success) 13%, transparent); color: var(--success); }
+    .pill-miss { background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--muted); }
+    .pill-warn { background: color-mix(in srgb, var(--warning) 15%, transparent); color: var(--warning); }
+    .pill-error { background: color-mix(in srgb, var(--error) 13%, transparent); color: var(--error); }
+
+    .tint-success {
+      background: color-mix(in srgb, var(--success) 10%, var(--card));
+      border-color: color-mix(in srgb, var(--success) 45%, transparent);
+    }
+    .tint-error {
+      background: color-mix(in srgb, var(--error) 9%, var(--card));
+      border-color: color-mix(in srgb, var(--error) 45%, transparent);
+    }
+
+    /* Result Banner */
+    .result-banner {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 13px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      animation: popIn 0.18s ease-out;
+    }
+    .result-title { font-size: 0.95rem; font-weight: 700; }
+    .result-sub { font-family: var(--font-mono); font-size: 0.74rem; color: var(--muted); margin-top: 2px; }
+    .result-stats { font-family: var(--font-mono); font-size: 0.7rem; color: var(--muted); margin-top: 4px; }
+
+    /* Regex Input Bar */
+    .input-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: var(--shadow);
+    }
+    .input-form { display: flex; align-items: stretch; gap: 8px; }
+    .regex-shell {
+      flex: 1; min-width: 0;
+      display: flex; align-items: center;
+      padding: 0 10px; border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .regex-shell:focus-within {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 16%, transparent);
+    }
+    .regex-shell.invalid { border-color: var(--error); }
+    .regex-delim { font-family: var(--font-mono); color: var(--muted); user-select: none; font-size: 0.88rem; }
+    .regex-flags { font-family: var(--font-mono); font-size: 0.74rem; color: var(--muted); user-select: none; margin-right: 10px; }
+    .regex-input {
+      flex: 1; min-width: 0; border: 0; background: transparent;
+      padding: 8px 6px; font-family: var(--font-mono); font-size: 0.92rem;
+      color: var(--fg); outline: none;
+    }
+    .regex-input::placeholder { color: var(--placeholder); font-size: 0.82rem; }
+    .char-count {
+      font-family: var(--font-mono); font-size: 0.72rem;
+      font-variant-numeric: tabular-nums; color: var(--muted);
+      user-select: none; white-space: nowrap;
+    }
+    .char-count.over { color: var(--error); font-weight: 700; }
+
+    .input-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 10px;
+      font-size: 0.75rem;
+      min-height: 22px;
+    }
+    .feedback { color: var(--muted); }
+    .feedback.err { color: var(--error); font-weight: 500; }
+    .feedback.good { color: var(--success); font-weight: 500; }
+    .feedback.warn { color: var(--warning); font-weight: 500; }
+    .live-stats {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-family: var(--font-mono); font-size: 0.73rem;
+    }
+
+    /* Word Grid */
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+    @media (max-width: 560px) {
+      .board-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .word-card {
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      padding: 11px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 0.14s, background 0.14s, opacity 0.14s, transform 0.1s;
+      box-shadow: var(--shadow);
+    }
+    .word-card:hover:not(:disabled) {
+      border-color: var(--primary);
+      transform: translateY(-1px);
+    }
+    .word-card:disabled { cursor: default; }
+    .word-card.eliminated { opacity: 0.36; box-shadow: none; }
+    .word-card.preview-match {
+      background: color-mix(in srgb, var(--primary) 9%, var(--card));
+      border-color: color-mix(in srgb, var(--primary) 52%, transparent);
+    }
+    .word-card.preview-direct {
+      background: color-mix(in srgb, var(--success) 10%, var(--card));
+      border-color: color-mix(in srgb, var(--success) 52%, transparent);
+    }
+
+    .word-text {
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--fg);
+    }
+    .word-text.struck {
+      text-decoration: line-through;
+      color: var(--muted);
+      font-weight: 500;
+    }
+    .word-text.solved { color: var(--success); }
+    .word-text.danger { color: var(--error); }
+
+    .mark-match {
+      background: color-mix(in srgb, var(--primary) 22%, transparent);
+      color: var(--fg);
+      border-radius: 2px;
+      padding: 0 1px;
+    }
+
+    /* History Table */
+    .history-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    .history-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 14px; border-bottom: 1px solid var(--border);
+      background: var(--surface); font-size: 0.74rem; color: var(--muted);
+    }
+    .history-empty {
+      padding: 16px 14px; text-align: center;
+      font-size: 0.76rem; color: var(--muted);
+    }
+    .history-wrap { overflow-x: auto; }
+    .history-table { width: 100%; border-collapse: collapse; font-size: 0.76rem; }
+    .history-table th {
+      text-align: left; font-weight: 500; color: var(--muted);
+      padding: 7px 11px; border-bottom: 1px solid var(--border);
+    }
+    .history-table th.right, .history-table td.right { text-align: right; }
+    .history-table td { padding: 7px 11px; border-bottom: 1px solid var(--border); }
+    .history-table tr:last-child td { border-bottom: 0; }
+    .history-table tbody tr:hover { background: var(--surface); }
+    .reuse-btn {
+      border: 0; background: transparent; padding: 0; cursor: pointer;
+      font-family: var(--font-mono); color: var(--fg);
+    }
+    .reuse-btn:hover { text-decoration: underline; color: var(--primary); }
+
+    .heart-on { color: var(--error); }
+    .heart-off { color: var(--muted); opacity: 0.3; }
+
+    @keyframes popIn {
+      0% { transform: scale(0.96); opacity: 0.4; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      22% { transform: translateX(-4px); }
+      50% { transform: translateX(4px); }
+      78% { transform: translateX(-2px); }
+    }
+    .animate-pop { animation: popIn 0.16s ease-out; }
+    .animate-shake { animation: shake 0.26s ease-in-out; }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- Header -->
+    <header class="header">
+      <div class="brand">
+        <h1>Regle Jam</h1>
+        <span id="puzzleDate" class="brand-date"></span>
+      </div>
+      <div class="header-meta">
+        <span id="turnBadge" class="chip">Turn 0 / 7</span>
+        <span id="livesBadge" class="chip" title="Direct word-click life"></span>
+        <button id="btnHelp" type="button" class="btn" title="How to play &amp; regex cheat sheet">?</button>
+      </div>
+    </header>
+
+    <!-- Collapsible Help Panel -->
+    <section id="helpPanel" class="panel hidden">
+      <div class="panel-head">
+        <h2>How to play</h2>
+        <button id="btnHelpClose" type="button" class="close-link">Close</button>
+      </div>
+      <p style="margin: 0; color: var(--muted);">
+        Find the <strong style="color: var(--fg);">1 hidden Target word</strong> before running out of turns.
+        Hidden on the board is also <strong id="helpJammerText" style="color: var(--fg);">1 Jammer</strong>.
+      </p>
+      <ul class="help-list">
+        <li><strong>Clean probe (misses the Jammer):</strong> Tells you whether the Target matched (<strong>MATCH ✓</strong> or <strong>MISS ✗</strong>) and strikes through eliminated words.</li>
+        <li><strong>Jammed probe (hits the Jammer):</strong> Burns the turn with no Target clue — watch the live <strong>jam risk %</strong> before submitting.</li>
+        <li><strong>Direct click:</strong> Click any bold word to guess it directly — wins if right, costs <strong>1 ♥</strong> if wrong.</li>
+      </ul>
+      <div class="cheat-grid" aria-label="Regex quick reference">
+        <div class="cheat-item"><span class="cheat-code">^S</span><span class="cheat-desc">starts with S</span></div>
+        <div class="cheat-item"><span class="cheat-code">E$</span><span class="cheat-desc">ends with E</span></div>
+        <div class="cheat-item"><span class="cheat-code">[AE]</span><span class="cheat-desc">has A or E</span></div>
+        <div class="cheat-item"><span class="cheat-code">[^AEIOU]</span><span class="cheat-desc">consonant</span></div>
+        <div class="cheat-item"><span class="cheat-code">A.E</span><span class="cheat-desc">A, any, E</span></div>
+        <div class="cheat-item"><span class="cheat-code">(.)\1</span><span class="cheat-desc">double letter</span></div>
+        <div class="cheat-item"><span class="cheat-code">^.{5}$</span><span class="cheat-desc">5-letter word</span></div>
+        <div class="cheat-item"><span class="cheat-code">^.{7}$</span><span class="cheat-desc">7-letter word</span></div>
+      </div>
+    </section>
+
+    <!-- End-of-game Banner -->
+    <section id="resultBanner" class="result-banner hidden">
+      <div>
+        <div id="resultTitle" class="result-title"></div>
+        <div id="resultSub" class="result-sub"></div>
+        <div id="resultStats" class="result-stats"></div>
+      </div>
+      <div>
+        <button id="btnShare" type="button" class="btn btn-primary">Copy result</button>
+      </div>
+    </section>
+
+    <!-- Regex Input + Live Jam Risk -->
+    <section class="input-card">
+      <form id="guessForm" class="input-form">
+        <div id="regexShell" class="regex-shell">
+          <span class="regex-delim">/</span>
+          <input id="regexInput" class="regex-input" type="text"
+            autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+            placeholder="write a regex to probe the board..." />
+          <span class="regex-flags">/giu</span>
+          <span id="charCount" class="char-count">0/12</span>
+        </div>
+        <button id="btnSubmit" type="submit" class="btn btn-primary" style="padding: 8px 16px;">Probe</button>
+      </form>
+      <div class="input-meta">
+        <span id="inputFeedback" class="feedback">Write a regex to narrow the board, or click any bold word to guess it.</span>
+        <div id="liveStats" class="live-stats hidden">
+          <span id="splitSummary" style="color: var(--muted);"></span>
+          <span id="riskBadge" class="pill"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Word Grid -->
+    <section>
+      <div id="wordBoard" class="board-grid"></div>
+    </section>
+
+    <!-- Probe History -->
+    <section class="history-card">
+      <div class="history-head">
+        <span style="font-weight: 600;">History</span>
+        <span id="remainLabel" class="mono tabular">16 left</span>
+      </div>
+      <div id="historyEmpty" class="history-empty">
+        No probes yet.
+      </div>
+      <div id="historyWrap" class="history-wrap hidden">
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th style="width: 34px;">#</th>
+              <th>Pattern</th>
+              <th class="right">Result</th>
+              <th class="right">Left</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+  (() => {
+    'use strict';
+
+    const PUZZLE = __PUZZLE_JSON__;
+    const APP_PEPPER = 'regle-jam-v1::secret-keystream';
+    const STORAGE_STATS = 'regle_jam_daily_stats_v1';
+    const STORAGE_PLAY_PREFIX = 'regle_jam_play_v1_';
+
+    // Pure-JS synchronous stream cipher (matches regle/tools/puzzle_crypto.py bit-for-bit)
+    function fnv1a32(bytes) {
+      let h = 0x811c9dc5;
+      for (let i = 0; i < bytes.length; i++) {
+        h ^= bytes[i];
+        h = Math.imul(h, 0x01000193) >>> 0;
+      }
+      return h >>> 0;
+    }
+
+    function utf8Bytes(str) {
+      if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(str);
+      const out = [];
+      for (let i = 0; i < str.length; i++) out.push(str.charCodeAt(i) & 0xff);
+      return new Uint8Array(out);
+    }
+
+    function keystream(puzzleId, nonce, length) {
+      const prefix = utf8Bytes(`${APP_PEPPER}|${puzzleId}|`);
+      const seedMat = new Uint8Array(prefix.length + nonce.length);
+      seedMat.set(prefix, 0);
+      seedMat.set(nonce, prefix.length);
+      let a = fnv1a32(seedMat);
+      const out = new Uint8Array(length);
+      for (let i = 0; i < length; i++) {
+        a = (a + 0x6d2b79f5) >>> 0;
+        let t = Math.imul(a ^ (a >>> 15), (1 | a) >>> 0) >>> 0;
+        t = ((t + (Math.imul(t ^ (t >>> 7), (61 | t) >>> 0) >>> 0)) >>> 0) ^ t;
+        t = t >>> 0;
+        const val = (t ^ (t >>> 14)) >>> 0;
+        out[i] = (val >>> ((i & 3) * 8)) & 0xff;
+      }
+      return out;
+    }
+
+    function decryptSecret(puzzleId, secretB64) {
+      const bin = atob(secretB64);
+      const raw = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) raw[i] = bin.charCodeAt(i);
+      const nonce = raw.slice(0, 8);
+      const ct = raw.slice(8);
+      const ks = keystream(puzzleId, nonce, ct.length);
+      const pt = new Uint8Array(ct.length);
+      for (let i = 0; i < ct.length; i++) pt[i] = ct[i] ^ ks[i];
+      const text = typeof TextDecoder !== 'undefined'
+        ? new TextDecoder().decode(pt)
+        : String.fromCharCode(...pt);
+      return JSON.parse(text);
+    }
+
+    // Storage (localStorage with document.cookie fallback for single-play persistence)
+    function cookieKey(key) {
+      return 'rj_' + fnv1a32(utf8Bytes(key)).toString(36);
+    }
+    function readCookie(name) {
+      try {
+        const prefix = name + '=';
+        for (const part of document.cookie.split(';')) {
+          const s = part.trim();
+          if (s.startsWith(prefix)) return decodeURIComponent(s.slice(prefix.length));
+        }
+      } catch {}
+      return null;
+    }
+    function writeCookie(name, value) {
+      try {
+        const maxAge = 60 * 60 * 24 * 400;
+        document.cookie = `${name}=${encodeURIComponent(value)}; max-age=${maxAge}; path=/; SameSite=Lax`;
+      } catch {}
+    }
+    function readStore(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (raw) return JSON.parse(raw);
+      } catch {}
+      try {
+        const c = readCookie(cookieKey(key));
+        if (c) return JSON.parse(c);
+      } catch {}
+      return fallback;
+    }
+    function writeStore(key, val) {
+      const serialized = JSON.stringify(val);
+      try { localStorage.setItem(key, serialized); } catch {}
+      writeCookie(cookieKey(key), serialized);
+    }
+
+    function loadStats() {
+      return readStore(STORAGE_STATS, { played: 0, won: 0, streak: 0, bestStreak: 0, lastId: '' });
+    }
+    function recordGameResult(won) {
+      if (state.statsRecorded) return;
+      state.statsRecorded = true;
+      const s = loadStats();
+      if (s.lastId === PUZZLE.id) return;
+      s.played++;
+      s.lastId = PUZZLE.id;
+      if (won) {
+        s.won++;
+        s.streak++;
+        if (s.streak > s.bestStreak) s.bestStreak = s.streak;
+      } else {
+        s.streak = 0;
+      }
+      writeStore(STORAGE_STATS, s);
+    }
+
+    const playKey = STORAGE_PLAY_PREFIX + PUZZLE.id;
+    function savePlayState() {
+      writeStore(playKey, {
+        id: PUZZLE.id,
+        moves: state.history.map(h => h.pattern),
+        statsRecorded: state.statsRecorded
+      });
+    }
+
+    const secret = decryptSecret(PUZZLE.id, PUZZLE.secret);
+    const TARGET = secret.target;
+    const JAMMERS = secret.jammers;
+
+    const state = {
+      board: [...PUZZLE.words].sort(),
+      jammerCount: PUZZLE.jammerCount || JAMMERS.length,
+      maxTurns: PUZZLE.maxTurns ?? 7,
+      maxRegexLen: PUZZLE.maxRegexLen ?? 12,
+      maxLives: PUZZLE.maxLives ?? 1,
+      livesLeft: PUZZLE.maxLives ?? 1,
+      targetCands: new Set(PUZZLE.words),
+      jammerTuples: [],
+      confirmedJammers: new Set(),
+      jamCount: 0,
+      lastNotice: null,
+      history: [],
+      historyCursor: -1,
+      solved: false,
+      gameOver: false,
+      won: false,
+      lossReason: null,
+      statsRecorded: false
+    };
+
+    const $ = id => document.getElementById(id);
+
+    function generateCombinations(arr, k) {
+      const out = [], cur = [];
+      function rec(start) {
+        if (cur.length === k) { out.push([...cur]); return; }
+        for (let i = start; i <= arr.length - (k - cur.length); i++) {
+          cur.push(arr[i]); rec(i + 1); cur.pop();
+        }
+      }
+      rec(0);
+      return out;
+    }
+
+    function getMatchedRanges(pattern, word) {
+      const re = new RegExp(pattern, 'giu');
+      const ranges = [];
+      let m, guard = 0;
+      while ((m = re.exec(word)) !== null && guard++ < 100) {
+        if (m[0].length === 0) { re.lastIndex++; continue; }
+        ranges.push([m.index, m.index + m[0].length]);
+      }
+      return ranges;
+    }
+
+    function countMatchedChars(pattern, word) {
+      return Math.min(getMatchedRanges(pattern, word).reduce((s, [a, b]) => s + (b - a), 0), word.length);
+    }
+
+    function renderHighlightedWord(word, pattern) {
+      if (!pattern) return word;
+      let ranges;
+      try { ranges = getMatchedRanges(pattern, word); } catch { return word; }
+      if (ranges.length === 0) return word;
+      let out = '', cursor = 0;
+      for (const [s, e] of ranges) {
+        if (s > cursor) out += word.slice(cursor, s);
+        out += `<span class="mark-match">${word.slice(s, e)}</span>`;
+        cursor = e;
+      }
+      if (cursor < word.length) out += word.slice(cursor);
+      return out;
+    }
+
+    function getTurnsUsed() {
+      return state.history.filter(h => h.usedTurn).length;
+    }
+
+    function isBoardWord(raw) {
+      return state.board.includes(raw.toUpperCase());
+    }
+
+    function validateInput(raw) {
+      if (!raw) {
+        if (state.lastNotice) return { ok: false, msg: state.lastNotice.text, tone: state.lastNotice.tone };
+        return { ok: false, msg: 'Write a regex to narrow the board, or click any bold word to guess it.', tone: 'neutral' };
+      }
+      const cardGuess = isBoardWord(raw);
+      if (!cardGuess && state.maxRegexLen > 0 && raw.length > state.maxRegexLen) {
+        return { ok: false, msg: `Too long — max ${state.maxRegexLen} chars.`, tone: 'err' };
+      }
+      if (state.history.some(h => h.pattern === raw)) {
+        return { ok: false, msg: 'Already tried that exact pattern.', tone: 'err' };
+      }
+      try {
+        new RegExp(raw, 'giu');
+      } catch (err) {
+        const clean = err.message.replace(/^Invalid regular expression: \/.*\/[a-z]*:\s*/i, '');
+        return { ok: false, msg: `Invalid regex: ${clean}`, tone: 'err' };
+      }
+      if (cardGuess) {
+        const up = raw.toUpperCase();
+        if (!state.targetCands.has(up)) {
+          return { ok: false, msg: `${up} is already eliminated.`, tone: 'err' };
+        }
+        const costNote = state.maxLives > 0 ? 'costs 1 ♥ if wrong' : 'uses 1 turn';
+        return { ok: true, isCardGuess: true, msg: `Direct guess for ${up} (${costNote}).`, tone: 'good' };
+      }
+      if (!state.board.some(w => countMatchedChars(raw, w) > 0)) {
+        return { ok: false, msg: 'Matches 0 words on the board — check for typos.', tone: 'err' };
+      }
+      return { ok: true, isCardGuess: false, msg: 'Valid regex — watch live jam risk before probing.', tone: 'neutral' };
+    }
+
+    function checkAutoDeductions() {
+      let changed = true;
+      while (changed) {
+        changed = false;
+        const total = state.jammerTuples.length;
+        if (total > 0) {
+          const counts = new Map();
+          for (const tuple of state.jammerTuples) {
+            for (const w of tuple) counts.set(w, (counts.get(w) || 0) + 1);
+          }
+          for (const [w, c] of counts) {
+            if (c === total && !state.confirmedJammers.has(w)) {
+              state.confirmedJammers.add(w);
+              if (state.targetCands.delete(w)) changed = true;
+            }
+          }
+        }
+        if (state.targetCands.size === 1) {
+          const onlyT = [...state.targetCands][0];
+          const before = state.jammerTuples.length;
+          state.jammerTuples = state.jammerTuples.filter(t => !t.includes(onlyT));
+          if (state.jammerTuples.length !== before) changed = true;
+          if (!state.solved && onlyT === TARGET) {
+            state.solved = true;
+          }
+        }
+      }
+    }
+
+    function pulseEl(id, cls) {
+      const el = $(id);
+      if (!el) return;
+      el.classList.remove(cls);
+      void el.offsetWidth;
+      el.classList.add(cls);
+    }
+
+    function applyGuess(rawInput, isReplay = false) {
+      if (state.gameOver) return null;
+      const raw = rawInput.trim();
+      const check = validateInput(raw);
+      if (!check.ok) return null;
+
+      const prevCount = state.targetCands.size;
+      const pattern = check.isCardGuess ? `^${raw.toUpperCase()}$` : raw;
+      const matchedSet = new Set(state.board.filter(w => countMatchedChars(pattern, w) > 0));
+      const jamHits = JAMMERS.filter(j => matchedSet.has(j)).length;
+      const usesLifeSystem = check.isCardGuess && state.maxLives > 0;
+
+      const entry = {
+        pattern: raw,
+        isCardGuess: check.isCardGuess,
+        usedTurn: !usesLifeSystem,
+        lostLife: false,
+        jamHits,
+        matchedTarget: false,
+        solvedNow: false,
+        tLeft: 0
+      };
+
+      if (jamHits > 0) {
+        state.jamCount++;
+        state.jammerTuples = state.jammerTuples.filter(tuple => {
+          let h = 0;
+          for (const w of tuple) if (matchedSet.has(w)) h++;
+          return h === jamHits;
+        });
+        if (usesLifeSystem) {
+          state.livesLeft--;
+          entry.lostLife = true;
+          state.lastNotice = { text: `${raw.toUpperCase()} was a Jammer (-1 ♥).`, tone: 'err' };
+        } else {
+          const hitWord = state.jammerCount > 1 && jamHits > 1 ? `${jamHits} Jammers` : 'a Jammer';
+          state.lastNotice = { text: `Jammed — /${raw}/ hit ${hitWord} (no Target clue).`, tone: 'warn' };
+        }
+      } else {
+        state.jammerTuples = state.jammerTuples.filter(tuple => tuple.every(w => !matchedSet.has(w)));
+
+        if (check.isCardGuess && raw.toUpperCase() === TARGET) {
+          state.solved = true;
+          state.targetCands = new Set([TARGET]);
+          entry.matchedTarget = true;
+          state.lastNotice = { text: `Found ${TARGET}!`, tone: 'good' };
+        } else {
+          const hitT = matchedSet.has(TARGET);
+          entry.matchedTarget = hitT;
+          const nextT = new Set();
+          for (const w of state.targetCands) {
+            if (matchedSet.has(w) === hitT) nextT.add(w);
+          }
+          state.targetCands = nextT;
+          if (usesLifeSystem) {
+            state.livesLeft--;
+            entry.lostLife = true;
+            state.lastNotice = { text: `${raw.toUpperCase()} wasn't the Target (-1 ♥).`, tone: 'err' };
+          } else {
+            state.lastNotice = hitT
+              ? { text: `MATCH ✓ — /${raw}/ narrowed board ${prevCount} → ${state.targetCands.size}.`, tone: 'good' }
+              : { text: `MISS ✗ — /${raw}/ narrowed board ${prevCount} → ${state.targetCands.size}.`, tone: 'neutral' };
+          }
+        }
+      }
+
+      const outOfLives = usesLifeSystem && state.livesLeft <= 0;
+      if (!outOfLives) checkAutoDeductions();
+
+      entry.solvedNow = state.solved;
+      entry.tLeft = state.targetCands.size;
+      state.history.push(entry);
+      state.historyCursor = -1;
+
+      if (state.solved) {
+        state.gameOver = true;
+        state.won = true;
+        if (!isReplay) recordGameResult(true);
+      } else if (outOfLives) {
+        state.gameOver = true;
+        state.won = false;
+        state.lossReason = 'lives';
+        if (!isReplay) recordGameResult(false);
+      } else if (state.maxTurns > 0 && getTurnsUsed() >= state.maxTurns) {
+        state.gameOver = true;
+        state.won = false;
+        state.lossReason = 'turns';
+        if (!isReplay) recordGameResult(false);
+      }
+
+      if (!isReplay) savePlayState();
+      return entry;
+    }
+
+    function submitGuess(rawInput) {
+      if (state.gameOver) return;
+      const entry = applyGuess(rawInput, false);
+      if (!entry) {
+        updateInputAndPreview();
+        pulseEl('regexShell', 'animate-shake');
+        return;
+      }
+
+      $('regexInput').value = '';
+      renderAll();
+
+      if (entry.lostLife) pulseEl('livesBadge', 'animate-shake');
+      else if (entry.jamHits > 0) pulseEl('regexShell', 'animate-shake');
+
+      if (!state.gameOver) $('regexInput').focus();
+    }
+
+    function formatResultBadge(entry) {
+      if (entry.lostLife) return `<span class="pill pill-error">-1 ♥</span>`;
+      if (entry.jamHits > 0) {
+        const label = state.jammerCount > 1 && entry.jamHits > 1 ? `JAMMED (${entry.jamHits})` : 'JAMMED';
+        return `<span class="pill pill-warn">${label}</span>`;
+      }
+      if (entry.solvedNow) return `<span class="pill pill-safe">${TARGET} ✓</span>`;
+      return entry.matchedTarget
+        ? `<span class="pill pill-hit">MATCH ✓</span>`
+        : `<span class="pill pill-miss">MISS ✗</span>`;
+    }
+
+    function renderBoard(rawPattern) {
+      const container = $('wordBoard');
+      container.innerHTML = '';
+
+      const directTarget = !state.gameOver && rawPattern && isBoardWord(rawPattern) ? rawPattern.toUpperCase() : null;
+      const validPreview = !state.gameOver && rawPattern && !directTarget &&
+        !(state.maxRegexLen > 0 && rawPattern.length > state.maxRegexLen) &&
+        (() => { try { new RegExp(rawPattern, 'giu'); return true; } catch { return false; } })();
+
+      const liveStats = $('liveStats');
+      if (validPreview) {
+        const activeT = [...state.targetCands];
+        const tHits = activeT.filter(w => countMatchedChars(rawPattern, w) > 0).length;
+        $('splitSummary').textContent = `Matches ${tHits}/${activeT.length}`;
+
+        const matchedSet = new Set(state.board.filter(w => countMatchedChars(rawPattern, w) > 0));
+        const totalTuples = state.jammerTuples.length;
+        let riskyTuples = 0;
+        for (const tuple of state.jammerTuples) {
+          if (tuple.some(w => matchedSet.has(w))) riskyTuples++;
+        }
+        const pct = totalTuples > 0 ? Math.round((riskyTuples / totalTuples) * 100) : 0;
+
+        const riskEl = $('riskBadge');
+        if (riskyTuples === 0) {
+          riskEl.textContent = '0% jam risk (safe)';
+          riskEl.className = 'pill pill-safe';
+        } else if (riskyTuples === totalTuples) {
+          riskEl.textContent = '100% jam risk';
+          riskEl.className = 'pill pill-error';
+        } else {
+          riskEl.textContent = `${pct}% jam risk`;
+          riskEl.className = 'pill pill-warn';
+        }
+        liveStats.classList.remove('hidden');
+      } else {
+        liveStats.classList.add('hidden');
+      }
+
+      for (const w of state.board) {
+        const isSolvedTarget = state.solved && w === TARGET;
+        const isMissedTarget = state.gameOver && !state.solved && w === TARGET;
+        const isRevealedJammer = state.gameOver && JAMMERS.includes(w);
+        const inT = !state.solved && state.targetCands.has(w);
+        const canClick = !state.gameOver && inT;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.disabled = !canClick;
+
+        let cls = 'word-card';
+        let textCls = 'word-text';
+        let wordHtml = w;
+        let rightHtml = '';
+
+        const matchedNow = validPreview ? countMatchedChars(rawPattern, w) : 0;
+
+        if (isSolvedTarget) {
+          cls += ' tint-success animate-pop';
+          textCls += ' solved';
+          rightHtml = `<span class="pill pill-safe">TARGET ✓</span>`;
+        } else if (isMissedTarget) {
+          cls += ' tint-error animate-pop';
+          textCls += ' danger';
+          rightHtml = `<span class="pill pill-error">TARGET</span>`;
+        } else if (isRevealedJammer) {
+          cls += ' eliminated';
+          textCls += ' struck danger';
+          rightHtml = `<span class="pill pill-warn">JAMMER</span>`;
+        } else if (!inT) {
+          cls += ' eliminated';
+          textCls += ' struck';
+        } else if (directTarget === w) {
+          cls += ' preview-direct';
+          rightHtml = `<span class="pill pill-safe">GUESS</span>`;
+        } else if (validPreview && matchedNow > 0) {
+          cls += ' preview-match';
+          wordHtml = renderHighlightedWord(w, rawPattern);
+          rightHtml = `<span class="pill pill-hit">✓</span>`;
+        }
+
+        btn.className = cls;
+        btn.innerHTML = `<span class="${textCls}">${wordHtml}</span><span>${rightHtml}</span>`;
+        if (canClick) btn.addEventListener('click', () => submitGuess(w));
+        container.appendChild(btn);
+      }
+    }
+
+    function renderHistory() {
+      const empty = $('historyEmpty');
+      const wrap = $('historyWrap');
+      const body = $('historyBody');
+      if (state.history.length === 0) {
+        empty.classList.remove('hidden');
+        wrap.classList.add('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+      wrap.classList.remove('hidden');
+      body.innerHTML = '';
+
+      for (let idx = state.history.length - 1; idx >= 0; idx--) {
+        const h = state.history[idx];
+        const tr = document.createElement('tr');
+        const patHtml = h.isCardGuess
+          ? `<span style="font-weight: 700; text-transform: uppercase;">${escapeHtml(h.pattern)}</span>`
+          : `/${escapeHtml(h.pattern)}/`;
+
+        tr.innerHTML = `
+          <td class="mono tabular" style="color: var(--muted);">${idx + 1}</td>
+          <td><button type="button" class="reuse-btn" data-pat="${escapeAttr(h.pattern)}">${patHtml}</button></td>
+          <td class="right">${formatResultBadge(h)}</td>
+          <td class="right mono tabular" style="color: var(--muted);">${h.tLeft}</td>
+        `;
+        body.appendChild(tr);
+      }
+
+      body.querySelectorAll('.reuse-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (state.gameOver) return;
+          $('regexInput').value = btn.dataset.pat;
+          updateInputAndPreview();
+          $('regexInput').focus();
+        });
+      });
+    }
+
+    function renderLivesBadge() {
+      const el = $('livesBadge');
+      if (state.maxLives <= 0) { el.classList.add('hidden'); return; }
+      el.classList.remove('hidden');
+      let html = '';
+      for (let i = 0; i < state.maxLives; i++) {
+        html += i < state.livesLeft
+          ? `<span class="heart-on">♥</span>`
+          : `<span class="heart-off">♡</span>`;
+      }
+      el.innerHTML = html;
+    }
+
+    function renderBanner() {
+      const banner = $('resultBanner');
+      if (!state.gameOver) { banner.classList.add('hidden'); return; }
+      banner.classList.remove('hidden', 'tint-success', 'tint-error');
+
+      const turns = getTurnsUsed();
+      const probeChars = state.history.filter(h => !h.isCardGuess).reduce((s, h) => s + h.pattern.length, 0);
+      const jLabel = JAMMERS.length === 1 ? 'Jammer' : 'Jammers';
+      const stats = loadStats();
+      const winPct = stats.played > 0 ? Math.round((stats.won / stats.played) * 100) : 0;
+
+      if (state.won) {
+        banner.classList.add('tint-success');
+        $('resultTitle').textContent = `Found ${TARGET} in ${turns} turn${turns === 1 ? '' : 's'}!`;
+        $('resultSub').textContent = `${jLabel}: ${JAMMERS.join(', ')} · ${state.jamCount} jam${state.jamCount === 1 ? '' : 's'} · ${probeChars} regex chars`;
+      } else {
+        banner.classList.add('tint-error');
+        $('resultTitle').textContent = state.lossReason === 'lives' ? 'Out of lives' : 'Out of turns';
+        $('resultSub').textContent = `Target: ${TARGET} · ${jLabel}: ${JAMMERS.join(', ')}`;
+      }
+      if (stats.played > 0) {
+        $('resultStats').textContent = `Played ${stats.played} · ${winPct}% win · Streak ${stats.streak} (best ${stats.bestStreak})`;
+      }
+    }
+
+    function updateInputAndPreview() {
+      const input = $('regexInput');
+      const shell = $('regexShell');
+      const raw = input.value.trim();
+      const check = validateInput(raw);
+      const countEl = $('charCount');
+      const fbEl = $('inputFeedback');
+      const btn = $('btnSubmit');
+
+      input.disabled = state.gameOver;
+      if (state.maxRegexLen > 0) {
+        countEl.textContent = `${raw.length}/${state.maxRegexLen}`;
+        countEl.className = (!isBoardWord(raw) && raw.length > state.maxRegexLen) ? 'char-count over' : 'char-count';
+      } else {
+        countEl.textContent = `${raw.length}`;
+        countEl.className = 'char-count';
+      }
+
+      if (state.gameOver) {
+        btn.disabled = true;
+        btn.textContent = 'Done';
+        shell.classList.remove('invalid');
+        fbEl.textContent = 'Today\u2019s puzzle is complete — come back tomorrow.';
+        fbEl.className = 'feedback';
+      } else {
+        btn.disabled = !check.ok;
+        btn.textContent = check.isCardGuess ? 'Guess' : 'Probe';
+        shell.classList.toggle('invalid', raw.length > 0 && check.tone === 'err');
+        fbEl.textContent = check.msg;
+        fbEl.className = `feedback ${check.tone && check.tone !== 'neutral' ? check.tone : ''}`.trim();
+      }
+
+      renderBoard(raw);
+    }
+
+    function renderAll() {
+      const maxStr = state.maxTurns > 0 ? ` / ${state.maxTurns}` : '';
+      $('turnBadge').textContent = `Turn ${getTurnsUsed()}${maxStr}`;
+      $('remainLabel').textContent = state.solved ? `${TARGET} ✓` : `${state.targetCands.size} left`;
+      renderLivesBadge();
+      renderHistory();
+      renderBanner();
+      updateInputAndPreview();
+    }
+
+    function escapeHtml(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    function escapeAttr(s) { return escapeHtml(s).replace(/"/g, '&quot;'); }
+
+    function buildShareText() {
+      const maxStr = state.maxTurns > 0 ? `/${state.maxTurns}` : '';
+      const score = state.won ? `${getTurnsUsed()}${maxStr}` : `X${maxStr}`;
+      const probeChars = state.history.filter(h => !h.isCardGuess).reduce((s, h) => s + h.pattern.length, 0);
+      const icons = state.history.map(h => {
+        if (h.lostLife) return '💔';
+        if (h.jamHits > 0) return '🟨';
+        if (h.solvedNow) return '🟩';
+        return h.matchedTarget ? '🟦' : '⬜';
+      });
+      return [
+        `Regle Jam ${PUZZLE.date || PUZZLE.id} · ${score} · ${state.jamCount} jam${state.jamCount === 1 ? '' : 's'} · ${probeChars} chars`,
+        icons.join(' ')
+      ].join('\n');
+    }
+
+    // Boot
+    $('puzzleDate').textContent = PUZZLE.date || PUZZLE.id;
+    $('helpJammerText').textContent = state.jammerCount === 1 ? '1 Jammer' : `${state.jammerCount} Jammers`;
+    state.jammerTuples = generateCombinations(state.board, state.jammerCount);
+
+    // Restore single-play progress if already started/finished
+    const saved = readStore(playKey, null);
+    if (saved && saved.id === PUZZLE.id && Array.isArray(saved.moves) && saved.moves.length > 0) {
+      state.statsRecorded = Boolean(saved.statsRecorded);
+      for (const mv of saved.moves) applyGuess(mv, true);
+    }
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', e => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const input = $('regexInput');
+      const inField = e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName);
+      if (e.key === '/' && !inField && !state.gameOver) {
+        e.preventDefault(); input.focus(); input.select();
+      } else if (e.key === 'Escape' && e.target === input) {
+        input.value = ''; state.historyCursor = -1; updateInputAndPreview();
+      } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.target === input && state.history.length > 0) {
+        e.preventDefault();
+        const pats = state.history.map(h => h.pattern);
+        if (e.key === 'ArrowUp') {
+          state.historyCursor = state.historyCursor === -1 ? pats.length - 1 : Math.max(0, state.historyCursor - 1);
+          input.value = pats[state.historyCursor];
+        } else if (state.historyCursor !== -1) {
+          state.historyCursor++;
+          input.value = state.historyCursor >= pats.length ? (state.historyCursor = -1, '') : pats[state.historyCursor];
+        }
+        updateInputAndPreview();
+      }
+    });
+
+    $('guessForm').addEventListener('submit', e => { e.preventDefault(); submitGuess($('regexInput').value); });
+    $('regexInput').addEventListener('input', () => { state.historyCursor = -1; updateInputAndPreview(); });
+    $('btnHelp').addEventListener('click', () => {
+      const open = $('helpPanel').classList.toggle('hidden');
+      $('btnHelp').classList.toggle('btn-active', !open);
+    });
+    $('btnHelpClose').addEventListener('click', () => {
+      $('helpPanel').classList.add('hidden');
+      $('btnHelp').classList.remove('btn-active');
+    });
+    $('btnShare').addEventListener('click', async () => {
+      const txt = buildShareText();
+      try {
+        await navigator.clipboard.writeText(txt);
+        $('btnShare').textContent = 'Copied!';
+        setTimeout(() => { $('btnShare').textContent = 'Copy result'; }, 1400);
+      } catch {
+        prompt('Copy result:', txt);
+      }
+    });
+
+    renderAll();
+    if (!state.gameOver) $('regexInput').focus();
+  })();
+  </script>
+</body>
+</html>

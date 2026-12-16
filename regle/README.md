@@ -11,6 +11,27 @@ Hidden on a fresh 16-word board are **1 Target** and **1 Jammer** (or 2–3 in S
 - **Direct click:** Click any bold word (or type its full word) to guess it directly — instant win if right, costs **1 ♥** if wrong (default: 1 heart, configurable in Settings).
 - **Random board every load:** Starts on a new board every time; `Settings` lets you adjust Jammers (`1–3`), clue mode (`Yes/No` or `0–N`), board size (`12–24`), board style, turn/regex caps, direct-click lives, and presets.
 
+## Daily puzzle pipeline (JSON + template → standalone HTML)
+
+For static daily hosting (e.g. a server cron job publishing one puzzle per day) or generating standalone single-puzzle test files:
+
+1. **Generate one daily near-anagram puzzle JSON** (`5–7L` Common English, `K=7`, encrypted `secret`, auto-avoids word repeats across existing JSONs in the directory):
+   ```sh
+   python3 regle/tools/gen_puzzle.py --date 2026-12-16 --out puzzles/2026-12-16.json
+   ```
+   Loop for a full year:
+   ```sh
+   for i in $(seq 0 364); do
+     d=$(date -d "2026-01-01 +$i days" +%F)
+     python3 regle/tools/gen_puzzle.py --date "$d" --out "puzzles/$d.json"
+   done
+   ```
+2. **Build a small standalone HTML file** from [`template.html`](template.html) + a puzzle JSON (no settings or theme switches, playable once per puzzle via `localStorage` + cookie fallback, atomic write):
+   ```sh
+   python3 regle/tools/build_puzzle.py puzzles/2026-12-16.json --out /var/www/regle/index.html
+   ```
+   Hand-crafted holiday puzzles (e.g. `2026-10-31.json`) can specify plaintext `"target"` and `"jammers"` — `build_puzzle.py` encrypts and strips them automatically when compiling.
+
 ## Prototypes
 
 Earlier design explorations from the brainstorming session are preserved under [`prototypes/`](prototypes/):
