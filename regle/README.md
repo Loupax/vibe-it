@@ -17,8 +17,8 @@ Single zero-runtime-dependency Go binary (`regle`) embedding [`data/google-20k.t
 
 ```sh
 cd regle
-make install                  # installs regle to /usr/local/bin
-# or: make install PREFIX=~/.local
+make install                  # installs regle to ~/.local/bin
+# or: make install PREFIX=/usr/local
 ```
 
 1. **Generate one daily near-anagram puzzle JSON** (`5–7L` Common English, `K=7`, encrypted `secret`, auto-avoids word repeats across existing JSONs in the directory):
