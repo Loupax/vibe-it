@@ -1,0 +1,9 @@
+[Unit]
+Description=Rebuild Regle index.html at midnight Berlin time
+
+[Timer]
+OnCalendar=*-*-* 00:00:00 Europe/Berlin
+Persistent=true
+
+[Install]
+WantedBy=timers.target
