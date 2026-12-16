@@ -66,3 +66,85 @@ polished version start with a random grid of words every time."
 - Kept only two card states during play (bold vs. striked through) plus the
   exact live jam-risk `%` under the regex input.
 - Default direct-click rule set to `1` heart (sudden death).
+
+## 2026-12-16: near-anagram daily JSON generator + minimal standalone template
+
+After benchmarking 365-day & 730-day sustainability (`Common English 5–7L ·
+K=7` with `--no-plurals` sustains 2+ years with 0 30-day cooldown violations
+and >5-month median repeat gaps), user: "Create a script that generates a
+single json file, we can run it in a loop for every day of the year. Create a
+template that contains the core gameplay. No settings or darkmode switches.
+Only what's needed to play, the design and color scheme is on us. The puzzle
+should only be playable once (keep state in local storage or cookie) and the
+secret words (jammers, target) should be encrypted."
+
+- [`tools/gen_puzzle.py`](tools/gen_puzzle.py) generates one near-anagram
+  puzzle JSON at a time, automatically scanning existing `*.json` files in the
+  target folder to enforce the 30-day word cooldown and avoid board overlap.
+- [`template.html`](template.html) strips out all settings, theme switches,
+  and generators, using a fixed warm paper-and-ink palette and persisting
+  single-play progress per puzzle ID in `localStorage` with cookie fallback.
+- [`tools/build_puzzle.py`](tools/build_puzzle.py) compiles a JSON +
+  [`template.html`](template.html) atomically into a standalone HTML file
+  (and auto-encrypts hand-crafted plaintext holiday JSONs on build).
+- [`tools/puzzle_crypto.py`](tools/puzzle_crypto.py) uses a pure-stdlib
+  synchronous stream cipher with a per-puzzle 8-byte nonce so decryption works
+  identically on `file://`, `http://`, and `https://` without WebCrypto.
+
+## 2026-12-16: rewrite daily tools in Go with Makefile
+
+User: "can you do the scripts in go? I don't want having to install python on
+my server just for that. Add a make file so that make install builds/installs
+all of them."
+
+- Replaced the Python tools under `tools/` with a zero-dependency Go module
+  ([`go.mod`](go.mod)) and shared [`internal/puzzle`](internal/puzzle/).
+- Embedded [`template.html`](template.html) and
+  [`data/google-20k.txt`](data/google-20k.txt) via `//go:embed`
+  ([`assets.go`](assets.go)) so the installed binary runs from any working
+  directory without external asset paths (flags `-template` and `-freq-list`
+  still allow overrides).
+- Added [`Makefile`](Makefile) with `build`, `install` (`PREFIX`/`BINDIR`/
+  `DESTDIR`), `uninstall`, `test`, and `clean`.
+
+## 2026-12-16: unify CLI into single `regle` binary with internal `regle serve`
+
+User: "A web-server backed frontend that allows to navigate the puzzles stored
+in ~/.local/share/regle/puzzles and allows for editing an existing JSON, but
+from a UI that looks similar to the puzzle" and "actually keep everything
+behind a single binary. regle generate, regle build and regle serve. regle
+serve should serve an index of all puzzles, along with their editors. regle
+server is for internal usage, on the internet we are going to just serve html
+files as already discussed"
+
+- Consolidated `regle-gen`, `regle-build`, and the new server into a single
+  binary [`cmd/regle`](cmd/regle/main.go) with subcommands `generate`, `build`,
+  and `serve`.
+- `regle serve` defaults to `$XDG_DATA_HOME/regle/puzzles` (falling back to
+  `~/.local/share/regle/puzzles`) on `127.0.0.1:8766`, serving a filterable
+  index of all stored puzzles, a puzzle-styled inline editor (live regex test
+  bar, 4×4 word grid, `T`/`J` role toggles, atomic save with re-encrypted
+  `secret`), and live `/play/<file>` previews compiled from
+  [`template.html`](template.html).
+
+## 2026-12-16: Signal Intercept dark-purple visual style and Ink Slash elimination
+
+User: "I want the stiking through of the images to be impactful. I'm thinking an
+punchy animation that quickly changes their color and then crosses them out with
+an animated line", "I like the ink slash the most. also let's go with a dark
+purple theme", "Put the title in the middle with a not-serrifed font. put the
+date under the bottom right side of the title in a small discreet font", "ah
+also go with the Signal Intercept design", and "Remove the numbers from the word
+buttons".
+
+- Styled [`template.html`](template.html) and
+  [`cmd/regle/editor.html`](cmd/regle/editor.html) with the Signal Intercept
+  dark-purple theme (subtle violet scanlines, centered large uppercase
+  sans-serif `REGLE JAM` title with discreet bottom-right date, phosphor regex
+  bar, corner-ticked word cards without numeric indices).
+- Added the staggered **Ink Slash** CSS elimination animation (`26ms` per newly
+  eliminated word, rose-crimson flash + left-to-right animated `.strike-bar`
+  settling into dashed muted cards, with `prefers-reduced-motion` support and
+  no replay on reload).
+
+
