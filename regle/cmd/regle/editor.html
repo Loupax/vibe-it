@@ -1,0 +1,1690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Regle Jam — Puzzle Index &amp; Editor</title>
+  <style>
+    :root {
+      --bg: #f6f4ef;
+      --card: #ffffff;
+      --surface: #eeebe3;
+      --fg: #181715;
+      --muted: #6b665c;
+      --placeholder: #9a9488;
+      --border: #ded9ce;
+      --border-strong: #c8c1b2;
+      --primary: #1d4ed8;
+      --primary-fg: #ffffff;
+      --success: #15803d;
+      --warning: #b45309;
+      --error: #b91c1c;
+      --shadow: 0 1px 2px rgba(24, 23, 21, 0.05);
+      --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; height: 100%; }
+    body {
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+      line-height: 1.45;
+    }
+    button, input { font: inherit; color: inherit; }
+    a { color: inherit; text-decoration: none; }
+
+    .mono { font-family: var(--font-mono); }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .hidden { display: none !important; }
+
+    /* App Shell */
+    .shell {
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr);
+      min-height: 100vh;
+    }
+    @media (max-width: 840px) {
+      .shell { grid-template-columns: 1fr; }
+    }
+
+    /* Sidebar */
+    .sidebar {
+      background: var(--card);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      position: sticky;
+      top: 0;
+    }
+    @media (max-width: 840px) {
+      .sidebar {
+        position: static;
+        height: auto;
+        max-height: 260px;
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+      }
+    }
+    .sidebar-head {
+      padding: 14px 14px 10px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .sidebar-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .sidebar-title-btn {
+      border: 0;
+      background: transparent;
+      padding: 0;
+      cursor: pointer;
+      font-size: 0.84rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      text-align: left;
+    }
+    .sidebar-title-btn:hover { color: var(--primary); }
+    .dir-path {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      direction: rtl;
+      text-align: left;
+    }
+    .filter-input {
+      width: 100%;
+      padding: 6px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      outline: none;
+      transition: border-color 0.14s, box-shadow 0.14s;
+    }
+    .filter-input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 14%, transparent);
+    }
+    .filter-input::placeholder { color: var(--placeholder); }
+
+    .puzzle-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .puzzle-item {
+      width: 100%;
+      text-align: left;
+      border: 1px solid transparent;
+      background: transparent;
+      border-radius: 7px;
+      padding: 7px 9px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .puzzle-item:hover { background: var(--surface); }
+    .puzzle-item.active {
+      background: color-mix(in srgb, var(--primary) 9%, var(--card));
+      border-color: color-mix(in srgb, var(--primary) 42%, transparent);
+    }
+    .puzzle-item-name {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .puzzle-item-meta {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--muted);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .puzzle-item-err { color: var(--error); font-weight: 600; }
+    .sidebar-empty {
+      padding: 18px 12px;
+      text-align: center;
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+
+    /* Main Column (matches template.html geometry) */
+    .main { min-width: 0; }
+    .container {
+      max-width: 740px;
+      margin: 0 auto;
+      padding: 20px 18px 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      min-width: 0;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+    .brand-file {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Controls */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--fg);
+      cursor: pointer;
+      transition: border-color 0.14s, opacity 0.14s, background 0.14s;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--primary); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-fg);
+      font-weight: 600;
+    }
+    .btn-primary:hover:not(:disabled) { opacity: 0.9; }
+    .btn-active {
+      border-color: var(--primary);
+      background: color-mix(in srgb, var(--primary) 10%, var(--card));
+    }
+    .btn-sm {
+      padding: 3px 7px;
+      font-size: 0.71rem;
+    }
+
+    /* Pills */
+    .pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 7px; border-radius: 5px;
+      font-family: var(--font-mono); font-size: 0.71rem;
+      font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;
+    }
+    .pill-hit { background: color-mix(in srgb, var(--primary) 13%, transparent); color: var(--primary); }
+    .pill-safe { background: color-mix(in srgb, var(--success) 13%, transparent); color: var(--success); }
+    .pill-miss { background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--muted); }
+    .pill-warn { background: color-mix(in srgb, var(--warning) 15%, transparent); color: var(--warning); }
+    .pill-error { background: color-mix(in srgb, var(--error) 13%, transparent); color: var(--error); }
+
+    /* Banner */
+    .banner {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 14px;
+      font-size: 0.8rem;
+      background: var(--card);
+    }
+    .banner-error {
+      background: color-mix(in srgb, var(--error) 8%, var(--card));
+      border-color: color-mix(in srgb, var(--error) 45%, transparent);
+      color: var(--error);
+    }
+    .banner-ok {
+      background: color-mix(in srgb, var(--success) 9%, var(--card));
+      border-color: color-mix(in srgb, var(--success) 45%, transparent);
+      color: var(--success);
+    }
+
+    /* Index Table (mirrors template.html history-card) */
+    .index-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    .index-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+    .index-wrap { overflow-x: auto; }
+    .index-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
+    .index-table th {
+      text-align: left;
+      font-weight: 500;
+      color: var(--muted);
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .index-table th.right, .index-table td.right { text-align: right; }
+    .index-table td {
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    .index-table tr:last-child td { border-bottom: 0; }
+    .index-table tbody tr:hover { background: var(--surface); }
+    .row-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Regex Test Bar (matches template.html input-card) */
+    .input-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: var(--shadow);
+    }
+    .input-form { display: flex; align-items: stretch; gap: 8px; }
+    .regex-shell {
+      flex: 1; min-width: 0;
+      display: flex; align-items: center;
+      padding: 0 10px; border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .regex-shell:focus-within {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 16%, transparent);
+    }
+    .regex-shell.invalid { border-color: var(--error); }
+    .regex-delim { font-family: var(--font-mono); color: var(--muted); user-select: none; font-size: 0.88rem; }
+    .regex-flags { font-family: var(--font-mono); font-size: 0.74rem; color: var(--muted); user-select: none; margin-right: 10px; }
+    .regex-input {
+      flex: 1; min-width: 0; border: 0; background: transparent;
+      padding: 8px 6px; font-family: var(--font-mono); font-size: 0.9rem;
+      color: var(--fg); outline: none;
+    }
+    .regex-input::placeholder { color: var(--placeholder); font-size: 0.8rem; }
+    .char-count {
+      font-family: var(--font-mono); font-size: 0.72rem;
+      font-variant-numeric: tabular-nums; color: var(--muted);
+      user-select: none; white-space: nowrap;
+    }
+    .char-count.over { color: var(--error); font-weight: 700; }
+
+    .input-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 10px;
+      font-size: 0.74rem;
+      min-height: 22px;
+    }
+    .feedback { color: var(--muted); }
+    .feedback.err { color: var(--error); font-weight: 500; }
+    .live-stats {
+      display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      font-family: var(--font-mono); font-size: 0.72rem;
+    }
+
+    /* Word Grid (matches template.html board-grid) */
+    .board-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+    @media (max-width: 580px) {
+      .board-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .word-card {
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      padding: 9px 10px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      transition: border-color 0.14s, background 0.14s, box-shadow 0.14s;
+      box-shadow: var(--shadow);
+      min-width: 0;
+    }
+    .word-card:hover { border-color: var(--border-strong); }
+    .word-card.role-target {
+      background: color-mix(in srgb, var(--success) 10%, var(--card));
+      border-color: color-mix(in srgb, var(--success) 50%, transparent);
+    }
+    .word-card.role-jammer {
+      background: color-mix(in srgb, var(--error) 9%, var(--card));
+      border-color: color-mix(in srgb, var(--error) 48%, transparent);
+    }
+    .word-card.preview-match {
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 34%, transparent);
+      border-color: color-mix(in srgb, var(--primary) 60%, transparent);
+    }
+    .word-card.card-invalid {
+      border-color: var(--error);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--error) 24%, transparent);
+    }
+
+    .word-slot {
+      min-height: 22px;
+      display: flex;
+      align-items: center;
+      min-width: 0;
+    }
+    .word-display {
+      width: 100%;
+      font-family: var(--font-mono);
+      font-size: 0.86rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--fg);
+      cursor: text;
+      padding: 1px 2px;
+      border-radius: 4px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .word-display:hover { background: color-mix(in srgb, var(--fg) 5%, transparent); }
+    .word-display.is-empty {
+      color: var(--placeholder);
+      font-weight: 500;
+      font-style: italic;
+      letter-spacing: 0;
+    }
+    .role-target .word-display { color: var(--success); }
+    .role-jammer .word-display { color: var(--error); }
+
+    .word-edit {
+      width: 100%;
+      min-width: 0;
+      border: 1px solid var(--primary);
+      border-radius: 4px;
+      background: var(--card);
+      padding: 1px 4px;
+      font-family: var(--font-mono);
+      font-size: 0.86rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--fg);
+      outline: none;
+    }
+
+    .mark-match {
+      background: color-mix(in srgb, var(--primary) 24%, transparent);
+      color: var(--fg);
+      border-radius: 2px;
+      padding: 0 1px;
+    }
+
+    .card-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .role-group { display: inline-flex; align-items: center; gap: 4px; }
+    .role-btn {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      cursor: pointer;
+      line-height: 1.25;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+    }
+    .role-btn:hover { color: var(--fg); border-color: var(--border-strong); }
+    .role-btn.active-target {
+      background: var(--success);
+      border-color: var(--success);
+      color: #ffffff;
+    }
+    .role-btn.active-jammer {
+      background: var(--error);
+      border-color: var(--error);
+      color: #ffffff;
+    }
+    .del-btn {
+      border: 0;
+      background: transparent;
+      color: var(--placeholder);
+      font-size: 0.82rem;
+      line-height: 1;
+      padding: 2px 4px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .del-btn:hover:not(:disabled) {
+      color: var(--error);
+      background: color-mix(in srgb, var(--error) 10%, transparent);
+    }
+    .del-btn:disabled { opacity: 0.25; cursor: not-allowed; }
+
+    /* Board Action Bar */
+    .board-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .add-word-form { display: flex; align-items: center; gap: 6px; }
+    .add-word-input {
+      width: 150px;
+      padding: 5px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      outline: none;
+    }
+    .add-word-input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 14%, transparent);
+    }
+    .add-word-input::placeholder { color: var(--placeholder); text-transform: none; }
+    .board-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+    /* Settings / Metadata Panel */
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 13px 15px;
+      box-shadow: var(--shadow);
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 640px) {
+      .meta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    .field label {
+      font-size: 0.69rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .field input {
+      width: 100%;
+      min-width: 0;
+      padding: 5px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      outline: none;
+    }
+    .field input:focus { border-color: var(--primary); background: var(--card); }
+    .panel-note {
+      margin-top: 10px;
+      padding-top: 9px;
+      border-top: 1px solid var(--border);
+      font-size: 0.73rem;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    /* Raw JSON drawer */
+    .json-pre {
+      margin: 8px 0 0;
+      padding: 10px 12px;
+      border-radius: 7px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      line-height: 1.45;
+      overflow-x: auto;
+      max-height: 260px;
+      white-space: pre;
+    }
+
+    /* Empty State */
+    .empty-state {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 28px 20px;
+      text-align: center;
+      box-shadow: var(--shadow);
+    }
+    .empty-state h2 { margin: 0 0 6px; font-size: 0.96rem; }
+    .empty-state p {
+      margin: 0 auto 12px;
+      max-width: 480px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .code-box {
+      display: inline-block;
+      text-align: left;
+      padding: 9px 12px;
+      border-radius: 7px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--fg);
+      max-width: 100%;
+      overflow-x: auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <!-- Left Sidebar: Puzzle Navigator -->
+    <aside class="sidebar" aria-label="Stored puzzles">
+      <div class="sidebar-head">
+        <div class="sidebar-title-row">
+          <button id="btnSidebarIndex" type="button" class="sidebar-title-btn" title="Show full puzzle index">
+            Puzzles <span id="puzzleCount" class="mono" style="color:var(--muted);font-weight:500;">(0)</span>
+          </button>
+          <button id="btnRefresh" type="button" class="btn btn-sm" title="Reload puzzle list">↻</button>
+        </div>
+        <div id="dirPath" class="dir-path" title=""></div>
+        <input id="filterInput" class="filter-input" type="search" placeholder="filter date or file..." autocomplete="off" />
+      </div>
+      <div id="puzzleList" class="puzzle-list"></div>
+    </aside>
+
+    <!-- Main Column -->
+    <main class="main">
+      <div class="container">
+        <header class="header">
+          <div class="brand">
+            <h1>Regle Jam</h1>
+            <span id="activeFile" class="brand-file">Index</span>
+          </div>
+          <div class="header-actions">
+            <button id="btnIndex" type="button" class="btn hidden">All puzzles</button>
+            <button id="btnPrev" type="button" class="btn hidden" disabled title="Previous puzzle (Alt+Left)">← Prev</button>
+            <button id="btnNext" type="button" class="btn hidden" disabled title="Next puzzle (Alt+Right)">Next →</button>
+            <a id="btnPlay" class="btn hidden" href="#" target="_blank" rel="noopener" title="Playtest this puzzle in a new tab">Play ↗</a>
+            <button id="btnJson" type="button" class="btn hidden" title="Toggle raw JSON on disk">JSON</button>
+            <button id="btnRevert" type="button" class="btn hidden" disabled title="Discard unsaved changes">Revert</button>
+            <button id="btnSave" type="button" class="btn btn-primary hidden" disabled title="Save puzzle (Ctrl+S)">Save</button>
+          </div>
+        </header>
+
+        <div id="statusBanner" class="banner hidden" role="status"></div>
+
+        <!-- Empty State -->
+        <section id="emptyState" class="empty-state hidden">
+          <h2 id="emptyTitle">No puzzles found</h2>
+          <p id="emptyDesc">Generate daily puzzles into your puzzles directory, then click ↻ to refresh.</p>
+          <div id="emptyCmd" class="code-box">regle generate -date 2026-12-16 -out ~/.local/share/regle/puzzles/2026-12-16.json</div>
+        </section>
+
+        <!-- Full Index Table View -->
+        <section id="indexView" class="index-card hidden">
+          <div class="index-head">
+            <span id="indexSummary" class="mono">0 puzzles</span>
+            <span>Local server — edit JSONs or playtest before publishing static HTML</span>
+          </div>
+          <div class="index-wrap">
+            <table class="index-table">
+              <thead>
+                <tr>
+                  <th>Puzzle</th>
+                  <th class="right">Words</th>
+                  <th class="right">Jammers</th>
+                  <th class="right">Rules</th>
+                  <th>Status</th>
+                  <th class="right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="indexBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Active Puzzle Editor View (mirrors template.html) -->
+        <div id="editorView" class="hidden" style="display:flex;flex-direction:column;gap:14px;">
+
+          <!-- Live Regex Probe Tester -->
+          <section class="input-card">
+            <div class="input-form">
+              <div id="regexShell" class="regex-shell">
+                <span class="regex-delim">/</span>
+                <input id="regexInput" class="regex-input" type="text"
+                  autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+                  placeholder="test a regex against this board..." />
+                <span class="regex-flags">/giu</span>
+                <span id="charCount" class="char-count">0/12</span>
+              </div>
+              <button id="btnClearRegex" type="button" class="btn">Clear</button>
+            </div>
+            <div class="input-meta">
+              <span id="boardSummary" class="feedback">Click any word to edit it. Use T / J to set Target and Jammers.</span>
+              <span id="liveStats" class="live-stats"></span>
+            </div>
+          </section>
+
+          <!-- Interactive 4x4 Word Grid -->
+          <section id="boardGrid" class="board-grid" aria-label="Puzzle words"></section>
+
+          <!-- Board Actions -->
+          <section class="board-bar">
+            <form id="addWordForm" class="add-word-form">
+              <input id="addWordInput" class="add-word-input" type="text"
+                autocomplete="off" autocapitalize="off" spellcheck="false"
+                placeholder="Add word..." />
+              <button type="submit" class="btn">+ Add</button>
+            </form>
+            <div class="board-tools">
+              <button id="btnSort" type="button" class="btn">Sort A–Z</button>
+              <button id="btnRandomRoles" type="button" class="btn">Randomize T / J</button>
+            </div>
+          </section>
+
+          <!-- Metadata & Rules -->
+          <section class="panel">
+            <div class="meta-grid">
+              <div class="field">
+                <label for="fieldId">ID</label>
+                <input id="fieldId" type="text" autocomplete="off" spellcheck="false" />
+              </div>
+              <div class="field">
+                <label for="fieldDate">Date</label>
+                <input id="fieldDate" type="text" autocomplete="off" spellcheck="false" />
+              </div>
+              <div class="field">
+                <label for="fieldTurns">Max turns</label>
+                <input id="fieldTurns" type="number" min="1" max="50" />
+              </div>
+              <div class="field">
+                <label for="fieldRegexLen">Max regex</label>
+                <input id="fieldRegexLen" type="number" min="1" max="128" />
+              </div>
+              <div class="field">
+                <label for="fieldLives">Lives ♥</label>
+                <input id="fieldLives" type="number" min="1" max="20" />
+              </div>
+            </div>
+            <div class="panel-note">
+              <span id="saveStateText" class="mono">Up to date</span>
+              <span>Saving sorts words A–Z and writes an encrypted <code class="mono">secret</code> atomically.</span>
+            </div>
+          </section>
+
+          <!-- Optional Raw JSON Drawer -->
+          <section id="jsonPanel" class="panel hidden">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <strong style="font-size:0.8rem;">Saved JSON on disk</strong>
+              <span class="mono" style="font-size:0.71rem;color:var(--muted);">read-only preview</span>
+            </div>
+            <pre id="jsonPre" class="json-pre"></pre>
+          </section>
+
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+  (() => {
+    'use strict';
+
+    const $ = (id) => document.getElementById(id);
+
+    const state = {
+      dir: '',
+      missingDir: false,
+      allPuzzles: [],
+      filteredPuzzles: [],
+      view: 'index', // 'index' | 'edit'
+      selectedFile: null,
+      savedSnapshot: null,
+      rawJson: '',
+      wasPlaintext: false,
+      draft: null, // { file, id, date, maxTurns, maxRegexLen, maxLives, cards: [{ word, role }] }
+      editingIdx: -1,
+      editingOrigWord: '',
+      saving: false,
+      showJson: false,
+      toastTimer: null,
+    };
+
+    function escHtml(s) {
+      return String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function snapshotOf(draft) {
+      if (!draft) return '';
+      return JSON.stringify({
+        id: draft.id,
+        date: draft.date,
+        maxTurns: draft.maxTurns,
+        maxRegexLen: draft.maxRegexLen,
+        maxLives: draft.maxLives,
+        cards: draft.cards.map((c) => [c.word, c.role]),
+      });
+    }
+
+    function isDirty() {
+      return state.view === 'edit' && Boolean(state.draft) && snapshotOf(state.draft) !== state.savedSnapshot;
+    }
+
+    function setBanner(kind, message, autoClearMs = 0) {
+      const el = $('statusBanner');
+      if (state.toastTimer) {
+        clearTimeout(state.toastTimer);
+        state.toastTimer = null;
+      }
+      if (!message) {
+        el.className = 'banner hidden';
+        el.textContent = '';
+        return;
+      }
+      el.className = 'banner ' + (kind === 'error' ? 'banner-error' : 'banner-ok');
+      el.textContent = message;
+      if (autoClearMs > 0) {
+        state.toastTimer = setTimeout(() => {
+          el.className = 'banner hidden';
+        }, autoClearMs);
+      }
+    }
+
+    function validateDraft(draft) {
+      const errors = [];
+      const badIdx = new Set();
+      if (!draft) return { valid: false, errors: ['No puzzle loaded'], badIdx };
+
+      if (!draft.id.trim() && !draft.date.trim()) {
+        errors.push('ID or Date is required.');
+      }
+      if (draft.cards.length < 2) {
+        errors.push('At least 2 words are required.');
+      }
+
+      const seen = new Map();
+      let targets = 0;
+      let jammers = 0;
+      draft.cards.forEach((c, i) => {
+        const w = c.word.trim().toUpperCase();
+        if (!w) {
+          badIdx.add(i);
+          errors.push(`Word #${i + 1} is empty.`);
+        } else if (seen.has(w)) {
+          badIdx.add(i);
+          badIdx.add(seen.get(w));
+          errors.push(`Duplicate word "${w}".`);
+        } else {
+          seen.set(w, i);
+        }
+        if (c.role === 'target') targets++;
+        if (c.role === 'jammer') jammers++;
+      });
+
+      if (targets !== 1) errors.push('Select exactly 1 Target (T).');
+      if (jammers < 1) errors.push('Select at least 1 Jammer (J).');
+
+      if (!Number.isInteger(draft.maxTurns) || draft.maxTurns < 1 || draft.maxTurns > 50) {
+        errors.push('Max turns must be 1–50.');
+      }
+      if (!Number.isInteger(draft.maxRegexLen) || draft.maxRegexLen < 1 || draft.maxRegexLen > 128) {
+        errors.push('Max regex length must be 1–128.');
+      }
+      if (!Number.isInteger(draft.maxLives) || draft.maxLives < 1 || draft.maxLives > 20) {
+        errors.push('Lives must be 1–20.');
+      }
+
+      return { valid: errors.length === 0, errors, badIdx };
+    }
+
+    function compileTestRegex() {
+      const pattern = $('regexInput').value;
+      if (!pattern) return { empty: true, re: null, err: null };
+      try {
+        return { empty: false, re: new RegExp(pattern, 'giu'), err: null };
+      } catch (e) {
+        return { empty: false, re: null, err: e.message || 'Invalid regex' };
+      }
+    }
+
+    function highlightWord(word, re) {
+      if (!re) return escHtml(word);
+      const local = new RegExp(re.source, 'giu');
+      let out = '';
+      let last = 0;
+      let m;
+      while ((m = local.exec(word)) !== null) {
+        if (m.index > last) out += escHtml(word.slice(last, m.index));
+        if (m[0].length > 0) {
+          out += `<mark class="mark-match">${escHtml(m[0])}</mark>`;
+          last = m.index + m[0].length;
+        } else {
+          local.lastIndex++;
+        }
+      }
+      out += escHtml(word.slice(last));
+      return out;
+    }
+
+    function boardMetrics(cards) {
+      const letters = new Set();
+      let minLen = Infinity;
+      let maxLen = 0;
+      let count = 0;
+      for (const c of cards) {
+        const w = c.word.trim().toUpperCase();
+        if (!w) continue;
+        count++;
+        if (w.length < minLen) minLen = w.length;
+        if (w.length > maxLen) maxLen = w.length;
+        for (const ch of w) {
+          if (ch >= 'A' && ch <= 'Z') letters.add(ch);
+        }
+      }
+      const sorted = Array.from(letters).sort();
+      return {
+        count,
+        uniqueCount: sorted.length,
+        uniqueLetters: sorted.join(''),
+        lenRange: count ? (minLen === maxLen ? `${minLen}L` : `${minLen}–${maxLen}L`) : '—',
+      };
+    }
+
+    function renderSidebar() {
+      const q = $('filterInput').value.trim().toLowerCase();
+      state.filteredPuzzles = state.allPuzzles.filter((p) => {
+        if (!q) return true;
+        return (
+          p.file.toLowerCase().includes(q) ||
+          (p.date || '').toLowerCase().includes(q) ||
+          (p.id || '').toLowerCase().includes(q)
+        );
+      });
+
+      $('puzzleCount').textContent = `(${state.allPuzzles.length})`;
+      $('dirPath').textContent = state.dir || '';
+      $('dirPath').title = state.dir || '';
+
+      const listEl = $('puzzleList');
+      if (state.filteredPuzzles.length === 0) {
+        listEl.innerHTML = `<div class="sidebar-empty">${
+          state.allPuzzles.length === 0 ? 'No .json files in directory' : 'No matching puzzles'
+        }</div>`;
+      } else {
+        listEl.innerHTML = state.filteredPuzzles
+          .map((p) => {
+            const active = state.view === 'edit' && p.file === state.selectedFile ? ' active' : '';
+            const label = p.file.replace(/\.json$/i, '');
+            const dirtyMark = state.view === 'edit' && p.file === state.selectedFile && isDirty() ? ' •' : '';
+            const meta = p.error
+              ? `<span class="puzzle-item-meta puzzle-item-err">err</span>`
+              : `<span class="puzzle-item-meta">${p.wordCount}w · ${p.jammerCount}J</span>`;
+            return `<button type="button" class="puzzle-item${active}" data-file="${escHtml(p.file)}" title="${escHtml(p.file)}">
+              <span class="puzzle-item-name">${escHtml(label)}${dirtyMark}</span>
+              ${meta}
+            </button>`;
+          })
+          .join('');
+      }
+
+      const idx = state.filteredPuzzles.findIndex((p) => p.file === state.selectedFile);
+      $('btnPrev').disabled = idx <= 0;
+      $('btnNext').disabled = idx < 0 || idx >= state.filteredPuzzles.length - 1;
+    }
+
+    function renderIndexTable() {
+      const shown = state.filteredPuzzles;
+      $('indexSummary').textContent =
+        shown.length === state.allPuzzles.length
+          ? `${shown.length} puzzle${shown.length === 1 ? '' : 's'}`
+          : `${shown.length} of ${state.allPuzzles.length} puzzles`;
+
+      const tbody = $('indexBody');
+      if (shown.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:18px;">No matching puzzles.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = shown
+        .map((p) => {
+          const playUrl = '/play/' + encodeURIComponent(p.file);
+          const statusPill = p.error
+            ? `<span class="pill pill-error" title="${escHtml(p.error)}">${escHtml(p.error)}</span>`
+            : p.encrypted
+              ? `<span class="pill pill-safe">encrypted</span>`
+              : `<span class="pill pill-warn">plaintext</span>`;
+          const rules = p.error ? '—' : `${p.maxTurns}t · /${p.maxRegexLen}/ · ${p.maxLives}♥`;
+          const playBtn = p.error
+            ? ''
+            : `<a class="btn btn-sm" href="${playUrl}" target="_blank" rel="noopener">Play ↗</a>`;
+          return `<tr>
+            <td class="mono" style="font-weight:600;">${escHtml(p.file)}</td>
+            <td class="right mono tabular">${p.error ? '—' : p.wordCount}</td>
+            <td class="right mono tabular">${p.error ? '—' : p.jammerCount}</td>
+            <td class="right mono tabular" style="color:var(--muted);">${rules}</td>
+            <td>${statusPill}</td>
+            <td class="right">
+              <span class="row-actions">
+                <button type="button" class="btn btn-sm btn-primary" data-open-file="${escHtml(p.file)}">Edit</button>
+                ${playBtn}
+              </span>
+            </td>
+          </tr>`;
+        })
+        .join('');
+    }
+
+    function renderHeaderAndSaveState(validation) {
+      const inEdit = state.view === 'edit' && Boolean(state.draft);
+      const dirty = isDirty();
+
+      $('activeFile').textContent = inEdit ? state.draft.file : 'Index';
+
+      $('btnIndex').classList.toggle('hidden', !inEdit);
+      $('btnPrev').classList.toggle('hidden', !inEdit);
+      $('btnNext').classList.toggle('hidden', !inEdit);
+      $('btnPlay').classList.toggle('hidden', !inEdit);
+      $('btnJson').classList.toggle('hidden', !inEdit);
+      $('btnRevert').classList.toggle('hidden', !inEdit);
+      $('btnSave').classList.toggle('hidden', !inEdit);
+
+      if (inEdit) {
+        $('btnPlay').href = '/play/' + encodeURIComponent(state.draft.file);
+        $('btnJson').classList.toggle('btn-active', state.showJson);
+        $('btnRevert').disabled = !dirty || state.saving;
+        $('btnSave').disabled = !dirty || !validation.valid || state.saving;
+        $('btnSave').textContent = state.saving ? 'Saving...' : 'Save';
+
+        if (!validation.valid) {
+          $('saveStateText').textContent = validation.errors[0];
+          $('saveStateText').style.color = 'var(--error)';
+        } else if (dirty) {
+          $('saveStateText').textContent = 'Unsaved changes (Ctrl+S)';
+          $('saveStateText').style.color = 'var(--warning)';
+        } else if (state.wasPlaintext) {
+          $('saveStateText').textContent = 'Loaded plaintext JSON (Save will encrypt secret)';
+          $('saveStateText').style.color = 'var(--muted)';
+        } else {
+          $('saveStateText').textContent = 'Up to date';
+          $('saveStateText').style.color = 'var(--success)';
+        }
+      }
+    }
+
+    function renderRegexMeta(validation) {
+      const draft = state.draft;
+      if (!draft) return;
+
+      const pattern = $('regexInput').value;
+      const charCount = $('charCount');
+      charCount.textContent = `${pattern.length}/${draft.maxRegexLen}`;
+      charCount.classList.toggle('over', pattern.length > draft.maxRegexLen);
+
+      const { empty, re, err } = compileTestRegex();
+      $('regexShell').classList.toggle('invalid', Boolean(err) || pattern.length > draft.maxRegexLen);
+
+      const summaryEl = $('boardSummary');
+      const statsEl = $('liveStats');
+
+      if (err) {
+        summaryEl.className = 'feedback err';
+        summaryEl.textContent = err;
+        statsEl.innerHTML = '';
+        return;
+      }
+
+      if (empty) {
+        const m = boardMetrics(draft.cards);
+        const jammerCount = draft.cards.filter((c) => c.role === 'jammer').length;
+        const targetCard = draft.cards.find((c) => c.role === 'target');
+        if (!validation.valid) {
+          summaryEl.className = 'feedback err';
+          summaryEl.textContent = validation.errors[0];
+        } else {
+          summaryEl.className = 'feedback';
+          summaryEl.textContent = `${m.count} words · ${m.uniqueCount} unique letters (${m.uniqueLetters}) · ${m.lenRange}`;
+        }
+        statsEl.innerHTML =
+          `<span class="pill ${targetCard ? 'pill-safe' : 'pill-error'}">T: ${escHtml(targetCard ? targetCard.word : 'none')}</span>` +
+          `<span class="pill ${jammerCount > 0 ? 'pill-error' : 'pill-warn'}">J: ${jammerCount}</span>`;
+        return;
+      }
+
+      let matched = 0;
+      let hitTarget = false;
+      let hitJammers = 0;
+      const total = draft.cards.length;
+      const totalJammers = draft.cards.filter((c) => c.role === 'jammer').length;
+
+      for (const c of draft.cards) {
+        const w = c.word.trim().toUpperCase();
+        if (!w) continue;
+        if (new RegExp(re.source, 'giu').test(w)) {
+          matched++;
+          if (c.role === 'target') hitTarget = true;
+          if (c.role === 'jammer') hitJammers++;
+        }
+      }
+
+      let riskPct = 0;
+      if (total > 0 && totalJammers > 0 && matched > 0) {
+        if (total - matched < totalJammers) {
+          riskPct = 100;
+        } else {
+          let safeProb = 1;
+          for (let k = 0; k < totalJammers; k++) {
+            safeProb *= (total - matched - k) / (total - k);
+          }
+          riskPct = Math.round((1 - safeProb) * 100);
+        }
+      }
+
+      summaryEl.className = 'feedback';
+      summaryEl.textContent =
+        pattern.length > draft.maxRegexLen
+          ? `Exceeds max regex length (${draft.maxRegexLen}).`
+          : hitJammers > 0
+            ? 'Probe would be JAMMED (no Target clue).'
+            : matched === 0
+              ? 'Matches 0 words (blocked in game).'
+              : hitTarget
+                ? `Clean MATCH ✓ — keeps ${matched} of ${total} words.`
+                : `Clean MISS ✗ — eliminates ${matched} of ${total} words.`;
+
+      statsEl.innerHTML =
+        `<span class="pill ${matched > 0 ? 'pill-hit' : 'pill-miss'}">Matches ${matched}/${total}</span>` +
+        `<span class="pill ${hitTarget ? 'pill-safe' : 'pill-miss'}">Target ${hitTarget ? '✓' : '✗'}</span>` +
+        `<span class="pill ${hitJammers > 0 ? 'pill-error' : 'pill-safe'}">${hitJammers > 0 ? `Jammed (${hitJammers})` : 'Clean'}</span>` +
+        `<span class="pill ${riskPct >= 40 ? 'pill-warn' : 'pill-miss'}">T1 risk ${riskPct}%</span>`;
+    }
+
+    function renderBoard(validation) {
+      const draft = state.draft;
+      const grid = $('boardGrid');
+      if (!draft) {
+        grid.innerHTML = '';
+        return;
+      }
+
+      const { re } = compileTestRegex();
+      const canDelete = draft.cards.length > 2;
+
+      grid.innerHTML = draft.cards
+        .map((c, idx) => {
+          const w = c.word;
+          const isEditing = idx === state.editingIdx;
+          const roleClass = c.role === 'target' ? ' role-target' : c.role === 'jammer' ? ' role-jammer' : '';
+          const invalidClass = validation.badIdx.has(idx) ? ' card-invalid' : '';
+          const matched = !isEditing && re && w ? new RegExp(re.source, 'giu').test(w) : false;
+          const matchClass = matched ? ' preview-match' : '';
+
+          const wordSlot = isEditing
+            ? `<input class="word-edit" data-edit-idx="${idx}" type="text" value="${escHtml(w)}" autocomplete="off" autocapitalize="off" spellcheck="false" />`
+            : `<div class="word-display${w ? '' : ' is-empty'}" data-word-idx="${idx}" title="Click to edit word">${
+                w ? highlightWord(w, re) : '(empty)'
+              }</div>`;
+
+          return `<div class="word-card${roleClass}${matchClass}${invalidClass}" data-card-idx="${idx}">
+            <div class="word-slot">${wordSlot}</div>
+            <div class="card-controls">
+              <div class="role-group">
+                <button type="button" class="role-btn${c.role === 'target' ? ' active-target' : ''}" data-role-target="${idx}" title="Set as Target">T</button>
+                <button type="button" class="role-btn${c.role === 'jammer' ? ' active-jammer' : ''}" data-role-jammer="${idx}" title="Toggle Jammer">J</button>
+              </div>
+              <button type="button" class="del-btn" data-del-idx="${idx}" ${canDelete ? '' : 'disabled'} title="Remove word">×</button>
+            </div>
+          </div>`;
+        })
+        .join('');
+
+      if (state.editingIdx >= 0) {
+        const inp = grid.querySelector(`input[data-edit-idx="${state.editingIdx}"]`);
+        if (inp) {
+          inp.focus();
+          inp.select();
+        }
+      }
+    }
+
+    function renderMetaFields() {
+      const d = state.draft;
+      if (!d) return;
+      if (document.activeElement !== $('fieldId')) $('fieldId').value = d.id;
+      if (document.activeElement !== $('fieldDate')) $('fieldDate').value = d.date;
+      if (document.activeElement !== $('fieldTurns')) $('fieldTurns').value = String(d.maxTurns);
+      if (document.activeElement !== $('fieldRegexLen')) $('fieldRegexLen').value = String(d.maxRegexLen);
+      if (document.activeElement !== $('fieldLives')) $('fieldLives').value = String(d.maxLives);
+      $('jsonPanel').classList.toggle('hidden', !state.showJson);
+      $('jsonPre').textContent = state.rawJson || '';
+    }
+
+    function renderAll() {
+      renderSidebar();
+
+      const hasPuzzles = state.allPuzzles.length > 0;
+      const inEdit = state.view === 'edit' && Boolean(state.draft);
+      const showEmpty = !hasPuzzles || (state.view === 'edit' && !state.draft);
+      const showIndex = hasPuzzles && state.view === 'index';
+
+      $('emptyState').classList.toggle('hidden', !showEmpty);
+      $('indexView').classList.toggle('hidden', !showIndex);
+      $('editorView').classList.toggle('hidden', !inEdit);
+
+      const validation = validateDraft(state.draft);
+      renderHeaderAndSaveState(validation);
+
+      if (showIndex) {
+        renderIndexTable();
+      }
+      if (inEdit) {
+        renderRegexMeta(validation);
+        renderBoard(validation);
+        renderMetaFields();
+      }
+    }
+
+    function loadIntoDraft(data) {
+      const jammerSet = new Set((data.jammers || []).map((j) => j.toUpperCase()));
+      const target = (data.target || '').toUpperCase();
+      const cards = (data.words || []).map((w) => {
+        const up = w.toUpperCase();
+        let role = 'none';
+        if (up === target) role = 'target';
+        else if (jammerSet.has(up)) role = 'jammer';
+        return { word: up, role };
+      });
+
+      state.draft = {
+        file: data.file,
+        id: data.id || '',
+        date: data.date || '',
+        maxTurns: data.maxTurns || 7,
+        maxRegexLen: data.maxRegexLen || 12,
+        maxLives: data.maxLives || 1,
+        cards,
+      };
+      state.rawJson = data.rawJson || '';
+      state.wasPlaintext = Boolean(data.wasPlaintext);
+      state.savedSnapshot = snapshotOf(state.draft);
+      state.editingIdx = -1;
+      state.editingOrigWord = '';
+    }
+
+    function showIndexView(force = false) {
+      if (!force && isDirty()) {
+        if (!confirm(`Discard unsaved changes to ${state.selectedFile}?`)) return;
+      }
+      state.view = 'index';
+      state.selectedFile = null;
+      state.draft = null;
+      state.editingIdx = -1;
+      setBanner('', '');
+      try { history.replaceState(null, '', '#'); } catch (_) {}
+      renderAll();
+    }
+
+    async function fetchPuzzleList() {
+      try {
+        const res = await fetch('/api/puzzles', { cache: 'no-store' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+        state.dir = data.dir || '';
+        state.missingDir = Boolean(data.missing);
+        state.allPuzzles = Array.isArray(data.puzzles) ? data.puzzles : [];
+
+        if (state.allPuzzles.length === 0) {
+          state.view = 'index';
+          state.selectedFile = null;
+          state.draft = null;
+          $('emptyTitle').textContent = state.missingDir ? 'Puzzles directory does not exist yet' : 'No puzzle JSONs found';
+          $('emptyDesc').textContent = `Looking in ${state.dir}. Generate a daily puzzle JSON first, then click ↻ to refresh.`;
+          $('emptyCmd').textContent = `regle generate -date 2026-12-16 -out "${state.dir}/2026-12-16.json"`;
+          renderAll();
+          return;
+        }
+
+        const hash = location.hash.replace(/^#/, '');
+        let wantFile = null;
+        if (hash.startsWith('edit/')) {
+          const decoded = decodeURIComponent(hash.slice(5));
+          if (state.allPuzzles.some((p) => p.file === decoded)) wantFile = decoded;
+        } else if (state.view === 'edit' && state.selectedFile && state.allPuzzles.some((p) => p.file === state.selectedFile)) {
+          wantFile = state.selectedFile;
+        }
+
+        if (wantFile) {
+          await openPuzzle(wantFile, true);
+        } else {
+          state.view = 'index';
+          state.selectedFile = null;
+          state.draft = null;
+          renderAll();
+        }
+      } catch (e) {
+        setBanner('error', `Failed to load puzzle list: ${e.message}`);
+        renderAll();
+      }
+    }
+
+    async function openPuzzle(file, force = false) {
+      if (!force && state.view === 'edit' && file === state.selectedFile) return;
+      if (!force && isDirty()) {
+        if (!confirm(`Discard unsaved changes to ${state.selectedFile}?`)) return;
+      }
+
+      state.view = 'edit';
+      state.selectedFile = file;
+      state.editingIdx = -1;
+      setBanner('', '');
+      try {
+        history.replaceState(null, '', '#edit/' + encodeURIComponent(file));
+      } catch (_) {}
+
+      try {
+        const res = await fetch('/api/puzzles/' + encodeURIComponent(file), { cache: 'no-store' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        loadIntoDraft(data);
+        renderAll();
+      } catch (e) {
+        state.draft = null;
+        state.rawJson = '';
+        state.savedSnapshot = '';
+        setBanner('error', `Could not open ${file}: ${e.message}`);
+        $('emptyTitle').textContent = `Cannot open ${file}`;
+        $('emptyDesc').textContent = e.message;
+        $('emptyCmd').textContent = `${state.dir}/${file}`;
+        renderAll();
+      }
+    }
+
+    async function saveCurrent() {
+      if (state.view !== 'edit' || !state.draft || state.saving) return;
+      const validation = validateDraft(state.draft);
+      if (!validation.valid) {
+        setBanner('error', validation.errors[0]);
+        renderAll();
+        return;
+      }
+
+      state.editingIdx = -1;
+      const targetCard = state.draft.cards.find((c) => c.role === 'target');
+      const jammers = state.draft.cards.filter((c) => c.role === 'jammer').map((c) => c.word.trim().toUpperCase());
+      const payload = {
+        id: state.draft.id.trim(),
+        date: state.draft.date.trim(),
+        words: state.draft.cards.map((c) => c.word.trim().toUpperCase()),
+        target: targetCard ? targetCard.word.trim().toUpperCase() : '',
+        jammers,
+        maxTurns: state.draft.maxTurns,
+        maxRegexLen: state.draft.maxRegexLen,
+        maxLives: state.draft.maxLives,
+      };
+
+      state.saving = true;
+      renderAll();
+
+      try {
+        const res = await fetch('/api/puzzles/' + encodeURIComponent(state.draft.file), {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+        loadIntoDraft(data);
+
+        const summary = state.allPuzzles.find((p) => p.file === data.file);
+        if (summary) {
+          summary.id = data.id;
+          summary.date = data.date;
+          summary.wordCount = data.words.length;
+          summary.jammerCount = data.jammers.length;
+          summary.maxTurns = data.maxTurns;
+          summary.maxRegexLen = data.maxRegexLen;
+          summary.maxLives = data.maxLives;
+          summary.encrypted = true;
+          summary.error = '';
+        }
+
+        setBanner('ok', `Saved ${data.file} (words sorted & secret encrypted).`, 2800);
+      } catch (e) {
+        setBanner('error', `Save failed: ${e.message}`);
+      } finally {
+        state.saving = false;
+        renderAll();
+      }
+    }
+
+    function startInlineEdit(idx) {
+      if (!state.draft || idx < 0 || idx >= state.draft.cards.length) return;
+      state.editingIdx = idx;
+      state.editingOrigWord = state.draft.cards[idx].word;
+      renderAll();
+    }
+
+    function commitInlineEdit(idx, value, nextIdx = -1) {
+      if (!state.draft || idx < 0 || idx >= state.draft.cards.length) {
+        state.editingIdx = -1;
+        return;
+      }
+      state.draft.cards[idx].word = value.trim().toUpperCase();
+      if (nextIdx >= 0 && nextIdx < state.draft.cards.length) {
+        state.editingIdx = nextIdx;
+        state.editingOrigWord = state.draft.cards[nextIdx].word;
+      } else {
+        state.editingIdx = -1;
+        state.editingOrigWord = '';
+      }
+      renderAll();
+    }
+
+    function stepPuzzle(delta) {
+      const idx = state.filteredPuzzles.findIndex((p) => p.file === state.selectedFile);
+      const next = idx + delta;
+      if (next >= 0 && next < state.filteredPuzzles.length) {
+        openPuzzle(state.filteredPuzzles[next].file);
+      }
+    }
+
+    // Event bindings
+    $('btnSidebarIndex').addEventListener('click', () => showIndexView());
+    $('btnIndex').addEventListener('click', () => showIndexView());
+
+    $('btnRefresh').addEventListener('click', () => {
+      if (isDirty() && !confirm('Discard unsaved changes and reload list?')) return;
+      fetchPuzzleList();
+    });
+
+    $('filterInput').addEventListener('input', () => {
+      renderSidebar();
+      if (state.view === 'index' && state.allPuzzles.length > 0) renderIndexTable();
+    });
+
+    $('puzzleList').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-file]');
+      if (!btn) return;
+      openPuzzle(btn.getAttribute('data-file'));
+    });
+
+    $('indexBody').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-open-file]');
+      if (!btn) return;
+      openPuzzle(btn.getAttribute('data-open-file'));
+    });
+
+    $('btnPrev').addEventListener('click', () => stepPuzzle(-1));
+    $('btnNext').addEventListener('click', () => stepPuzzle(1));
+
+    $('btnJson').addEventListener('click', () => {
+      state.showJson = !state.showJson;
+      renderAll();
+    });
+
+    $('btnRevert').addEventListener('click', () => {
+      if (!state.selectedFile) return;
+      openPuzzle(state.selectedFile, true);
+    });
+
+    $('btnSave').addEventListener('click', () => saveCurrent());
+
+    $('regexInput').addEventListener('input', () => {
+      const validation = validateDraft(state.draft);
+      renderRegexMeta(validation);
+      renderBoard(validation);
+    });
+
+    $('btnClearRegex').addEventListener('click', () => {
+      $('regexInput').value = '';
+      $('regexInput').focus();
+      const validation = validateDraft(state.draft);
+      renderRegexMeta(validation);
+      renderBoard(validation);
+    });
+
+    $('boardGrid').addEventListener('click', (e) => {
+      if (!state.draft) return;
+
+      const tBtn = e.target.closest('button[data-role-target]');
+      if (tBtn) {
+        const idx = Number(tBtn.getAttribute('data-role-target'));
+        state.draft.cards.forEach((c, i) => {
+          if (i === idx) c.role = 'target';
+          else if (c.role === 'target') c.role = 'none';
+        });
+        renderAll();
+        return;
+      }
+
+      const jBtn = e.target.closest('button[data-role-jammer]');
+      if (jBtn) {
+        const idx = Number(jBtn.getAttribute('data-role-jammer'));
+        const c = state.draft.cards[idx];
+        c.role = c.role === 'jammer' ? 'none' : 'jammer';
+        renderAll();
+        return;
+      }
+
+      const dBtn = e.target.closest('button[data-del-idx]');
+      if (dBtn && !dBtn.disabled) {
+        const idx = Number(dBtn.getAttribute('data-del-idx'));
+        state.draft.cards.splice(idx, 1);
+        if (state.editingIdx === idx) state.editingIdx = -1;
+        else if (state.editingIdx > idx) state.editingIdx--;
+        renderAll();
+        return;
+      }
+
+      const wordEl = e.target.closest('[data-word-idx]');
+      if (wordEl) {
+        startInlineEdit(Number(wordEl.getAttribute('data-word-idx')));
+      }
+    });
+
+    $('boardGrid').addEventListener('input', (e) => {
+      const inp = e.target.closest('input[data-edit-idx]');
+      if (!inp || !state.draft) return;
+      const idx = Number(inp.getAttribute('data-edit-idx'));
+      if (idx >= 0 && idx < state.draft.cards.length) {
+        state.draft.cards[idx].word = inp.value.trim().toUpperCase();
+        const validation = validateDraft(state.draft);
+        renderHeaderAndSaveState(validation);
+        renderRegexMeta(validation);
+        renderSidebar();
+      }
+    });
+
+    $('boardGrid').addEventListener('keydown', (e) => {
+      const inp = e.target.closest('input[data-edit-idx]');
+      if (!inp || !state.draft) return;
+      const idx = Number(inp.getAttribute('data-edit-idx'));
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commitInlineEdit(idx, inp.value, -1);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        state.draft.cards[idx].word = state.editingOrigWord;
+        state.editingIdx = -1;
+        state.editingOrigWord = '';
+        renderAll();
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        const next = idx + (e.shiftKey ? -1 : 1);
+        const bounded = next >= 0 && next < state.draft.cards.length ? next : -1;
+        commitInlineEdit(idx, inp.value, bounded);
+      }
+    });
+
+    $('boardGrid').addEventListener('focusout', (e) => {
+      const inp = e.target.closest('input[data-edit-idx]');
+      if (!inp || !state.draft) return;
+      const idx = Number(inp.getAttribute('data-edit-idx'));
+      const val = inp.value;
+      setTimeout(() => {
+        if (state.draft && state.editingIdx === idx) {
+          commitInlineEdit(idx, val, -1);
+        }
+      }, 0);
+    });
+
+    $('addWordForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!state.draft) return;
+      const inp = $('addWordInput');
+      const w = inp.value.trim().toUpperCase();
+      if (!w) return;
+      state.draft.cards.push({ word: w, role: 'none' });
+      inp.value = '';
+      renderAll();
+      inp.focus();
+    });
+
+    $('btnSort').addEventListener('click', () => {
+      if (!state.draft) return;
+      state.editingIdx = -1;
+      state.draft.cards.sort((a, b) => a.word.localeCompare(b.word));
+      renderAll();
+    });
+
+    $('btnRandomRoles').addEventListener('click', () => {
+      if (!state.draft || state.draft.cards.length < 2) return;
+      const currentJammers = Math.max(1, state.draft.cards.filter((c) => c.role === 'jammer').length);
+      const jammerCount = Math.min(currentJammers, state.draft.cards.length - 1);
+      const indices = state.draft.cards.map((_, i) => i);
+      for (let i = indices.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [indices[i], indices[j]] = [indices[j], indices[i]];
+      }
+      state.draft.cards.forEach((c) => { c.role = 'none'; });
+      state.draft.cards[indices[0]].role = 'target';
+      for (let k = 1; k <= jammerCount; k++) {
+        state.draft.cards[indices[k]].role = 'jammer';
+      }
+      renderAll();
+    });
+
+    function bindMetaInput(elId, prop, isNum) {
+      $(elId).addEventListener('input', (e) => {
+        if (!state.draft) return;
+        state.draft[prop] = isNum ? parseInt(e.target.value, 10) : e.target.value;
+        const validation = validateDraft(state.draft);
+        renderHeaderAndSaveState(validation);
+        renderRegexMeta(validation);
+        renderSidebar();
+      });
+    }
+    bindMetaInput('fieldId', 'id', false);
+    bindMetaInput('fieldDate', 'date', false);
+    bindMetaInput('fieldTurns', 'maxTurns', true);
+    bindMetaInput('fieldRegexLen', 'maxRegexLen', true);
+    bindMetaInput('fieldLives', 'maxLives', true);
+
+    window.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        saveCurrent();
+      } else if (state.view === 'edit' && e.altKey && e.key === 'ArrowLeft') {
+        e.preventDefault();
+        stepPuzzle(-1);
+      } else if (state.view === 'edit' && e.altKey && e.key === 'ArrowRight') {
+        e.preventDefault();
+        stepPuzzle(1);
+      }
+    });
+
+    window.addEventListener('beforeunload', (e) => {
+      if (isDirty()) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+
+    fetchPuzzleList();
+  })();
+  </script>
+</body>
+</html>

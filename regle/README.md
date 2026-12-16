@@ -13,30 +13,36 @@ Hidden on a fresh 16-word board are **1 Target** and **1 Jammer** (or 2–3 in S
 
 ## Daily puzzle pipeline (Go + `Makefile`)
 
-Zero-runtime-dependency Go binaries (`regle-gen` embeds [`data/google-20k.txt`](data/google-20k.txt) and `regle-build` embeds [`template.html`](template.html) via `//go:embed`, so both work from any directory on your server):
+Single zero-runtime-dependency Go binary (`regle`) embedding [`data/google-20k.txt`](data/google-20k.txt), [`template.html`](template.html), and the editor UI via `//go:embed`, so it runs from any directory on your server:
 
 ```sh
 cd regle
-make install                  # installs regle-gen and regle-build to /usr/local/bin
+make install                  # installs regle to /usr/local/bin
 # or: make install PREFIX=~/.local
 ```
 
 1. **Generate one daily near-anagram puzzle JSON** (`5–7L` Common English, `K=7`, encrypted `secret`, auto-avoids word repeats across existing JSONs in the directory):
    ```sh
-   regle-gen -date 2026-12-16 -out puzzles/2026-12-16.json
+   regle generate -date 2026-12-16 -out ~/.local/share/regle/puzzles/2026-12-16.json
    ```
    Loop for a full year (~15s total):
    ```sh
    for i in $(seq 0 364); do
      d=$(date -d "2026-01-01 +$i days" +%F)
-     regle-gen -date "$d" -out "puzzles/$d.json"
+     regle generate -date "$d" -out ~/.local/share/regle/puzzles/"$d.json"
    done
    ```
-2. **Build a standalone HTML file** (no settings or theme switches, playable once per puzzle via `localStorage` + cookie fallback, atomic write — safe for cron):
+2. **Build a standalone HTML file** for public static hosting (no settings or theme switches, playable once per puzzle via `localStorage` + cookie fallback, atomic write — safe for cron):
    ```sh
-   regle-build -out /var/www/regle/index.html "puzzles/$(date +%F).json"
+   regle build -out /var/www/regle/index.html ~/.local/share/regle/puzzles/"$(date +%F).json"
    ```
-   Hand-crafted holiday puzzles (e.g. `2026-10-31.json`) can specify plaintext `"target"` and `"jammers"` — `regle-build` encrypts and strips them automatically when compiling.
+   Hand-crafted holiday puzzles (e.g. `2026-10-31.json`) can specify plaintext `"target"` and `"jammers"` — `regle build` encrypts and strips them automatically when compiling.
+3. **Browse, playtest, and edit stored puzzles locally** (internal use only; binds `127.0.0.1:8766` by default):
+   ```sh
+   regle serve                   # serves ~/.local/share/regle/puzzles (or $XDG_DATA_HOME/regle/puzzles)
+   # or: regle serve -dir /var/lib/regle/puzzles -addr 127.0.0.1:8766
+   ```
+   Serves a filterable index of all stored puzzle JSONs, a puzzle-styled inline editor (live regex tester, click-to-edit words, `T`/`J` role toggles, atomic save with re-encrypted `secret`), and live `/play/<file>` previews.
 
 ## Prototypes
 

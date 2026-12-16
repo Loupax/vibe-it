@@ -2,28 +2,24 @@ PREFIX  ?= /usr/local
 BINDIR  ?= $(PREFIX)/bin
 GO      ?= go
 LDFLAGS ?= -s -w
-BINS     = regle-gen regle-build
+BIN      = regle
 
 .PHONY: all build install uninstall test clean
 
 all: build
 
-build: $(addprefix bin/,$(BINS))
+build: bin/$(BIN)
 
-bin/%: FORCE
+bin/$(BIN): FORCE
 	@mkdir -p bin
-	$(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $@ ./cmd/$*
+	$(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $@ ./cmd/$(BIN)
 
 install: build
 	install -d "$(DESTDIR)$(BINDIR)"
-	for b in $(BINS); do \
-		install -m 755 "bin/$$b" "$(DESTDIR)$(BINDIR)/$$b"; \
-	done
+	install -m 755 "bin/$(BIN)" "$(DESTDIR)$(BINDIR)/$(BIN)"
 
 uninstall:
-	for b in $(BINS); do \
-		rm -f "$(DESTDIR)$(BINDIR)/$$b"; \
-	done
+	rm -f "$(DESTDIR)$(BINDIR)/$(BIN)"
 
 test:
 	$(GO) test -v ./...

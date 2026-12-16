@@ -351,9 +351,9 @@ func generateBoard(words []string, k, boardSize, cooldown int, hist historyState
 	// Pass 2: Seeded expansion from least-used words so the full vocabulary gets tapped evenly
 	type scoredWM struct {
 		wm
-		cnt  int
-		gap  int
-		tie  float64
+		cnt int
+		gap int
+		tie float64
 	}
 	fresh := make([]scoredWM, len(eligible))
 	for i, item := range eligible {
@@ -565,28 +565,39 @@ func newRNG(seed int64, hasSeed bool) (*rand.Rand, error) {
 	return rand.New(rand.NewPCG(binary.LittleEndian.Uint64(b[:8]), binary.LittleEndian.Uint64(b[8:]))), nil
 }
 
-func main() {
-	dateFlag := flag.String("date", time.Now().Format("2006-01-02"), "puzzle date / default ID (YYYY-MM-DD)")
-	idFlag := flag.String("id", "", "optional puzzle ID (defaults to -date)")
-	outFlag := flag.String("out", "", "output JSON file path (writes to stdout if omitted)")
-	historyDirFlag := flag.String("history-dir", "", "directory of existing puzzle JSONs to avoid word reuse (default: dirname of -out)")
-	boardSizeFlag := flag.Int("board-size", 16, "words per puzzle")
-	kFlag := flag.Int("k", 7, "alphabet size per board")
-	minLenFlag := flag.Int("min-len", 5, "minimum word length")
-	maxLenFlag := flag.Int("max-len", 7, "maximum word length")
-	allowPluralsFlag := flag.Bool("allow-plurals", false, "allow trivial -S plural pairs")
-	jammersFlag := flag.Int("jammers", 1, "number of hidden jammers")
-	maxTurnsFlag := flag.Int("max-turns", 7, "max turns")
-	maxRegexFlag := flag.Int("max-regex", 12, "max regex length")
-	livesFlag := flag.Int("lives", 1, "direct click hearts")
-	cooldownFlag := flag.Int("cooldown", 30, "minimum days before reusing a word")
-	seedFlag := flag.Int64("seed", 0, "optional deterministic PRNG seed")
-	sysDictFlag := flag.String("sys-dict", "", "path to system words dictionary (default: /usr/share/dict/words)")
-	freqListFlag := flag.String("freq-list", "", "path to frequency wordlist (default: embedded google-20k.txt)")
-	flag.Parse()
+func runGenerate(args []string) int {
+	fs := flag.NewFlagSet("generate", flag.ContinueOnError)
+	dateFlag := fs.String("date", time.Now().Format("2006-01-02"), "puzzle date / default ID (YYYY-MM-DD)")
+	idFlag := fs.String("id", "", "optional puzzle ID (defaults to -date)")
+	outFlag := fs.String("out", "", "output JSON file path (writes to stdout if omitted)")
+	historyDirFlag := fs.String("history-dir", "", "directory of existing puzzle JSONs to avoid word reuse (default: dirname of -out)")
+	boardSizeFlag := fs.Int("board-size", 16, "words per puzzle")
+	kFlag := fs.Int("k", 7, "alphabet size per board")
+	minLenFlag := fs.Int("min-len", 5, "minimum word length")
+	maxLenFlag := fs.Int("max-len", 7, "maximum word length")
+	allowPluralsFlag := fs.Bool("allow-plurals", false, "allow trivial -S plural pairs")
+	jammersFlag := fs.Int("jammers", 1, "number of hidden jammers")
+	maxTurnsFlag := fs.Int("max-turns", 7, "max turns")
+	maxRegexFlag := fs.Int("max-regex", 12, "max regex length")
+	livesFlag := fs.Int("lives", 1, "direct click hearts")
+	cooldownFlag := fs.Int("cooldown", 30, "minimum days before reusing a word")
+	seedFlag := fs.Int64("seed", 0, "optional deterministic PRNG seed")
+	sysDictFlag := fs.String("sys-dict", "", "path to system words dictionary (default: /usr/share/dict/words)")
+	freqListFlag := fs.String("freq-list", "", "path to frequency wordlist (default: embedded google-20k.txt)")
+	fs.Usage = func() {
+		fmt.Fprintf(os.Stderr, "usage: regle generate [flags]\n")
+		fs.PrintDefaults()
+	}
+
+	if err := fs.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
+		return 2
+	}
 
 	hasSeed := false
-	flag.Visit(func(f *flag.Flag) {
+	fs.Visit(func(f *flag.Flag) {
 		if f.Name == "seed" {
 			hasSeed = true
 		}
@@ -594,7 +605,7 @@ func main() {
 
 	if *jammersFlag < 1 || *jammersFlag >= *boardSizeFlag {
 		fmt.Fprintf(os.Stderr, "error: -jammers must be between 1 and board-size - 1\n")
-		os.Exit(2)
+		return 2
 	}
 
 	puzzleID := *idFlag
@@ -603,26 +614,26 @@ func main() {
 	}
 	historyDir := *historyDirFlag
 	if historyDir == "" && *outFlag != "" {
-		historyDir = filepath.Dir(*outFlag)
+		historyDir = filepath.Dir(expandHome(*outFlag))
 	}
 
 	rng, err := newRNG(*seedFlag, hasSeed)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: init rng: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 
 	words, err := loadDictionary(*sysDictFlag, *freqListFlag, *minLenFlag, *maxLenFlag, *allowPluralsFlag)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
-	hist := loadHistory(historyDir, puzzleID)
+	hist := loadHistory(expandHome(historyDir), puzzleID)
 
 	_, board, err := generateBoard(words, *kFlag, *boardSizeFlag, *cooldownFlag, hist, rng)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 
 	picked := slices.Clone(board)
@@ -634,7 +645,7 @@ func main() {
 	secret, err := puzzle.EncryptSecret(puzzleID, target, jammers, nil)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: encrypt secret: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 
 	p := puzzle.Puzzle{
@@ -651,16 +662,18 @@ func main() {
 	payload, err := json.MarshalIndent(p, "", "  ")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: marshal json: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 	payload = append(payload, '\n')
 
 	if *outFlag != "" {
-		if err := puzzle.WriteFileAtomic(*outFlag, payload, 0o644); err != nil {
-			fmt.Fprintf(os.Stderr, "error: write %s: %v\n", *outFlag, err)
-			os.Exit(1)
+		outPath := expandHome(*outFlag)
+		if err := puzzle.WriteFileAtomic(outPath, payload, 0o644); err != nil {
+			fmt.Fprintf(os.Stderr, "error: write %s: %v\n", outPath, err)
+			return 1
 		}
 	} else {
 		_, _ = os.Stdout.Write(payload)
 	}
+	return 0
 }

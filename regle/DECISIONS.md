@@ -98,13 +98,32 @@ my server just for that. Add a make file so that make install builds/installs
 all of them."
 
 - Replaced the Python tools under `tools/` with a zero-dependency Go module
-  ([`go.mod`](go.mod)): [`cmd/regle-gen`](cmd/regle-gen/main.go),
-  [`cmd/regle-build`](cmd/regle-build/main.go), and shared
-  [`internal/puzzle`](internal/puzzle/).
+  ([`go.mod`](go.mod)) and shared [`internal/puzzle`](internal/puzzle/).
 - Embedded [`template.html`](template.html) and
   [`data/google-20k.txt`](data/google-20k.txt) via `//go:embed`
-  ([`assets.go`](assets.go)) so installed binaries run from any working
+  ([`assets.go`](assets.go)) so the installed binary runs from any working
   directory without external asset paths (flags `-template` and `-freq-list`
   still allow overrides).
 - Added [`Makefile`](Makefile) with `build`, `install` (`PREFIX`/`BINDIR`/
   `DESTDIR`), `uninstall`, `test`, and `clean`.
+
+## 2026-12-16: unify CLI into single `regle` binary with internal `regle serve`
+
+User: "A web-server backed frontend that allows to navigate the puzzles stored
+in ~/.local/share/regle/puzzles and allows for editing an existing JSON, but
+from a UI that looks similar to the puzzle" and "actually keep everything
+behind a single binary. regle generate, regle build and regle serve. regle
+serve should serve an index of all puzzles, along with their editors. regle
+server is for internal usage, on the internet we are going to just serve html
+files as already discussed"
+
+- Consolidated `regle-gen`, `regle-build`, and the new server into a single
+  binary [`cmd/regle`](cmd/regle/main.go) with subcommands `generate`, `build`,
+  and `serve`.
+- `regle serve` defaults to `$XDG_DATA_HOME/regle/puzzles` (falling back to
+  `~/.local/share/regle/puzzles`) on `127.0.0.1:8766`, serving a filterable
+  index of all stored puzzles, a puzzle-styled inline editor (live regex test
+  bar, 4×4 word grid, `T`/`J` role toggles, atomic save with re-encrypted
+  `secret`), and live `/play/<file>` previews compiled from
+  [`template.html`](template.html).
+
