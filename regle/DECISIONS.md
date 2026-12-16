@@ -127,3 +127,24 @@ files as already discussed"
   `secret`), and live `/play/<file>` previews compiled from
   [`template.html`](template.html).
 
+## 2026-12-16: Signal Intercept dark-purple visual style and Ink Slash elimination
+
+User: "I want the stiking through of the images to be impactful. I'm thinking an
+punchy animation that quickly changes their color and then crosses them out with
+an animated line", "I like the ink slash the most. also let's go with a dark
+purple theme", "Put the title in the middle with a not-serrifed font. put the
+date under the bottom right side of the title in a small discreet font", "ah
+also go with the Signal Intercept design", and "Remove the numbers from the word
+buttons".
+
+- Styled [`template.html`](template.html) and
+  [`cmd/regle/editor.html`](cmd/regle/editor.html) with the Signal Intercept
+  dark-purple theme (subtle violet scanlines, centered large uppercase
+  sans-serif `REGLE JAM` title with discreet bottom-right date, phosphor regex
+  bar, corner-ticked word cards without numeric indices).
+- Added the staggered **Ink Slash** CSS elimination animation (`26ms` per newly
+  eliminated word, rose-crimson flash + left-to-right animated `.strike-bar`
+  settling into dashed muted cards, with `prefers-reduced-motion` support and
+  no replay on reload).
+
+

@@ -6,20 +6,21 @@
   <title>Regle Jam — Puzzle Index &amp; Editor</title>
   <style>
     :root {
-      --bg: #f6f4ef;
-      --card: #ffffff;
-      --surface: #eeebe3;
-      --fg: #181715;
-      --muted: #6b665c;
-      --placeholder: #9a9488;
-      --border: #ded9ce;
-      --border-strong: #c8c1b2;
-      --primary: #1d4ed8;
-      --primary-fg: #ffffff;
-      --success: #15803d;
-      --warning: #b45309;
-      --error: #b91c1c;
-      --shadow: 0 1px 2px rgba(24, 23, 21, 0.05);
+      color-scheme: dark;
+      --bg: #0b0615;
+      --card: rgba(21, 14, 40, 0.92);
+      --surface: #0e081c;
+      --fg: #f0e7ff;
+      --muted: #8f7ab8;
+      --placeholder: #64518c;
+      --border: #392666;
+      --border-strong: #563a96;
+      --primary: #c882ff;
+      --primary-fg: #0b0615;
+      --success: #34d399;
+      --warning: #fbbf24;
+      --error: #ff4d79;
+      --shadow: 0 0 18px rgba(168, 85, 247, 0.1);
       --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
     }
@@ -27,7 +28,16 @@
     *, *::before, *::after { box-sizing: border-box; }
     html, body { margin: 0; padding: 0; height: 100%; }
     body {
-      background: var(--bg);
+      background:
+        repeating-linear-gradient(
+          0deg,
+          rgba(200, 130, 255, 0.032) 0px,
+          rgba(200, 130, 255, 0.032) 1px,
+          transparent 1px,
+          transparent 3px
+        ),
+        radial-gradient(95% 85% at 50% 0%, #1f113d 0%, #0b0615 72%);
+      background-attachment: fixed;
       color: var(--fg);
       font-family: var(--font-sans);
       -webkit-font-smoothing: antialiased;
@@ -190,7 +200,7 @@
       justify-content: space-between;
       gap: 10px;
       padding-bottom: 12px;
-      border-bottom: 1px solid var(--border);
+      border-bottom: 1px dashed #3d286b;
     }
     .brand {
       display: flex;
@@ -200,14 +210,17 @@
     }
     .brand h1 {
       margin: 0;
-      font-size: 1.15rem;
-      font-weight: 700;
-      letter-spacing: -0.02em;
+      font-size: 1.3rem;
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--primary);
+      text-shadow: 0 0 16px rgba(200, 130, 255, 0.42);
       white-space: nowrap;
     }
     .brand-file {
       font-family: var(--font-mono);
-      font-size: 0.76rem;
+      font-size: 0.74rem;
       color: var(--muted);
       overflow: hidden;
       text-overflow: ellipsis;
@@ -226,18 +239,23 @@
       align-items: center;
       justify-content: center;
       gap: 4px;
-      font-size: 0.75rem;
-      font-weight: 500;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 600;
       padding: 5px 10px;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      background: var(--card);
-      color: var(--fg);
+      border-radius: 3px;
+      border: 1px solid #472f7a;
+      background: rgba(200, 130, 255, 0.06);
+      color: #dfc2ff;
       cursor: pointer;
-      transition: border-color 0.14s, opacity 0.14s, background 0.14s;
+      transition: border-color 0.14s, opacity 0.14s, background 0.14s, color 0.14s;
       white-space: nowrap;
     }
-    .btn:hover:not(:disabled) { border-color: var(--primary); }
+    .btn:hover:not(:disabled) {
+      border-color: var(--primary);
+      background: rgba(200, 130, 255, 0.15);
+      color: var(--fg);
+    }
     .btn:disabled { opacity: 0.4; cursor: not-allowed; }
     .btn-primary {
       background: var(--primary);
@@ -397,7 +415,8 @@
     }
 
     .word-card {
-      border-radius: 9px;
+      position: relative;
+      border-radius: 4px;
       border: 1px solid var(--border);
       background: var(--card);
       padding: 9px 10px 8px;
@@ -408,22 +427,33 @@
       box-shadow: var(--shadow);
       min-width: 0;
     }
+    .word-card::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 6px;
+      height: 6px;
+      border-top: 1.5px solid #6b46b8;
+      border-left: 1.5px solid #6b46b8;
+      pointer-events: none;
+    }
     .word-card:hover { border-color: var(--border-strong); }
     .word-card.role-target {
-      background: color-mix(in srgb, var(--success) 10%, var(--card));
-      border-color: color-mix(in srgb, var(--success) 50%, transparent);
+      background: rgba(52, 211, 153, 0.11);
+      border-color: rgba(52, 211, 153, 0.55);
     }
     .word-card.role-jammer {
-      background: color-mix(in srgb, var(--error) 9%, var(--card));
-      border-color: color-mix(in srgb, var(--error) 48%, transparent);
+      background: rgba(255, 77, 121, 0.11);
+      border-color: rgba(255, 77, 121, 0.55);
     }
     .word-card.preview-match {
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 34%, transparent);
-      border-color: color-mix(in srgb, var(--primary) 60%, transparent);
+      box-shadow: inset 0 0 12px rgba(200, 130, 255, 0.22), 0 0 0 1px rgba(200, 130, 255, 0.45);
+      border-color: var(--primary);
     }
     .word-card.card-invalid {
       border-color: var(--error);
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--error) 24%, transparent);
+      box-shadow: 0 0 0 2px rgba(255, 77, 121, 0.28);
     }
 
     .word-slot {
@@ -437,16 +467,16 @@
       font-family: var(--font-mono);
       font-size: 0.86rem;
       font-weight: 700;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.08em;
       color: var(--fg);
       cursor: text;
       padding: 1px 2px;
-      border-radius: 4px;
+      border-radius: 3px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .word-display:hover { background: color-mix(in srgb, var(--fg) 5%, transparent); }
+    .word-display:hover { background: rgba(200, 130, 255, 0.1); }
     .word-display.is-empty {
       color: var(--placeholder);
       font-weight: 500;
@@ -460,21 +490,21 @@
       width: 100%;
       min-width: 0;
       border: 1px solid var(--primary);
-      border-radius: 4px;
-      background: var(--card);
+      border-radius: 3px;
+      background: var(--surface);
       padding: 1px 4px;
       font-family: var(--font-mono);
       font-size: 0.86rem;
       font-weight: 700;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.08em;
       text-transform: uppercase;
       color: var(--fg);
       outline: none;
     }
 
     .mark-match {
-      background: color-mix(in srgb, var(--primary) 24%, transparent);
-      color: var(--fg);
+      background: rgba(200, 130, 255, 0.32);
+      color: #ffffff;
       border-radius: 2px;
       padding: 0 1px;
     }
@@ -491,7 +521,7 @@
       font-size: 0.65rem;
       font-weight: 700;
       padding: 2px 6px;
-      border-radius: 4px;
+      border-radius: 3px;
       border: 1px solid var(--border);
       background: var(--surface);
       color: var(--muted);
@@ -503,12 +533,12 @@
     .role-btn.active-target {
       background: var(--success);
       border-color: var(--success);
-      color: #ffffff;
+      color: var(--primary-fg);
     }
     .role-btn.active-jammer {
       background: var(--error);
       border-color: var(--error);
-      color: #ffffff;
+      color: var(--primary-fg);
     }
     .del-btn {
       border: 0;
