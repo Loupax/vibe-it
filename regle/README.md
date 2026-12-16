@@ -46,26 +46,19 @@ make install                  # installs regle to ~/.local/bin
 
 ## Deployment (`deploy/`)
 
-Two standalone scripts support both **user-level** (no root) and **system-wide** (`root`/`sudo`) setups, and can run locally on the server or remotely from your machine via `--ssh user@host`:
-
-- **[`deploy/setup-nginx.sh`](deploy/setup-nginx.sh)** — configures nginx to serve the daily `index.html` with `Cache-Control: no-cache, must-revalidate` (either a system site under `/etc/nginx/{sites-available,conf.d}` or a self-contained user-level nginx + `systemd --user` service on an unprivileged port).
-- **[`deploy/setup-timer.sh`](deploy/setup-timer.sh)** — installs a systemd `.service` + `.timer` (`regle-daily`) that locates today's `<puzzles-dir>/**/YYYY-MM-DD.json` and atomically builds `<web-root>/index.html` via `regle build` every day after midnight (`Persistent=true`).
+One static `index.html`, served by the system nginx, rebuilt daily at 00:00 Europe/Berlin by a `systemd --user` timer. Needs `regle` in `~/.local/bin`, puzzles in `~/.local/share/regle/puzzles`, and `loginctl enable-linger $USER`.
 
 ```sh
-# Example 1: System nginx (port 80) + user-owned web root + user timer (run from laptop over SSH)
-./deploy/setup-nginx.sh --ssh admin@myserver --scope system --server-name regle.example.com --owner regle
-./deploy/setup-timer.sh --ssh regle@myserver --scope user --web-root /var/www/regle
+# 1. root, once: web root owned by you + nginx vhost + reload
+sudo deploy/install-nginx.sh
 
-# Example 2: Fully unprivileged user setup (no root; user nginx on port 8080 + user timer)
-./deploy/setup-nginx.sh --ssh regle@myserver --scope user --port 8080
-./deploy/setup-timer.sh --ssh regle@myserver --scope user
-
-# Example 3: Fully system-wide root setup (reading /home/regle/.local/share/regle/puzzles)
-./deploy/setup-nginx.sh --ssh root@myserver --scope system --server-name regle.example.com
-./deploy/setup-timer.sh --ssh root@myserver --scope system --user regle
+# 2. as your user: install + enable the timer and build today's page now
+deploy/install.sh
 ```
 
-Both scripts accept `--dry-run` to preview generated configs and systemd units without touching the host.
+Files: [`regle.nginx.conf`](deploy/regle.nginx.conf), [`regle-daily.service`](deploy/regle-daily.service) (runs `regle build`, atomic write), [`regle-daily.timer`](deploy/regle-daily.timer) (`Persistent=true`, so a missed midnight runs at next boot). Edit the paths in those files if yours differ.
+
+Optional Cloudflare purge after each build: put `CF_ZONE_ID` and `CF_API_TOKEN_PURGE` (Zone > Cache Purge) in `~/.config/regle/cloudflare.env` (mode 600). Without it the purge step is skipped.
 
 ## Prototypes
 

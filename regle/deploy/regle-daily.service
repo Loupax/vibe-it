@@ -1,0 +1,12 @@
+[Unit]
+Description=Build today's Regle index.html and purge the Cloudflare cache
+
+[Service]
+Type=oneshot
+Environment=TZ=Europe/Berlin
+# Optional: CF_ZONE_ID and CF_API_TOKEN_PURGE (token needs Zone > Cache Purge).
+EnvironmentFile=-%h/.config/regle/cloudflare.env
+ExecStart=/bin/sh -c 'exec %h/.local/bin/regle build -out /srv/http/regle/index.html %h/.local/share/regle/puzzles/$(date +%%F).json'
+# Skipped when the env file is absent. Token goes via stdin so it never shows in ps.
+# ($$ is systemd's escape for a literal $.)
+ExecStartPost=/bin/sh -c '[ -n "$$CF_API_TOKEN_PURGE" ] || { echo "no CF_API_TOKEN_PURGE, skipping purge"; exit 0; }; printf "Authorization: Bearer %%s" "$$CF_API_TOKEN_PURGE" | curl -fsS -H @- -H "Content-Type: application/json" -X POST "https://api.cloudflare.com/client/v4/zones/$$CF_ZONE_ID/purge_cache" -d "{\\"files\\":[\\"https://regle.loupax.com/\\",\\"https://regle.loupax.com/index.html\\"]}"'
