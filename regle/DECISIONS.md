@@ -66,3 +66,45 @@ polished version start with a random grid of words every time."
 - Kept only two card states during play (bold vs. striked through) plus the
   exact live jam-risk `%` under the regex input.
 - Default direct-click rule set to `1` heart (sudden death).
+
+## 2026-12-16: near-anagram daily JSON generator + minimal standalone template
+
+After benchmarking 365-day & 730-day sustainability (`Common English 5–7L ·
+K=7` with `--no-plurals` sustains 2+ years with 0 30-day cooldown violations
+and >5-month median repeat gaps), user: "Create a script that generates a
+single json file, we can run it in a loop for every day of the year. Create a
+template that contains the core gameplay. No settings or darkmode switches.
+Only what's needed to play, the design and color scheme is on us. The puzzle
+should only be playable once (keep state in local storage or cookie) and the
+secret words (jammers, target) should be encrypted."
+
+- [`tools/gen_puzzle.py`](tools/gen_puzzle.py) generates one near-anagram
+  puzzle JSON at a time, automatically scanning existing `*.json` files in the
+  target folder to enforce the 30-day word cooldown and avoid board overlap.
+- [`template.html`](template.html) strips out all settings, theme switches,
+  and generators, using a fixed warm paper-and-ink palette and persisting
+  single-play progress per puzzle ID in `localStorage` with cookie fallback.
+- [`tools/build_puzzle.py`](tools/build_puzzle.py) compiles a JSON +
+  [`template.html`](template.html) atomically into a standalone HTML file
+  (and auto-encrypts hand-crafted plaintext holiday JSONs on build).
+- [`tools/puzzle_crypto.py`](tools/puzzle_crypto.py) uses a pure-stdlib
+  synchronous stream cipher with a per-puzzle 8-byte nonce so decryption works
+  identically on `file://`, `http://`, and `https://` without WebCrypto.
+
+## 2026-12-16: rewrite daily tools in Go with Makefile
+
+User: "can you do the scripts in go? I don't want having to install python on
+my server just for that. Add a make file so that make install builds/installs
+all of them."
+
+- Replaced the Python tools under `tools/` with a zero-dependency Go module
+  ([`go.mod`](go.mod)): [`cmd/regle-gen`](cmd/regle-gen/main.go),
+  [`cmd/regle-build`](cmd/regle-build/main.go), and shared
+  [`internal/puzzle`](internal/puzzle/).
+- Embedded [`template.html`](template.html) and
+  [`data/google-20k.txt`](data/google-20k.txt) via `//go:embed`
+  ([`assets.go`](assets.go)) so installed binaries run from any working
+  directory without external asset paths (flags `-template` and `-freq-list`
+  still allow overrides).
+- Added [`Makefile`](Makefile) with `build`, `install` (`PREFIX`/`BINDIR`/
+  `DESTDIR`), `uninstall`, `test`, and `clean`.
