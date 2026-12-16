@@ -485,7 +485,7 @@
     const STORAGE_STATS = 'regle_jam_daily_stats_v1';
     const STORAGE_PLAY_PREFIX = 'regle_jam_play_v1_';
 
-    // Pure-JS synchronous stream cipher (matches regle/tools/puzzle_crypto.py bit-for-bit)
+    // Pure-JS synchronous stream cipher (matches regle/internal/puzzle/crypto.go bit-for-bit)
     function fnv1a32(bytes) {
       let h = 0x811c9dc5;
       for (let i = 0; i < bytes.length; i++) {

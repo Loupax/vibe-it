@@ -90,3 +90,21 @@ secret words (jammers, target) should be encrypted."
 - [`tools/puzzle_crypto.py`](tools/puzzle_crypto.py) uses a pure-stdlib
   synchronous stream cipher with a per-puzzle 8-byte nonce so decryption works
   identically on `file://`, `http://`, and `https://` without WebCrypto.
+
+## 2026-12-16: rewrite daily tools in Go with Makefile
+
+User: "can you do the scripts in go? I don't want having to install python on
+my server just for that. Add a make file so that make install builds/installs
+all of them."
+
+- Replaced the Python tools under `tools/` with a zero-dependency Go module
+  ([`go.mod`](go.mod)): [`cmd/regle-gen`](cmd/regle-gen/main.go),
+  [`cmd/regle-build`](cmd/regle-build/main.go), and shared
+  [`internal/puzzle`](internal/puzzle/).
+- Embedded [`template.html`](template.html) and
+  [`data/google-20k.txt`](data/google-20k.txt) via `//go:embed`
+  ([`assets.go`](assets.go)) so installed binaries run from any working
+  directory without external asset paths (flags `-template` and `-freq-list`
+  still allow overrides).
+- Added [`Makefile`](Makefile) with `build`, `install` (`PREFIX`/`BINDIR`/
+  `DESTDIR`), `uninstall`, `test`, and `clean`.
