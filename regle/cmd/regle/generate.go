@@ -578,7 +578,7 @@ func runGenerate(args []string) int {
 	allowPluralsFlag := fs.Bool("allow-plurals", false, "allow trivial -S plural pairs")
 	jammersFlag := fs.Int("jammers", 1, "number of hidden jammers")
 	maxTurnsFlag := fs.Int("max-turns", 7, "max turns")
-	maxRegexFlag := fs.Int("max-regex", 12, "max regex length")
+	maxRegexFlag := fs.Int("max-regex", 16, "max regex length")
 	livesFlag := fs.Int("lives", 1, "direct click hearts")
 	cooldownFlag := fs.Int("cooldown", 30, "minimum days before reusing a word")
 	seedFlag := fs.Int64("seed", 0, "optional deterministic PRNG seed")

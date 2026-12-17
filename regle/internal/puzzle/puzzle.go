@@ -140,7 +140,7 @@ func Prepare(raw RawPuzzle) (Puzzle, error) {
 		Words:       words,
 		JammerCount: jammerCount,
 		MaxTurns:    intOr(raw.MaxTurns, 7),
-		MaxRegexLen: intOr(raw.MaxRegexLen, 12),
+		MaxRegexLen: intOr(raw.MaxRegexLen, 16),
 		MaxLives:    intOr(raw.MaxLives, 1),
 		Secret:      secretB64,
 	}, nil

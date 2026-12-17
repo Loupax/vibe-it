@@ -185,6 +185,19 @@ given to the player but requiring more engagement."
 - Crossing-out is now strictly 1-to-1 with clean probe results (`MATCH ✓`
   strikes non-matches, `MISS ✗` strikes matches, `JAMMED` strikes nothing).
 
+## 2026-12-17: bump default regex length cap from 12 to 16
 
+After reviewing the ceiling (blocking 3–4+ word literal enumeration on Turns
+2–7), mathematical unsolvability proofs for low caps, and what 12 vs 16 allows
+on 5–7 letter near-anagram boards, user: "Let's bump it to 16 for now. I'll
+play around and decide. Put your findings in an artifact in the repo so we can
+reference it in the future".
 
-
+- Bumped the default `maxRegexLen` from `12` to `16` across
+  [`cmd/regle/generate.go`](cmd/regle/generate.go),
+  [`internal/puzzle/puzzle.go`](internal/puzzle/puzzle.go),
+  [`cmd/regle/serve.go`](cmd/regle/serve.go),
+  [`cmd/regle/editor.html`](cmd/regle/editor.html),
+  [`template.html`](template.html), and [`index.html`](index.html).
+- Documented the full design rationale, solvability proofs, and 12 vs 16
+  comparison in [`REGEX_LIMIT.md`](REGEX_LIMIT.md).

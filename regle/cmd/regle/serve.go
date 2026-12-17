@@ -196,7 +196,7 @@ func loadEditable(dir, name string) (editablePuzzle, int, error) {
 		Target:       target,
 		Jammers:      jammers,
 		MaxTurns:     intOrDefault(raw.MaxTurns, 7),
-		MaxRegexLen:  intOrDefault(raw.MaxRegexLen, 12),
+		MaxRegexLen:  intOrDefault(raw.MaxRegexLen, 16),
 		MaxLives:     intOrDefault(raw.MaxLives, 1),
 		WasPlaintext: wasPlaintext,
 		RawJSON:      strings.TrimSpace(string(rawBytes)),
@@ -228,7 +228,7 @@ func summarizeFile(dir, name string) puzzleSummary {
 	sum.Date = date
 	sum.WordCount = len(raw.Words)
 	sum.MaxTurns = intOrDefault(raw.MaxTurns, 7)
-	sum.MaxRegexLen = intOrDefault(raw.MaxRegexLen, 12)
+	sum.MaxRegexLen = intOrDefault(raw.MaxRegexLen, 16)
 	sum.MaxLives = intOrDefault(raw.MaxLives, 1)
 	sum.Encrypted = raw.Secret != "" && raw.Target == "" && len(raw.Jammers) == 0
 

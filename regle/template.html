@@ -565,7 +565,7 @@
             autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
             placeholder="write a regex to probe the board..." />
           <span class="regex-flags">/giu</span>
-          <span id="charCount" class="char-count">0/12</span>
+          <span id="charCount" class="char-count">0/16</span>
         </div>
         <button id="btnSubmit" type="submit" class="btn btn-primary" style="padding: 8px 16px;">Probe</button>
       </form>
@@ -742,7 +742,7 @@
       board: [...PUZZLE.words].sort(),
       jammerCount: PUZZLE.jammerCount || JAMMERS.length,
       maxTurns: PUZZLE.maxTurns ?? 7,
-      maxRegexLen: PUZZLE.maxRegexLen ?? 12,
+      maxRegexLen: PUZZLE.maxRegexLen ?? 16,
       maxLives: PUZZLE.maxLives ?? 1,
       livesLeft: PUZZLE.maxLives ?? 1,
       targetCands: new Set(PUZZLE.words),

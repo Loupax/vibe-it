@@ -665,8 +665,8 @@
           <select id="optMaxRegex">
             <option value="8">8 chars</option>
             <option value="10">10 chars</option>
-            <option value="12" selected>12 chars</option>
-            <option value="16">16 chars</option>
+            <option value="12">12 chars</option>
+            <option value="16" selected>16 chars</option>
             <option value="0">Unlimited</option>
           </select>
         </div>
@@ -734,7 +734,7 @@
             autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
             placeholder="write a regex to probe the board..." />
           <span class="regex-flags">/giu</span>
-          <span id="charCount" class="char-count">0/12</span>
+          <span id="charCount" class="char-count">0/16</span>
         </div>
         <button id="btnSubmit" type="submit" class="btn btn-primary" style="padding: 8px 16px;">Probe</button>
       </form>
@@ -999,7 +999,7 @@
       targetCands: new Set(),
       jamCount: 0,
       maxTurns: 7,
-      maxRegexLen: 12,
+      maxRegexLen: 16,
       maxLives: 1,
       livesLeft: 1,
       livePreview: true,
