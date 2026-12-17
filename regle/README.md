@@ -4,12 +4,12 @@
 
 ## How to play
 
-Hidden on a fresh 16-word board are **1 Target** and **1 Jammer** (or 2–3 in Settings). Write a JavaScript regex (`/pattern/giu`) to isolate the Target before running out of turns.
+Hidden on a fresh 16-word board are **1 Target** and **4 Jammers** (1–4 in Settings). Write a JavaScript regex (`/pattern/giu`) to isolate the Target before running out of turns.
 
 - **Clean probe (misses all Jammers):** Reports whether the Target matched (`MATCH ✓` / `MISS ✗`) and strikes through eliminated words.
 - **Jammed probe (hits a Jammer):** Burns the turn with no Target clue — the board shows how many Jammers are hidden and how many words your regex touches before submitting, leaving all Jammer deduction to the player.
 - **Direct click:** Click any bold word (or type its full word) to guess it directly — instant win if right, costs **1 ♥** if wrong (default: 1 heart, configurable in Settings).
-- **Random board every load:** Starts on a new board every time; `Settings` lets you adjust Jammers (`1–3`), clue mode (`Yes/No` or `0–N`), board size (`12–24`), board style, turn/regex caps, direct-click lives, and presets.
+- **Random board every load:** Starts on a new board every time; `Settings` lets you adjust Jammers (`1–4`), clue mode (`Yes/No` or `0–N`), board size (`12–24`), board style, turn/regex caps, direct-click lives, and presets.
 
 ## Daily puzzle pipeline (Go + `Makefile`)
 

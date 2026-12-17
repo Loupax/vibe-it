@@ -201,3 +201,18 @@ reference it in the future".
   [`template.html`](template.html), and [`index.html`](index.html).
 - Documented the full design rationale, solvability proofs, and 12 vs 16
   comparison in [`REGEX_LIMIT.md`](REGEX_LIMIT.md).
+
+## 2026-12-17: bump default Jammers to 4 and trim jammed notice
+
+After playtesting the 4-Jammer demo, user: "it feels better. let's leave it
+like this for a bit. One small change, on this error `Jammed — /ss/ hit a
+Jammer (no Target clue).` removed the (no Target clue) part".
+
+- Bumped default `-jammers` from `1` to `4` in
+  [`cmd/regle/generate.go`](cmd/regle/generate.go) and added/selected `4
+  jammers` by default in [`index.html`](index.html) (topping up preset boards
+  when fewer hardcoded jammers are listed).
+- Shortened the jammed probe message to `Jammed — /pattern/ hit a Jammer.` in
+  [`template.html`](template.html) and [`index.html`](index.html) (and
+  `Probe would be JAMMED.` in [`cmd/regle/editor.html`](cmd/regle/editor.html)).
+

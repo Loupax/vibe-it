@@ -620,9 +620,10 @@
         <div class="field">
           <label for="optJammerCount">Jammers</label>
           <select id="optJammerCount">
-            <option value="1" selected>1 jammer</option>
+            <option value="1">1 jammer</option>
             <option value="2">2 jammers</option>
             <option value="3">3 jammers</option>
+            <option value="4" selected>4 jammers</option>
           </select>
         </div>
         <div class="field">
@@ -990,7 +991,7 @@
 
     const state = {
       mode: 'binary', // 'binary' | 'count'
-      jammerCount: 1,
+      jammerCount: 4,
       showHitCount: true,
       board: [],
       wordLen: 5,
@@ -1210,7 +1211,8 @@
         state.board = [...preset.words].sort();
         if (preset.target && preset.jammers) {
           state.target = preset.target;
-          state.jammers = preset.jammers.slice(0, state.jammerCount);
+          const extra = shuffle(state.board.filter(w => w !== state.target && !preset.jammers.includes(w)));
+          state.jammers = [...preset.jammers, ...extra].slice(0, state.jammerCount);
         } else {
           const picked = shuffle(state.board);
           state.target = picked[0];
@@ -1326,7 +1328,7 @@
           state.lastNotice = { text: `${raw.toUpperCase()} was a Jammer (-1 ♥).`, tone: 'err' };
         } else {
           const hitWord = entry.showedCount && jamHits > 1 ? `${jamHits} Jammers` : 'a Jammer';
-          state.lastNotice = { text: `Jammed — /${raw}/ hit ${hitWord} (no Target clue).`, tone: 'warn' };
+          state.lastNotice = { text: `Jammed — /${raw}/ hit ${hitWord}.`, tone: 'warn' };
         }
       } else {
         if (check.isCardGuess && raw.toUpperCase() === state.target) {
