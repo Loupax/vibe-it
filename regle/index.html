@@ -572,6 +572,7 @@
         <span id="remainSub" class="brand-sub">16 words left</span>
       </div>
       <div class="header-actions">
+        <span id="jammerBadge" class="chip" title="Hidden jammers on this board">1 Jammer</span>
         <span id="turnBadge" class="chip">Turn 0 / 7</span>
         <span id="livesBadge" class="chip" title="Direct word-click lives"></span>
         <button id="btnHelp" type="button" class="btn btn-icon" title="How to play & regex cheat sheet">?</button>
@@ -592,8 +593,8 @@
         Hidden on the board is also a <strong style="color: var(--fg);">Jammer</strong> (or 2–3 in Settings).
       </p>
       <ul class="help-list">
-        <li><strong>Clean probe (misses the Jammer):</strong> Reports whether the Target matched (<strong>MATCH ✓</strong> or <strong>MISS ✗</strong>) and strikes through eliminated words.</li>
-        <li><strong>Jammed probe (hits the Jammer):</strong> Burns the turn with no Target clue — watch the live <strong>jam risk %</strong> before submitting.</li>
+        <li><strong>Clean probe (misses all Jammers):</strong> Reports whether the Target matched (<strong>MATCH ✓</strong> or <strong>MISS ✗</strong>) and strikes through eliminated words.</li>
+        <li><strong>Jammed probe (hits a Jammer):</strong> Burns the turn with no Target clue — check how many words your regex touches before submitting.</li>
         <li><strong>Direct click:</strong> Click any bold word (or type its full word) to guess it directly — wins immediately if right, or costs <strong>1 ♥</strong> if wrong.</li>
       </ul>
       <div class="cheat-grid" aria-label="Regex quick reference">
@@ -687,7 +688,7 @@
         </label>
         <label class="check-label">
           <input id="optLivePreview" type="checkbox" checked />
-          <span>Live highlight + jam risk %</span>
+          <span>Live highlight + match count</span>
         </label>
         <label class="check-label">
           <input id="optAutoLock" type="checkbox" checked />
@@ -724,7 +725,7 @@
       </div>
     </section>
 
-    <!-- Regex Input + Live Jam Risk -->
+    <!-- Regex Input + Live Match Count -->
     <section class="input-card">
       <form id="guessForm" class="input-form">
         <div id="regexShell" class="regex-shell">
@@ -741,7 +742,7 @@
         <span id="inputFeedback" class="feedback">Write a regex to narrow the board, or click any bold word to guess it.</span>
         <div id="liveStats" class="live-stats hidden">
           <span id="splitSummary" style="color: var(--muted);"></span>
-          <span id="riskBadge" class="pill"></span>
+          <span id="touchBadge" class="pill pill-hit"></span>
         </div>
       </div>
     </section>
@@ -996,8 +997,6 @@
       target: '',
       jammers: [],
       targetCands: new Set(),
-      jammerTuples: [],
-      confirmedJammers: new Set(),
       jamCount: 0,
       maxTurns: 7,
       maxRegexLen: 12,
@@ -1006,6 +1005,7 @@
       livePreview: true,
       autoLock: true,
       lastNotice: null, // { text, tone }
+      pendingSlash: null,
       history: [],
       historyCursor: -1,
       solved: false,
@@ -1081,18 +1081,6 @@
         if (id === 'helpPanel') $('btnHelp').classList.add('btn-active');
         if (id === 'settingsPanel') $('btnSettings').classList.add('btn-active');
       }
-    }
-
-    function generateCombinations(arr, k) {
-      const out = [], cur = [];
-      function rec(start) {
-        if (cur.length === k) { out.push([...cur]); return; }
-        for (let i = start; i <= arr.length - (k - cur.length); i++) {
-          cur.push(arr[i]); rec(i + 1); cur.pop();
-        }
-      }
-      rec(0);
-      return out;
     }
 
     function getMatchedRanges(pattern, word) {
@@ -1242,8 +1230,6 @@
 
       state.wordLen = state.board[0].length;
       state.targetCands = new Set(state.board);
-      state.jammerTuples = generateCombinations(state.board, state.jammerCount);
-      state.confirmedJammers = new Set();
       state.jamCount = 0;
       state.lastNotice = null;
       state.pendingSlash = null;
@@ -1292,36 +1278,7 @@
       if (!state.board.some(w => countMatchedChars(raw, w) > 0)) {
         return { ok: false, msg: 'Matches 0 words on the board — check for typos.', tone: 'err' };
       }
-      return { ok: true, isCardGuess: false, msg: 'Valid regex — watch live jam risk before probing.', tone: 'neutral' };
-    }
-
-    function checkAutoDeductions() {
-      let changed = true;
-      while (changed) {
-        changed = false;
-        const total = state.jammerTuples.length;
-        if (total > 0) {
-          const counts = new Map();
-          for (const tuple of state.jammerTuples) {
-            for (const w of tuple) counts.set(w, (counts.get(w) || 0) + 1);
-          }
-          for (const [w, c] of counts) {
-            if (c === total && !state.confirmedJammers.has(w)) {
-              state.confirmedJammers.add(w);
-              if (state.targetCands.delete(w)) changed = true;
-            }
-          }
-        }
-        if (state.targetCands.size === 1) {
-          const onlyT = [...state.targetCands][0];
-          const before = state.jammerTuples.length;
-          state.jammerTuples = state.jammerTuples.filter(t => !t.includes(onlyT));
-          if (state.jammerTuples.length !== before) changed = true;
-          if (!state.solved && state.autoLock && onlyT === state.target) {
-            state.solved = true;
-          }
-        }
-      }
+      return { ok: true, isCardGuess: false, msg: 'Valid regex — check how many words it touches before probing.', tone: 'neutral' };
     }
 
     function pulseEl(id, cls) {
@@ -1363,15 +1320,6 @@
 
       if (jamHits > 0) {
         state.jamCount++;
-        if (state.showHitCount) {
-          state.jammerTuples = state.jammerTuples.filter(tuple => {
-            let h = 0;
-            for (const w of tuple) if (matchedSet.has(w)) h++;
-            return h === jamHits;
-          });
-        } else {
-          state.jammerTuples = state.jammerTuples.filter(tuple => tuple.some(w => matchedSet.has(w)));
-        }
         if (usesLifeSystem) {
           state.livesLeft--;
           entry.lostLife = true;
@@ -1381,8 +1329,6 @@
           state.lastNotice = { text: `Jammed — /${raw}/ hit ${hitWord} (no Target clue).`, tone: 'warn' };
         }
       } else {
-        state.jammerTuples = state.jammerTuples.filter(tuple => tuple.every(w => !matchedSet.has(w)));
-
         if (check.isCardGuess && raw.toUpperCase() === state.target) {
           state.solved = true;
           state.targetCands = new Set([state.target]);
@@ -1411,7 +1357,9 @@
       }
 
       const outOfLives = usesLifeSystem && state.livesLeft <= 0;
-      if (!outOfLives) checkAutoDeductions();
+      if (!outOfLives && !state.solved && state.autoLock && state.targetCands.size === 1 && state.targetCands.has(state.target)) {
+        state.solved = true;
+      }
 
       entry.solvedNow = state.solved;
       entry.tLeft = state.targetCands.size;
@@ -1480,35 +1428,25 @@
       if (validPreview) {
         const activeT = [...state.targetCands];
         const splitEl = $('splitSummary');
-        const riskEl = $('riskBadge');
+        const touchEl = $('touchBadge');
+        const boardHits = state.board.filter(w => countMatchedChars(rawPattern, w) > 0).length;
 
         if (state.mode === 'binary') {
-          const tHits = activeT.filter(w => evalScore(rawPattern, w) === 1).length;
-          splitEl.textContent = `Matches ${tHits}/${activeT.length}`;
+          if (activeT.length < state.board.length) {
+            const tHits = activeT.filter(w => evalScore(rawPattern, w) === 1).length;
+            splitEl.textContent = `Matches ${tHits}/${activeT.length} left`;
+            splitEl.classList.remove('hidden');
+          } else {
+            splitEl.textContent = '';
+            splitEl.classList.add('hidden');
+          }
         } else {
           const buckets = new Set(activeT.map(w => evalScore(rawPattern, w)));
           splitEl.textContent = `${buckets.size} groups`;
+          splitEl.classList.remove('hidden');
         }
 
-        // Exact probability of hitting a Jammer across all surviving k-tuples
-        const matchedSet = new Set(state.board.filter(w => countMatchedChars(rawPattern, w) > 0));
-        const totalTuples = state.jammerTuples.length;
-        let riskyTuples = 0;
-        for (const tuple of state.jammerTuples) {
-          if (tuple.some(w => matchedSet.has(w))) riskyTuples++;
-        }
-        const pct = totalTuples > 0 ? Math.round((riskyTuples / totalTuples) * 100) : 0;
-
-        if (riskyTuples === 0) {
-          riskEl.textContent = '0% jam risk (safe)';
-          riskEl.className = 'pill pill-safe';
-        } else if (riskyTuples === totalTuples) {
-          riskEl.textContent = '100% jam risk';
-          riskEl.className = 'pill pill-error';
-        } else {
-          riskEl.textContent = `${pct}% jam risk`;
-          riskEl.className = 'pill pill-warn';
-        }
+        touchEl.textContent = `Touches ${boardHits}/${state.board.length}`;
         liveStats.classList.remove('hidden');
       } else {
         liveStats.classList.add('hidden');
@@ -1710,6 +1648,7 @@
 
     function renderAll() {
       const maxStr = state.maxTurns > 0 ? ` / ${state.maxTurns}` : '';
+      $('jammerBadge').textContent = state.jammerCount === 1 ? '1 Jammer' : `${state.jammerCount} Jammers`;
       $('turnBadge').textContent = `Turn ${getTurnsUsed()}${maxStr}`;
       $('remainSub').textContent = state.solved
         ? `${state.target} ✓`

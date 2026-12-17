@@ -169,5 +169,27 @@ should be able to run this locally, assuming I have SSH access to the server"
   `<puzzles-dir>/YYYY-MM-DD.json` and recursively `<puzzles-dir>/**/YYYY-MM-DD.json`
   and publishing atomically via `regle build -out <web-root>/index.html`.
 
+## 2026-12-17: remove hidden Jammer solver and live jam risk %
+
+After playtesting a 2-jammer board where `checkAutoDeductions()` silently
+crossed out `COACH` and `TOOTH` on `/r/` (`MISS ✗`) because earlier jammed
+probes had mathematically confirmed them as Jammers, user: "I think the game
+does too much thinking behind the scenes. This logic should be the players job,
+not the games." and "yes, the board shouldn't auto-deduct anything. As for 2,
+let's drop the jam risk. The user can see how many jammers are in the board,
+and can see how many words their probe potentially touches. Same information
+given to the player but requiring more engagement."
+
+- Removed `jammerTuples`, `generateCombinations`, `confirmedJammers`,
+  `checkAutoDeductions`, and the live `jam risk %` badge from
+  [`template.html`](template.html) and [`index.html`](index.html) (and dropped
+  `T1 risk %` from [`cmd/regle/editor.html`](cmd/regle/editor.html)).
+- Added a visible `N Jammer(s)` chip in the header and replaced `jam risk %`
+  with pure regex match counts (`Touches X/16` across the full board, plus
+  `Matches A/B left` once words are eliminated).
+- Crossing-out is now strictly 1-to-1 with clean probe results (`MATCH ✓`
+  strikes non-matches, `MISS ✗` strikes matches, `JAMMED` strikes nothing).
+
+
 
 
