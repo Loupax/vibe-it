@@ -869,7 +869,7 @@
           state.lastNotice = { text: `${raw.toUpperCase()} was a Jammer (-1 ♥).`, tone: 'err' };
         } else {
           const hitWord = state.jammerCount > 1 && jamHits > 1 ? `${jamHits} Jammers` : 'a Jammer';
-          state.lastNotice = { text: `Jammed — /${raw}/ hit ${hitWord} (no Target clue).`, tone: 'warn' };
+          state.lastNotice = { text: `Jammed — /${raw}/ hit ${hitWord}.`, tone: 'warn' };
         }
       } else {
         if (check.isCardGuess && raw.toUpperCase() === TARGET) {

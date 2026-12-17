@@ -576,7 +576,7 @@ func runGenerate(args []string) int {
 	minLenFlag := fs.Int("min-len", 5, "minimum word length")
 	maxLenFlag := fs.Int("max-len", 7, "maximum word length")
 	allowPluralsFlag := fs.Bool("allow-plurals", false, "allow trivial -S plural pairs")
-	jammersFlag := fs.Int("jammers", 1, "number of hidden jammers")
+	jammersFlag := fs.Int("jammers", 4, "number of hidden jammers")
 	maxTurnsFlag := fs.Int("max-turns", 7, "max turns")
 	maxRegexFlag := fs.Int("max-regex", 16, "max regex length")
 	livesFlag := fs.Int("lives", 1, "direct click hearts")
