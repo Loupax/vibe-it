@@ -36,7 +36,7 @@ func TestPreparePlaintextHandcrafted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Prepare: %v", err)
 	}
-	if p.JammerCount != 1 || p.MaxTurns != 7 || p.MaxLives != 1 || p.MaxRegexLen != 12 {
+	if p.JammerCount != 1 || p.MaxTurns != 7 || p.MaxLives != 1 || p.MaxRegexLen != 16 {
 		t.Fatalf("unexpected defaults: %+v", p)
 	}
 	dec, err := DecryptSecret(p.ID, p.Secret)

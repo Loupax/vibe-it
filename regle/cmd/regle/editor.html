@@ -763,7 +763,7 @@
                   autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
                   placeholder="test a regex against this board..." />
                 <span class="regex-flags">/giu</span>
-                <span id="charCount" class="char-count">0/12</span>
+                <span id="charCount" class="char-count">0/16</span>
               </div>
               <button id="btnClearRegex" type="button" class="btn">Clear</button>
             </div>
@@ -1178,19 +1178,6 @@
         }
       }
 
-      let riskPct = 0;
-      if (total > 0 && totalJammers > 0 && matched > 0) {
-        if (total - matched < totalJammers) {
-          riskPct = 100;
-        } else {
-          let safeProb = 1;
-          for (let k = 0; k < totalJammers; k++) {
-            safeProb *= (total - matched - k) / (total - k);
-          }
-          riskPct = Math.round((1 - safeProb) * 100);
-        }
-      }
-
       summaryEl.className = 'feedback';
       summaryEl.textContent =
         pattern.length > draft.maxRegexLen
@@ -1204,10 +1191,9 @@
                 : `Clean MISS ✗ — eliminates ${matched} of ${total} words.`;
 
       statsEl.innerHTML =
-        `<span class="pill ${matched > 0 ? 'pill-hit' : 'pill-miss'}">Matches ${matched}/${total}</span>` +
+        `<span class="pill ${matched > 0 ? 'pill-hit' : 'pill-miss'}">Touches ${matched}/${total}</span>` +
         `<span class="pill ${hitTarget ? 'pill-safe' : 'pill-miss'}">Target ${hitTarget ? '✓' : '✗'}</span>` +
-        `<span class="pill ${hitJammers > 0 ? 'pill-error' : 'pill-safe'}">${hitJammers > 0 ? `Jammed (${hitJammers})` : 'Clean'}</span>` +
-        `<span class="pill ${riskPct >= 40 ? 'pill-warn' : 'pill-miss'}">T1 risk ${riskPct}%</span>`;
+        `<span class="pill ${hitJammers > 0 ? 'pill-error' : 'pill-safe'}">${hitJammers > 0 ? `Jammed (${hitJammers})` : 'Clean'}</span>`;
     }
 
     function renderBoard(validation) {
@@ -1311,7 +1297,7 @@
         id: data.id || '',
         date: data.date || '',
         maxTurns: data.maxTurns || 7,
-        maxRegexLen: data.maxRegexLen || 12,
+        maxRegexLen: data.maxRegexLen || 16,
         maxLives: data.maxLives || 1,
         cards,
       };
