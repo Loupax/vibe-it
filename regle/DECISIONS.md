@@ -147,7 +147,7 @@ buttons".
   settling into dashed muted cards, with `prefers-reduced-motion` support and
   no replay on reload).
 
-## 2026-12-16: nginx & systemd timer deploy scripts (user/system + remote SSH)
+## 2026-12-16: plain nginx vhost + user systemd timer deploy
 
 User: "I want script that sets up nginx to host the daily html file and a
 separate script that creates an nginx timer unit that updates the index.html
@@ -155,19 +155,36 @@ with the relevant puzzle from ~/.local/shared/**/date.json. It should be up to
 the admin to decide if they want to set those up in a user account or root. I
 should be able to run this locally, assuming I have SSH access to the server"
 
-- Added [`deploy/setup-nginx.sh`](deploy/setup-nginx.sh) and
-  [`deploy/setup-timer.sh`](deploy/setup-timer.sh), both defaulting to
-  `--scope system` as root or `--scope user` as non-root (overridable via
-  `--scope user|system`), supporting `--dry-run`, and self-transporting cleanly
-  over a single SSH connection via `--ssh <dest>` while keeping TTY attached
-  for `sudo` prompts.
-- `setup-nginx.sh` sets `Cache-Control: no-cache, must-revalidate` on `/` and
-  `/index.html` and supports both Debian/Ubuntu (`sites-available`) and Arch
-  (`conf.d`), plus a fully self-contained user-space nginx + `systemd --user`
-  service.
-- `setup-timer.sh` installs `regle-daily.{service,timer}` searching
-  `<puzzles-dir>/YYYY-MM-DD.json` and recursively `<puzzles-dir>/**/YYYY-MM-DD.json`
-  and publishing atomically via `regle build -out <web-root>/index.html`.
+- Started with full-featured user/system SSH scripts, then simplified down to a
+  plain 15-line nginx vhost ([`deploy/regle.nginx.conf`](deploy/regle.nginx.conf)),
+  a oneshot service ([`deploy/regle-daily.service`](deploy/regle-daily.service)),
+  a daily `00:00 Europe/Berlin` timer
+  ([`deploy/regle-daily.timer`](deploy/regle-daily.timer)), and two minimal
+  installers ([`deploy/install-nginx.sh`](deploy/install-nginx.sh) for root
+  nginx setup and [`deploy/install.sh`](deploy/install.sh) for the user-level
+  timer).
+
+## 2026-12-17: remove hidden Jammer solver and live jam risk %
+
+After playtesting a 2-jammer board where `checkAutoDeductions()` silently
+crossed out `COACH` and `TOOTH` on `/r/` (`MISS ✗`) because earlier jammed
+probes had mathematically confirmed them as Jammers, user: "I think the game
+does too much thinking behind the scenes. This logic should be the players job,
+not the games." and "yes, the board shouldn't auto-deduct anything. As for 2,
+let's drop the jam risk. The user can see how many jammers are in the board,
+and can see how many words their probe potentially touches. Same information
+given to the player but requiring more engagement."
+
+- Removed `jammerTuples`, `generateCombinations`, `confirmedJammers`,
+  `checkAutoDeductions`, and the live `jam risk %` badge from
+  [`template.html`](template.html) and [`index.html`](index.html) (and dropped
+  `T1 risk %` from [`cmd/regle/editor.html`](cmd/regle/editor.html)).
+- Added a visible `N Jammer(s)` chip in the header and replaced `jam risk %`
+  with pure regex match counts (`Touches X/16` across the full board, plus
+  `Matches A/B left` once words are eliminated).
+- Crossing-out is now strictly 1-to-1 with clean probe results (`MATCH ✓`
+  strikes non-matches, `MISS ✗` strikes matches, `JAMMED` strikes nothing).
+
 
 
 
