@@ -768,7 +768,7 @@
         <li><strong>Clean probe (misses all Jammers):</strong> Tells you whether the Target matched (<strong>MATCH ✓</strong> or <strong>MISS ✗</strong>) and strikes through eliminated words.</li>
         <li><strong>Jammed probe (hits a Jammer):</strong> Burns the turn with no Target clue — check how many words your regex touches before submitting.</li>
         <li><strong>Inspect history:</strong> Tap any history row to highlight every word it matched on the board and list them inline.</li>
-        <li><strong>Direct click:</strong> Click any bold word to guess it directly — wins if right, costs <strong>1 ♥</strong> if wrong.</li>
+        <li><strong>Direct click:</strong> Click any bold word to guess it directly — wins if right, costs <strong>1 ♥</strong> if wrong. Any unused <strong>♥</strong> also gives you a final guess after your last probe turn.</li>
       </ul>
       <div class="cheat-grid" aria-label="Regex quick reference">
         <div class="cheat-item"><span class="cheat-code">^S</span><span class="cheat-desc">starts with S</span></div>
@@ -1038,6 +1038,14 @@
       return state.history.filter(h => h.usedTurn).length;
     }
 
+    function hasProbeTurnsLeft() {
+      return state.maxTurns <= 0 || getTurnsUsed() < state.maxTurns;
+    }
+
+    function isFinalGuessPhase() {
+      return !state.gameOver && !hasProbeTurnsLeft() && state.maxLives > 0 && state.livesLeft > 0;
+    }
+
     function isBoardWord(raw) {
       return state.board.includes(raw.toUpperCase());
     }
@@ -1048,6 +1056,9 @@
         return { ok: false, msg: 'Write a regex to narrow the board, or click any bold word to guess it.', tone: 'neutral' };
       }
       const cardGuess = isBoardWord(raw);
+      if (!cardGuess && !hasProbeTurnsLeft()) {
+        return { ok: false, msg: 'No probe turns left — click any bold word to guess.', tone: 'warn' };
+      }
       if (!cardGuess && state.maxRegexLen > 0 && raw.length > state.maxRegexLen) {
         return { ok: false, msg: `Too long — max ${state.maxRegexLen} chars.`, tone: 'err' };
       }
@@ -1164,7 +1175,7 @@
         state.won = false;
         state.lossReason = 'lives';
         if (!isReplay) recordGameResult(false);
-      } else if (state.maxTurns > 0 && getTurnsUsed() >= state.maxTurns) {
+      } else if (!hasProbeTurnsLeft() && (state.maxLives <= 0 || state.livesLeft <= 0)) {
         state.gameOver = true;
         state.won = false;
         state.lossReason = 'turns';
@@ -1194,7 +1205,7 @@
       if (entry.lostLife) pulseEl('livesBadge', 'animate-shake');
       else if (entry.jamHits > 0) pulseEl('regexShell', 'animate-shake');
 
-      if (!state.gameOver) $('regexInput').focus();
+      if (!state.gameOver && !isFinalGuessPhase()) $('regexInput').focus();
     }
 
     function formatResultBadge(entry) {
@@ -1432,7 +1443,7 @@
             return `<span class="${chipCls}">${w}</span>`;
           }).join('');
 
-          const reuseBtnHtml = !state.gameOver
+          const reuseBtnHtml = !state.gameOver && !isFinalGuessPhase()
             ? `<button type="button" class="reuse-inline-btn" data-pat="${escapeAttr(h.pattern)}">Use in bar ↗</button>`
             : '';
 
@@ -1509,8 +1520,9 @@
       const countEl = $('charCount');
       const fbEl = $('inputFeedback');
       const btn = $('btnSubmit');
+      const finalGuess = isFinalGuessPhase();
 
-      input.disabled = state.gameOver;
+      input.disabled = state.gameOver || finalGuess;
       if (state.maxRegexLen > 0) {
         countEl.textContent = `${raw.length}/${state.maxRegexLen}`;
         countEl.className = (!isBoardWord(raw) && raw.length > state.maxRegexLen) ? 'char-count over' : 'char-count';
@@ -1520,12 +1532,23 @@
       }
 
       if (state.gameOver) {
+        input.placeholder = 'write a regex to probe the board...';
         btn.disabled = true;
         btn.textContent = 'Done';
         shell.classList.remove('invalid');
         fbEl.textContent = 'Today\u2019s puzzle is complete — come back tomorrow.';
         fbEl.className = 'feedback';
+      } else if (finalGuess) {
+        const heartNote = state.livesLeft === 1 ? 'final ♥ guess' : `${state.livesLeft} ♥ guesses left`;
+        const prefix = state.lastNotice ? `${state.lastNotice.text} ` : '';
+        input.placeholder = 'no probes left — click a bold word to guess';
+        btn.disabled = true;
+        btn.textContent = 'Click word';
+        shell.classList.remove('invalid');
+        fbEl.textContent = `${prefix}No probes left — click any bold word (${heartNote}).`;
+        fbEl.className = 'feedback warn';
       } else {
+        input.placeholder = 'write a regex to probe the board...';
         btn.disabled = !check.ok;
         btn.textContent = check.isCardGuess ? 'Guess' : 'Probe';
         shell.classList.toggle('invalid', raw.length > 0 && check.tone === 'err');
@@ -1533,7 +1556,7 @@
         fbEl.className = `feedback ${check.tone && check.tone !== 'neutral' ? check.tone : ''}`.trim();
       }
 
-      renderBoard(raw);
+      renderBoard(finalGuess ? '' : raw);
     }
 
     function renderAll() {
@@ -1584,7 +1607,7 @@
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const input = $('regexInput');
       const inField = e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName);
-      if (e.key === '/' && !inField && !state.gameOver) {
+      if (e.key === '/' && !inField && !state.gameOver && !isFinalGuessPhase()) {
         e.preventDefault(); input.focus(); input.select();
       } else if (e.key === 'Escape') {
         if (e.target === input && input.value) {
@@ -1629,7 +1652,7 @@
     });
 
     renderAll();
-    if (!state.gameOver) $('regexInput').focus();
+    if (!state.gameOver && !isFinalGuessPhase()) $('regexInput').focus();
   })();
   </script>
 </body>
