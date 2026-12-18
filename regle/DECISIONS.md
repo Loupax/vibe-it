@@ -231,3 +231,19 @@ with a discreet golden-yellow border."
   highlight all matched words on the board and expand an inline chip list with a
   `Use in bar ↗` button, across [`template.html`](template.html) and
   [`index.html`](index.html).
+
+## 2026-12-18: let unused hearts act as a final direct guess after max turns
+
+Previously, spending the last probe turn (`7/7`) immediately ended the game
+(`Out of turns`) even when `1 ♥` was still unused, making Turn 7 unable to win
+unless it narrowed the board to 1 word. User: "I think we should implement the
+last bullet right now".
+
+- Updated [`template.html`](template.html) and [`index.html`](index.html) so
+  reaching `maxTurns` with `livesLeft > 0` transitions into a final-guess phase
+  instead of ending the game: the regex input bar locks (`No probes left — click
+  any bold word (final ♥ guess).`), history inspection stays active, and the
+  player can spend remaining `♥` on direct word clicks.
+- Preserved `Out of turns` when `maxLives === 0` (turn-cost direct click mode)
+  and verified saved-move replay accepts the final direct-click word after the
+  7th probe.
