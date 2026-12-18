@@ -20,6 +20,12 @@
       --primary-fg: #0b0615;
       --success: #34d399;
       --warning: #fbbf24;
+      --gold-border: rgba(245, 194, 66, 0.56);
+      --gold-border-dashed: rgba(245, 194, 66, 0.44);
+      --gold-border-overlap: rgba(245, 194, 66, 0.72);
+      --gold-glow: rgba(251, 191, 36, 0.12);
+      --gold-tint: rgba(251, 191, 36, 0.035);
+      --gold-text: #f3c969;
       --error: #ff4d79;
       --shadow: 0 0 18px rgba(168, 85, 247, 0.1);
       --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -334,7 +340,7 @@
       gap: 4px;
       text-align: left;
       cursor: pointer;
-      transition: border-color 0.14s, background 0.14s, box-shadow 0.14s, opacity 0.16s;
+      transition: border-color 0.2s, background 0.16s, box-shadow 0.2s, opacity 0.16s;
     }
     .word-card::after {
       content: "";
@@ -346,7 +352,7 @@
       border-top: 1.5px solid #6b46b8;
       border-left: 1.5px solid #6b46b8;
       pointer-events: none;
-      transition: opacity 0.16s;
+      transition: border-color 0.2s, opacity 0.16s;
     }
     .word-card:hover:not(:disabled) {
       border-color: var(--primary);
@@ -362,10 +368,46 @@
       opacity: 0.38;
     }
     .word-card.eliminated::after { opacity: 0.18; }
+
+    /* Discreet golden-yellow border for last / inspected probe matches */
+    .word-card.probe-matched {
+      border-color: var(--gold-border);
+      background: linear-gradient(180deg, var(--gold-tint), transparent 70%), var(--card);
+      box-shadow: 0 0 9px var(--gold-glow), inset 0 0 0 1px rgba(251, 191, 36, 0.06);
+    }
+    .word-card.probe-matched::after {
+      border-top-color: rgba(245, 194, 66, 0.72);
+      border-left-color: rgba(245, 194, 66, 0.72);
+      opacity: 0.9;
+    }
+    .word-card.eliminated.probe-matched {
+      opacity: 1;
+      background: rgba(11, 6, 21, 0.62);
+      border-color: var(--gold-border-dashed);
+      border-style: dashed;
+      box-shadow: 0 0 7px rgba(251, 191, 36, 0.08);
+    }
+    .word-card.eliminated.probe-matched .word-text {
+      opacity: 0.52;
+    }
+    .word-card.eliminated.probe-matched::after {
+      border-top-color: rgba(245, 194, 66, 0.52);
+      border-left-color: rgba(245, 194, 66, 0.52);
+      opacity: 0.65;
+    }
+    .word-card.tint-success.probe-matched,
+    .word-card.tint-error.probe-matched {
+      box-shadow: 0 0 0 1px rgba(245, 194, 66, 0.55), 0 0 12px rgba(251, 191, 36, 0.16);
+    }
+
     .word-card.preview-match {
       background: rgba(200, 130, 255, 0.17);
       border-color: var(--primary);
       box-shadow: inset 0 0 12px rgba(200, 130, 255, 0.2);
+    }
+    .word-card.preview-match.probe-matched {
+      border-color: var(--gold-border-overlap);
+      box-shadow: inset 0 0 12px rgba(200, 130, 255, 0.2), 0 0 10px rgba(251, 191, 36, 0.16);
     }
     .word-card.preview-direct {
       background: rgba(52, 211, 153, 0.14);
@@ -381,6 +423,7 @@
       font-weight: 700;
       letter-spacing: 0.08em;
       color: var(--fg);
+      transition: opacity 0.18s;
     }
     .word-text.struck {
       color: #7e6aa8;
@@ -411,11 +454,23 @@
       56%  { transform: scale(0.985); background: rgba(255, 77, 121, 0.12); border-color: rgba(255, 77, 121, 0.55); border-style: solid; box-shadow: none; opacity: 0.9; }
       100% { transform: scale(1); background: rgba(11, 6, 21, 0.55); border-color: #21153b; border-style: dashed; box-shadow: none; opacity: 0.38; }
     }
+    @keyframes inkSlashCardGold {
+      0%   { transform: scale(1); background: rgba(21, 14, 40, 0.9); border-color: var(--border); border-style: solid; opacity: 1; }
+      24%  { transform: scale(1.04); background: rgba(255, 77, 121, 0.24); border-color: var(--error); border-style: solid; box-shadow: 0 0 14px rgba(255, 77, 121, 0.35); opacity: 1; }
+      58%  { transform: scale(0.985); background: rgba(255, 77, 121, 0.11); border-color: rgba(255, 77, 121, 0.55); border-style: solid; box-shadow: none; opacity: 0.92; }
+      100% { transform: scale(1); background: rgba(11, 6, 21, 0.62); border-color: var(--gold-border-dashed); border-style: dashed; box-shadow: 0 0 7px rgba(251, 191, 36, 0.08); opacity: 1; }
+    }
     @keyframes inkSlashText {
       0%   { color: var(--fg); font-weight: 700; }
       22%  { color: var(--error); font-weight: 700; }
       62%  { color: var(--error); font-weight: 600; }
       100% { color: #7e6aa8; font-weight: 500; }
+    }
+    @keyframes inkSlashTextGold {
+      0%   { color: var(--fg); font-weight: 700; opacity: 1; }
+      22%  { color: var(--error); font-weight: 700; opacity: 1; }
+      62%  { color: var(--error); font-weight: 600; opacity: 0.9; }
+      100% { color: #7e6aa8; font-weight: 500; opacity: 0.52; }
     }
     @keyframes inkSlashLine {
       0%, 26% { transform: scaleX(0); background: var(--error); height: 2.5px; box-shadow: 0 0 8px rgba(255, 77, 121, 0.7); }
@@ -425,19 +480,29 @@
     .word-card.is-slashing {
       animation: inkSlashCard 440ms cubic-bezier(0.22, 1, 0.36, 1) var(--slash-delay, 0ms) both;
     }
+    .word-card.is-slashing.probe-matched {
+      animation: inkSlashCardGold 440ms cubic-bezier(0.22, 1, 0.36, 1) var(--slash-delay, 0ms) both;
+    }
     .word-card.is-slashing::after { opacity: 0.18; }
     .word-card.is-slashing .word-text {
       animation: inkSlashText 440ms ease-out var(--slash-delay, 0ms) both;
+    }
+    .word-card.is-slashing.probe-matched .word-text {
+      animation: inkSlashTextGold 440ms ease-out var(--slash-delay, 0ms) both;
     }
     .word-card.is-slashing .strike-bar {
       animation: inkSlashLine 440ms cubic-bezier(0.22, 1, 0.36, 1) var(--slash-delay, 0ms) both;
     }
     @media (prefers-reduced-motion: reduce) {
       .word-card.is-slashing,
+      .word-card.is-slashing.probe-matched,
       .word-card.is-slashing .word-text,
+      .word-card.is-slashing.probe-matched .word-text,
       .word-card.is-slashing .strike-bar { animation: none; }
       .word-card.is-slashing { background: rgba(11, 6, 21, 0.55); border-color: #21153b; border-style: dashed; opacity: 0.38; }
+      .word-card.is-slashing.probe-matched { opacity: 1; background: rgba(11, 6, 21, 0.62); border-color: var(--gold-border-dashed); }
       .word-card.is-slashing .word-text { color: #7e6aa8; font-weight: 500; }
+      .word-card.is-slashing.probe-matched .word-text { opacity: 0.52; }
       .word-card.is-slashing .strike-bar { transform: scaleX(1); }
     }
 
@@ -457,9 +522,49 @@
       box-shadow: var(--shadow);
     }
     .history-head {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 8px 14px; border-bottom: 1px dashed var(--border);
-      background: rgba(11, 6, 21, 0.65); font-size: 0.74rem; color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 10px;
+      padding: 8px 14px;
+      border-bottom: 1px dashed var(--border);
+      background: rgba(11, 6, 21, 0.65);
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+    .history-head-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .history-hint {
+      font-size: 0.72rem;
+      color: var(--muted);
+      opacity: 0.78;
+    }
+    .inspect-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 1px 7px;
+      border-radius: 3px;
+      border: 1px solid rgba(245, 194, 66, 0.38);
+      background: rgba(251, 191, 36, 0.08);
+      color: var(--gold-text);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      cursor: pointer;
+      transition: border-color 0.14s, background 0.14s;
+    }
+    .inspect-chip:hover {
+      border-color: rgba(245, 194, 66, 0.72);
+      background: rgba(251, 191, 36, 0.15);
+    }
+    .inspect-chip .x {
+      opacity: 0.72;
+      font-weight: 700;
     }
     .history-empty {
       padding: 16px 14px; text-align: center;
@@ -472,14 +577,142 @@
       padding: 7px 11px; border-bottom: 1px solid var(--border);
     }
     .history-table th.right, .history-table td.right { text-align: right; }
-    .history-table td { padding: 7px 11px; border-bottom: 1px solid rgba(57, 38, 102, 0.55); }
-    .history-table tr:last-child td { border-bottom: 0; }
-    .history-table tbody tr:hover { background: rgba(200, 130, 255, 0.06); }
-    .reuse-btn {
-      border: 0; background: transparent; padding: 0; cursor: pointer;
-      font-family: var(--font-mono); color: var(--fg);
+    .history-table td {
+      padding: 8px 11px;
+      border-bottom: 1px solid rgba(57, 38, 102, 0.55);
+      vertical-align: middle;
     }
-    .reuse-btn:hover { text-decoration: underline; color: var(--primary); }
+    .history-table tbody tr.history-row {
+      cursor: pointer;
+      transition: background 0.14s;
+    }
+    .history-table tbody tr.history-row:hover {
+      background: rgba(200, 130, 255, 0.07);
+    }
+    .history-table tbody tr.history-row:focus-visible {
+      outline: 1px solid var(--gold-border);
+      outline-offset: -1px;
+    }
+    .history-table tbody tr.history-row.is-highlighted {
+      background: rgba(251, 191, 36, 0.055);
+    }
+    .history-table tbody tr.history-row.is-highlighted td:first-child {
+      box-shadow: inset 2.5px 0 0 var(--gold-border);
+      color: var(--gold-text);
+    }
+    .history-table tbody tr.history-row.is-expanded {
+      background: rgba(251, 191, 36, 0.09);
+    }
+    .history-table tbody tr.history-row.is-expanded td {
+      border-bottom-color: rgba(245, 194, 66, 0.22);
+    }
+    .history-table tbody tr:last-child td { border-bottom: 0; }
+
+    .pat-cell {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--font-mono);
+      color: var(--fg);
+    }
+    .row-caret {
+      display: inline-block;
+      width: 10px;
+      font-size: 0.7rem;
+      color: var(--muted);
+      transition: transform 0.14s, color 0.14s;
+    }
+    .history-row.is-highlighted .row-caret {
+      color: var(--gold-text);
+    }
+    .history-row.is-expanded .row-caret {
+      transform: rotate(90deg);
+      color: var(--gold-text);
+    }
+    .match-count-tag {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+    .history-row.is-highlighted .match-count-tag {
+      color: rgba(243, 201, 105, 0.85);
+    }
+
+    /* Expanded matched-words sub-row */
+    .history-detail-row td {
+      padding: 0 11px 10px 14px;
+      background: rgba(251, 191, 36, 0.045);
+      box-shadow: inset 2.5px 0 0 var(--gold-border);
+      border-bottom: 1px solid rgba(57, 38, 102, 0.65);
+    }
+    .detail-box {
+      padding-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      animation: fadeSlide 0.14s ease-out;
+    }
+    .detail-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+    .detail-top strong {
+      color: var(--gold-text);
+      font-weight: 600;
+    }
+    .reuse-inline-btn {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 3px;
+      border: 1px solid #472f7a;
+      background: rgba(200, 130, 255, 0.08);
+      color: #dfc2ff;
+      cursor: pointer;
+      transition: border-color 0.14s, background 0.14s, color 0.14s;
+    }
+    .reuse-inline-btn:hover {
+      border-color: var(--primary);
+      background: rgba(200, 130, 255, 0.18);
+      color: var(--fg);
+    }
+    .matched-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .matched-chip {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      padding: 3px 7px;
+      border-radius: 3px;
+      border: 1px solid var(--gold-border);
+      background: rgba(21, 14, 40, 0.85);
+      color: var(--fg);
+    }
+    .matched-chip.is-out {
+      border-style: dashed;
+      border-color: rgba(245, 194, 66, 0.34);
+      background: rgba(11, 6, 21, 0.55);
+      color: #7e6aa8;
+      font-weight: 500;
+      text-decoration: line-through;
+    }
+    .matched-chip.is-target {
+      border-color: rgba(52, 211, 153, 0.65);
+      color: var(--success);
+    }
+    .matched-chip.is-jammer {
+      border-color: rgba(251, 191, 36, 0.65);
+      color: var(--warning);
+    }
 
     .heart-on { color: var(--error); }
     .heart-off { color: var(--muted); opacity: 0.3; }
@@ -487,6 +720,10 @@
     @keyframes popIn {
       0% { transform: scale(0.96); opacity: 0.4; }
       100% { transform: scale(1); opacity: 1; }
+    }
+    @keyframes fadeSlide {
+      0% { opacity: 0; transform: translateY(-3px); }
+      100% { opacity: 1; transform: translateY(0); }
     }
     @keyframes shake {
       0%, 100% { transform: translateX(0); }
@@ -530,6 +767,7 @@
       <ul class="help-list">
         <li><strong>Clean probe (misses all Jammers):</strong> Tells you whether the Target matched (<strong>MATCH ✓</strong> or <strong>MISS ✗</strong>) and strikes through eliminated words.</li>
         <li><strong>Jammed probe (hits a Jammer):</strong> Burns the turn with no Target clue — check how many words your regex touches before submitting.</li>
+        <li><strong>Inspect history:</strong> Tap any history row to highlight every word it matched on the board and list them inline.</li>
         <li><strong>Direct click:</strong> Click any bold word to guess it directly — wins if right, costs <strong>1 ♥</strong> if wrong.</li>
       </ul>
       <div class="cheat-grid" aria-label="Regex quick reference">
@@ -586,7 +824,11 @@
     <!-- Probe History -->
     <section class="history-card">
       <div class="history-head">
-        <span style="font-weight: 600;">History</span>
+        <div class="history-head-left">
+          <span style="font-weight: 600;">History</span>
+          <span id="historyHint" class="history-hint hidden">tap a row to inspect</span>
+          <button id="inspectChip" type="button" class="inspect-chip hidden" title="Clear board highlight"></button>
+        </div>
         <span id="remainLabel" class="mono tabular">16 left</span>
       </div>
       <div id="historyEmpty" class="history-empty">
@@ -751,6 +993,8 @@
       pendingSlash: null,
       history: [],
       historyCursor: -1,
+      highlightedIdx: null,
+      expandedHistoryIdx: null,
       solved: false,
       gameOver: false,
       won: false,
@@ -846,7 +1090,8 @@
 
       const prevCount = state.targetCands.size;
       const pattern = check.isCardGuess ? `^${raw.toUpperCase()}$` : raw;
-      const matchedSet = new Set(state.board.filter(w => countMatchedChars(pattern, w) > 0));
+      const matchedWords = state.board.filter(w => countMatchedChars(pattern, w) > 0);
+      const matchedSet = new Set(matchedWords);
       const jamHits = JAMMERS.filter(j => matchedSet.has(j)).length;
       const usesLifeSystem = check.isCardGuess && state.maxLives > 0;
 
@@ -857,6 +1102,7 @@
         lostLife: false,
         jamHits,
         matchedTarget: false,
+        matchedWords,
         solvedNow: false,
         tLeft: 0
       };
@@ -906,6 +1152,8 @@
       entry.tLeft = state.targetCands.size;
       state.history.push(entry);
       state.historyCursor = -1;
+      state.highlightedIdx = state.history.length - 1;
+      state.expandedHistoryIdx = null;
 
       if (state.solved) {
         state.gameOver = true;
@@ -961,12 +1209,21 @@
         : `<span class="pill pill-miss">MISS ✗</span>`;
     }
 
+    function getHighlightedMatchSet() {
+      if (state.highlightedIdx === null) return null;
+      const entry = state.history[state.highlightedIdx];
+      if (!entry) return null;
+      return new Set(entry.matchedWords);
+    }
+
     function renderBoard(rawPattern) {
       const container = $('wordBoard');
       container.innerHTML = '';
 
       const pendingSlash = state.pendingSlash;
       state.pendingSlash = null;
+
+      const highlightedMatches = getHighlightedMatchSet();
 
       const directTarget = !state.gameOver && rawPattern && isBoardWord(rawPattern) ? rawPattern.toUpperCase() : null;
       const validPreview = !state.gameOver && rawPattern && !directTarget &&
@@ -999,6 +1256,7 @@
         const isRevealedJammer = state.gameOver && JAMMERS.includes(w);
         const inT = !state.solved && state.targetCands.has(w);
         const canClick = !state.gameOver && inT;
+        const isProbeMatched = Boolean(highlightedMatches && highlightedMatches.has(w));
 
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -1009,6 +1267,7 @@
         let wordHtml = w;
         let rightHtml = '';
         let hasStrikeBar = false;
+        let slashing = false;
 
         const matchedNow = validPreview ? countMatchedChars(rawPattern, w) : 0;
 
@@ -1029,6 +1288,7 @@
           hasStrikeBar = true;
           if (pendingSlash && pendingSlash.has(w)) {
             cls += ' is-slashing';
+            slashing = true;
             btn.style.setProperty('--slash-delay', `${pendingSlash.get(w) * 26}ms`);
           } else {
             cls += ' eliminated';
@@ -1043,51 +1303,164 @@
           rightHtml = `<span class="pill pill-hit">✓</span>`;
         }
 
+        if (isProbeMatched) {
+          cls += ' probe-matched';
+        }
+
         btn.className = cls;
         const barHtml = hasStrikeBar ? '<span class="strike-bar"></span>' : '';
         btn.innerHTML = `<span class="${textCls}">${wordHtml}${barHtml}</span><span>${rightHtml}</span>`;
+
+        if (slashing) {
+          btn.addEventListener('animationend', e => {
+            if (e.animationName === 'inkSlashCard' || e.animationName === 'inkSlashCardGold') {
+              btn.classList.remove('is-slashing');
+              btn.classList.add('eliminated');
+              const txt = btn.querySelector('.word-text');
+              if (txt) txt.classList.add('struck');
+            }
+          }, { once: true });
+        }
+
         if (canClick) btn.addEventListener('click', () => submitGuess(w));
         container.appendChild(btn);
       }
+    }
+
+    function toggleHistoryEntry(idx) {
+      if (state.expandedHistoryIdx === idx) {
+        state.expandedHistoryIdx = null;
+        state.highlightedIdx = null;
+      } else {
+        state.expandedHistoryIdx = idx;
+        state.highlightedIdx = idx;
+      }
+      renderHistory();
+      renderBoard($('regexInput').value.trim());
+    }
+
+    function clearHighlight() {
+      state.highlightedIdx = null;
+      state.expandedHistoryIdx = null;
+      renderHistory();
+      renderBoard($('regexInput').value.trim());
     }
 
     function renderHistory() {
       const empty = $('historyEmpty');
       const wrap = $('historyWrap');
       const body = $('historyBody');
+      const hint = $('historyHint');
+      const chip = $('inspectChip');
+
       if (state.history.length === 0) {
         empty.classList.remove('hidden');
         wrap.classList.add('hidden');
+        hint.classList.add('hidden');
+        chip.classList.add('hidden');
         return;
       }
       empty.classList.add('hidden');
       wrap.classList.remove('hidden');
+
+      if (state.highlightedIdx !== null && state.history[state.highlightedIdx]) {
+        const active = state.history[state.highlightedIdx];
+        const label = active.isCardGuess ? active.pattern.toUpperCase() : `/${active.pattern}/`;
+        chip.innerHTML = `Showing #${state.highlightedIdx + 1} ${escapeHtml(label)} · ${active.matchedWords.length} <span class="x">×</span>`;
+        chip.classList.remove('hidden');
+        hint.classList.add('hidden');
+      } else {
+        chip.classList.add('hidden');
+        hint.classList.remove('hidden');
+      }
+
       body.innerHTML = '';
 
       for (let idx = state.history.length - 1; idx >= 0; idx--) {
         const h = state.history[idx];
+        const isHighlighted = state.highlightedIdx === idx;
+        const isExpanded = state.expandedHistoryIdx === idx;
+
         const tr = document.createElement('tr');
+        tr.className = 'history-row'
+          + (isHighlighted ? ' is-highlighted' : '')
+          + (isExpanded ? ' is-expanded' : '');
+        tr.tabIndex = 0;
+        tr.setAttribute('role', 'button');
+        tr.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+
         const patHtml = h.isCardGuess
           ? `<span style="font-weight: 700; text-transform: uppercase;">${escapeHtml(h.pattern)}</span>`
           : `/${escapeHtml(h.pattern)}/`;
 
         tr.innerHTML = `
           <td class="mono tabular" style="color: var(--muted);">${idx + 1}</td>
-          <td><button type="button" class="reuse-btn" data-pat="${escapeAttr(h.pattern)}">${patHtml}</button></td>
+          <td>
+            <span class="pat-cell">
+              <span class="row-caret" aria-hidden="true">▸</span>
+              <span>${patHtml}</span>
+              <span class="match-count-tag">(${h.matchedWords.length})</span>
+            </span>
+          </td>
           <td class="right">${formatResultBadge(h)}</td>
           <td class="right mono tabular" style="color: var(--muted);">${h.tLeft}</td>
         `;
-        body.appendChild(tr);
-      }
 
-      body.querySelectorAll('.reuse-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          if (state.gameOver) return;
-          $('regexInput').value = btn.dataset.pat;
-          updateInputAndPreview();
-          $('regexInput').focus();
+        tr.addEventListener('click', () => toggleHistoryEntry(idx));
+        tr.addEventListener('keydown', e => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            toggleHistoryEntry(idx);
+          }
         });
-      });
+        body.appendChild(tr);
+
+        if (isExpanded) {
+          const detailTr = document.createElement('tr');
+          detailTr.className = 'history-detail-row';
+
+          const activeMatched = h.matchedWords.filter(w => state.targetCands.has(w)).length;
+          const statusSummary = !state.gameOver && activeMatched < h.matchedWords.length
+            ? `<strong>${h.matchedWords.length} matched</strong> (${activeMatched} still active)`
+            : `<strong>${h.matchedWords.length} matched</strong>`;
+
+          const chipsHtml = h.matchedWords.map(w => {
+            let chipCls = 'matched-chip';
+            if (state.gameOver && w === TARGET) chipCls += ' is-target';
+            else if (state.gameOver && JAMMERS.includes(w)) chipCls += ' is-jammer is-out';
+            else if (!state.targetCands.has(w)) chipCls += ' is-out';
+            return `<span class="${chipCls}">${w}</span>`;
+          }).join('');
+
+          const reuseBtnHtml = !state.gameOver
+            ? `<button type="button" class="reuse-inline-btn" data-pat="${escapeAttr(h.pattern)}">Use in bar ↗</button>`
+            : '';
+
+          detailTr.innerHTML = `
+            <td colspan="4">
+              <div class="detail-box">
+                <div class="detail-top">
+                  <span>${statusSummary}</span>
+                  ${reuseBtnHtml}
+                </div>
+                <div class="matched-chips">${chipsHtml}</div>
+              </div>
+            </td>
+          `;
+
+          const reuseBtn = detailTr.querySelector('.reuse-inline-btn');
+          if (reuseBtn) {
+            reuseBtn.addEventListener('click', e => {
+              e.stopPropagation();
+              $('regexInput').value = reuseBtn.dataset.pat;
+              updateInputAndPreview();
+              $('regexInput').focus();
+            });
+          }
+
+          body.appendChild(detailTr);
+        }
+      }
     }
 
     function renderLivesBadge() {
@@ -1203,6 +1576,7 @@
     if (saved && saved.id === PUZZLE.id && Array.isArray(saved.moves) && saved.moves.length > 0) {
       state.statsRecorded = Boolean(saved.statsRecorded);
       for (const mv of saved.moves) applyGuess(mv, true);
+      if (state.gameOver) state.highlightedIdx = null;
     }
 
     // Keyboard shortcuts
@@ -1212,8 +1586,12 @@
       const inField = e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName);
       if (e.key === '/' && !inField && !state.gameOver) {
         e.preventDefault(); input.focus(); input.select();
-      } else if (e.key === 'Escape' && e.target === input) {
-        input.value = ''; state.historyCursor = -1; updateInputAndPreview();
+      } else if (e.key === 'Escape') {
+        if (e.target === input && input.value) {
+          input.value = ''; state.historyCursor = -1; updateInputAndPreview();
+        } else if (state.highlightedIdx !== null || state.expandedHistoryIdx !== null) {
+          clearHighlight();
+        }
       } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.target === input && state.history.length > 0) {
         e.preventDefault();
         const pats = state.history.map(h => h.pattern);
@@ -1230,6 +1608,7 @@
 
     $('guessForm').addEventListener('submit', e => { e.preventDefault(); submitGuess($('regexInput').value); });
     $('regexInput').addEventListener('input', () => { state.historyCursor = -1; updateInputAndPreview(); });
+    $('inspectChip').addEventListener('click', clearHighlight);
     $('btnHelp').addEventListener('click', () => {
       const open = $('helpPanel').classList.toggle('hidden');
       $('btnHelp').classList.toggle('btn-active', !open);

@@ -216,3 +216,18 @@ Jammer (no Target clue).` removed the (no Target clue) part".
   [`template.html`](template.html) and [`index.html`](index.html) (and
   `Probe would be JAMMED.` in [`cmd/regle/editor.html`](cmd/regle/editor.html)).
 
+## 2026-12-18: post-probe golden-yellow match border and tap-to-inspect history
+
+User: "One UI improvement for regle. When the user taps on a history entry,
+they should see all the words it matched. After a probe show the matched words
+with a discreet golden-yellow border."
+
+- Stored `matchedWords` on each history entry and highlighted the latest probe's
+  matched words on the board with a discreet `1px` golden-yellow border (solid
+  on active words, dashed on eliminated words, layering cleanly beneath purple
+  live typing previews, and settling cleanly after Ink Slash eliminations on
+  `MISS ✗`).
+- Made every history row clickable/keyboard-accessible (including post-game) to
+  highlight all matched words on the board and expand an inline chip list with a
+  `Use in bar ↗` button, across [`template.html`](template.html) and
+  [`index.html`](index.html).
