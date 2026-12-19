@@ -23,5 +23,8 @@ to them; they are being removed.
 - [`snag/`](snag/) — fetches a page and inlines everything it links to
   (stylesheets, `@import`s, images) into one self-contained HTML file, a
   one-shot way to get a first page for the archived `scratchy`.
+- [`snakes-and-ladders/`](snakes-and-ladders/) — **Snakes & Serenity**, a
+  zero-backend browser Snakes and Ladders game where snakes trigger frustrating
+  minigames and ladders trigger relaxing zen minigames.
 - [`archived/`](archived/) — deprecated projects kept for the record (`scratchy`, `wire`, and `web`,
   which moved to [Loupax/web](https://github.com/Loupax/web)).
