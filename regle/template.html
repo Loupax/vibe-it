@@ -2418,7 +2418,8 @@
       if (state.autoSolved) icons.push('💥');
       return [
         `Regle Jam ${PUZZLE.date || PUZZLE.id} · ${score} · ${probeChars} chars`,
-        icons.join(' ')
+        icons.join(' '),
+        'https://regle.loupax.com'
       ].join('\n');
     }
 

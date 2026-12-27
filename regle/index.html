@@ -2810,7 +2810,8 @@
       if (state.autoSolved) icons.push('💥');
       return [
         `Regle Jam (${state.board.length}w · ${state.jammers.length}J) ${score} · ${probeChars} chars`,
-        icons.join(' ')
+        icons.join(' '),
+        'https://regle.loupax.com'
       ].join('\n');
     }
 
