@@ -247,3 +247,34 @@ last bullet right now".
 - Preserved `Out of turns` when `maxLives === 0` (turn-cost direct click mode)
   and verified saved-move replay accepts the final direct-click word after the
   7th probe.
+
+## 2026-12-27: streamline to Jammer-only hunt with all-or-nothing lock-in & FX
+
+To simplify the mental model into a finished zero-luck daily puzzle, user:
+"Regarding regle, I think we should streamline the game a bit and call it done.
+Remove the word that needs to be found. The goal is to actually find the
+jammers.", "I'm thinking an all-or-nothing approach. Let's say the player has
+to find 4 jammers, they have to click 4 words and lock them in with a 'submit
+button'. The feeling I have in mind is that each button tap makes a sound of
+increasing pitch, like a scale, and when they submit they get a satisfying
+explosion effect. If proving reveals the jammers, the game can do it
+automatically to give a rewarding audio-visual cue to the player." and "Sure go
+with 8. Do whatever needs to be done in one PR".
+
+- Removed the hidden Target word and hearts (`♥`) across
+  [`internal/puzzle/crypto.go`](internal/puzzle/crypto.go),
+  [`internal/puzzle/puzzle.go`](internal/puzzle/puzzle.go),
+  [`cmd/regle/generate.go`](cmd/regle/generate.go),
+  [`cmd/regle/serve.go`](cmd/regle/serve.go),
+  [`cmd/regle/editor.html`](cmd/regle/editor.html),
+  [`template.html`](template.html), and [`index.html`](index.html), while
+  staying backwards-compatible with legacy JSONs containing `target`/`maxLives`.
+- Bumped default `maxTurns` from `7` to `8` for 4 Jammers on 16-word boards.
+- Probes report exact Jammer hit counts (`0–N HITS`): `0 HITS` slashes matched
+  words as safe; matching all `N` Jammers slashes unmatched words; partial hits
+  leave deduction to the player via history inspection.
+- Added all-or-nothing Lock-In bar with a rising-pitch Web Audio harmonic scale
+  as words are armed, a canvas + shockwave + synthesized explosion effect on
+  Submit (with hit/miss reveal on failure), a header mute toggle, and an
+  automatic staggered lock-in + explosion cascade when probing leaves only the
+  hidden Jammers unslashed.

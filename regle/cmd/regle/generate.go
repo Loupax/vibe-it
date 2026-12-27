@@ -577,9 +577,8 @@ func runGenerate(args []string) int {
 	maxLenFlag := fs.Int("max-len", 7, "maximum word length")
 	allowPluralsFlag := fs.Bool("allow-plurals", false, "allow trivial -S plural pairs")
 	jammersFlag := fs.Int("jammers", 4, "number of hidden jammers")
-	maxTurnsFlag := fs.Int("max-turns", 7, "max turns")
+	maxTurnsFlag := fs.Int("max-turns", 8, "max turns")
 	maxRegexFlag := fs.Int("max-regex", 16, "max regex length")
-	livesFlag := fs.Int("lives", 1, "direct click hearts")
 	cooldownFlag := fs.Int("cooldown", 30, "minimum days before reusing a word")
 	seedFlag := fs.Int64("seed", 0, "optional deterministic PRNG seed")
 	sysDictFlag := fs.String("sys-dict", "", "path to system words dictionary (default: /usr/share/dict/words)")
@@ -638,11 +637,10 @@ func runGenerate(args []string) int {
 
 	picked := slices.Clone(board)
 	rng.Shuffle(len(picked), func(i, j int) { picked[i], picked[j] = picked[j], picked[i] })
-	target := picked[0]
-	jammers := slices.Clone(picked[1 : 1+*jammersFlag])
+	jammers := slices.Clone(picked[:*jammersFlag])
 	slices.Sort(jammers)
 
-	secret, err := puzzle.EncryptSecret(puzzleID, target, jammers, nil)
+	secret, err := puzzle.EncryptSecret(puzzleID, jammers, nil)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: encrypt secret: %v\n", err)
 		return 1
@@ -655,7 +653,6 @@ func runGenerate(args []string) int {
 		JammerCount: *jammersFlag,
 		MaxTurns:    *maxTurnsFlag,
 		MaxRegexLen: *maxRegexFlag,
-		MaxLives:    *livesFlag,
 		Secret:      secret,
 	}
 

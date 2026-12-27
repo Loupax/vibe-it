@@ -4,12 +4,12 @@
 
 ## How to play
 
-Hidden on a fresh 16-word board are **1 Target** and **4 Jammers** (1–4 in Settings). Write a JavaScript regex (`/pattern/giu`) to isolate the Target before running out of turns.
+Hidden on a fresh 16-word board are **4 Jammers** (2–6 in Settings). Write JavaScript regexes (`/pattern/giu`) to locate them within **8 probe turns**, then lock in your picks.
 
-- **Clean probe (misses all Jammers):** Reports whether the Target matched (`MATCH ✓` / `MISS ✗`) and strikes through eliminated words.
-- **Jammed probe (hits a Jammer):** Burns the turn with no Target clue — the board shows how many Jammers are hidden and how many words your regex touches before submitting, leaving all Jammer deduction to the player.
-- **Direct click:** Click any bold word (or type its full word) to guess it directly — instant win if right, costs **1 ♥** if wrong (default: 1 heart, configurable in Settings).
-- **Random board every load:** Starts on a new board every time; `Settings` lets you adjust Jammers (`1–4`), clue mode (`Yes/No` or `0–N`), board size (`12–24`), board style, turn/regex caps, direct-click lives, and presets.
+- **Probe with regex:** Reports the exact number of Jammers matched (`0–N HITS`). **0 HITS** slashes all matched words as safe; matching **all Jammers** slashes every unmatched word.
+- **Arm & Submit (all-or-nothing):** Click bold words to arm them as Jammers (each tap climbs a rising synth scale). Once all N are armed, hit **Submit** to lock them in — all right triggers a detonation win, any mistake loses and reveals hits/misses. After your last probe turn, you still get your final all-or-nothing lock-in.
+- **Auto-solve:** If probing slashes away every safe word leaving only the Jammers, the board locks them in sequentially and detonates automatically.
+- **Random board every load:** Starts on a new board every time; `Settings` lets you adjust Jammers (`2–6`), board size (`12–24`), board style, turn/regex caps, auto-solve, and presets.
 
 ## Daily puzzle pipeline (Go + `Makefile`)
 
@@ -21,7 +21,7 @@ make install                  # installs regle to ~/.local/bin
 # or: make install PREFIX=/usr/local
 ```
 
-1. **Generate one daily near-anagram puzzle JSON** (`5–7L` Common English, `K=7`, encrypted `secret`, auto-avoids word repeats across existing JSONs in the directory):
+1. **Generate one daily near-anagram puzzle JSON** (`5–7L` Common English, `K=7`, 4 Jammers, 8 turns, encrypted `secret`, auto-avoids word repeats across existing JSONs in the directory):
    ```sh
    regle generate -date 2026-12-16 -out ~/.local/share/regle/puzzles/2026-12-16.json
    ```
@@ -36,13 +36,13 @@ make install                  # installs regle to ~/.local/bin
    ```sh
    regle build -out /var/www/regle/index.html ~/.local/share/regle/puzzles/"$(date +%F).json"
    ```
-   Hand-crafted holiday puzzles (e.g. `2026-10-31.json`) can specify plaintext `"target"` and `"jammers"` — `regle build` encrypts and strips them automatically when compiling.
+   Hand-crafted holiday puzzles (e.g. `2026-10-31.json`) can specify plaintext `"jammers"` — `regle build` encrypts and strips them automatically when compiling (legacy JSONs that also contain `"target"` or `"maxLives"` remain compatible).
 3. **Browse, playtest, and edit stored puzzles locally** (internal use only; binds `127.0.0.1:8766` by default):
    ```sh
    regle serve                   # serves ~/.local/share/regle/puzzles (or $XDG_DATA_HOME/regle/puzzles)
    # or: regle serve -dir /var/lib/regle/puzzles -addr 127.0.0.1:8766
    ```
-   Serves a filterable index of all stored puzzle JSONs, a puzzle-styled inline editor (live regex tester, click-to-edit words, `T`/`J` role toggles, atomic save with re-encrypted `secret`), and live `/play/<file>` previews.
+   Serves a filterable index of all stored puzzle JSONs, a puzzle-styled inline editor (live regex tester with exact Jammer hit preview, click-to-edit words, `J` toggle, atomic save with re-encrypted `secret`), and live `/play/<file>` previews.
 
 ## Deployment (`deploy/`)
 

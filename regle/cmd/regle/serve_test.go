@@ -37,7 +37,7 @@ func TestServeIndexEditAndPlay(t *testing.T) {
 	dir := t.TempDir()
 
 	// 1. Encrypted daily puzzle
-	sec, err := puzzle.EncryptSecret("2026-12-16", "SLATE", []string{"STALE"}, nil)
+	sec, err := puzzle.EncryptSecret("2026-12-16", []string{"STALE"}, nil)
 	if err != nil {
 		t.Fatalf("encrypt: %v", err)
 	}
@@ -46,9 +46,8 @@ func TestServeIndexEditAndPlay(t *testing.T) {
 		Date:        "2026-12-16",
 		Words:       []string{"LEAST", "SLATE", "STALE", "STEAL"},
 		JammerCount: 1,
-		MaxTurns:    7,
-		MaxRegexLen: 12,
-		MaxLives:    1,
+		MaxTurns:    8,
+		MaxRegexLen: 16,
 		Secret:      sec,
 	}
 	b1, _ := json.MarshalIndent(encDoc, "", "  ")
@@ -56,7 +55,7 @@ func TestServeIndexEditAndPlay(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 2. Plaintext hand-crafted holiday puzzle
+	// 2. Plaintext hand-crafted holiday puzzle (also verifies legacy "target" is ignored cleanly)
 	plainJSON := `{"id":"2026-10-31","date":"2026-10-31","words":["GHOST","WITCH","CANDY","BROOM"],"target":"GHOST","jammers":["WITCH"]}`
 	if err := os.WriteFile(filepath.Join(dir, "2026-10-31.json"), []byte(plainJSON), 0o644); err != nil {
 		t.Fatal(err)
@@ -109,20 +108,18 @@ func TestServeIndexEditAndPlay(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &ep); err != nil {
 		t.Fatal(err)
 	}
-	if ep.Target != "SLATE" || len(ep.Jammers) != 1 || ep.Jammers[0] != "STALE" {
+	if len(ep.Jammers) != 1 || ep.Jammers[0] != "STALE" {
 		t.Fatalf("unexpected decrypted puzzle: %+v", ep)
 	}
 
-	// PUT edit existing puzzle (change words, swap target, add 2nd jammer, update turns)
+	// PUT edit existing puzzle (change words, set 2 jammers, update turns)
 	update := saveRequest{
 		ID:          "2026-12-16",
 		Date:        "2026-12-16",
 		Words:       []string{"tales", "slate", "stale", "steal", "least"},
-		Target:      "tales",
 		Jammers:     []string{"steal", "least"},
-		MaxTurns:    8,
+		MaxTurns:    9,
 		MaxRegexLen: 14,
-		MaxLives:    2,
 	}
 	body, _ := json.Marshal(update)
 	rec = httptest.NewRecorder()
@@ -136,21 +133,21 @@ func TestServeIndexEditAndPlay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(savedBytes), `"target"`) || strings.Contains(string(savedBytes), `"jammers"`) {
+	if strings.Contains(string(savedBytes), `"jammers"`) {
 		t.Fatalf("saved JSON leaked plaintext secret keys:\n%s", string(savedBytes))
 	}
 	var saved puzzle.Puzzle
 	if err := json.Unmarshal(savedBytes, &saved); err != nil {
 		t.Fatal(err)
 	}
-	if saved.JammerCount != 2 || saved.MaxTurns != 8 || saved.MaxRegexLen != 14 || saved.MaxLives != 2 {
+	if saved.JammerCount != 2 || saved.MaxTurns != 9 || saved.MaxRegexLen != 14 {
 		t.Fatalf("unexpected saved metadata: %+v", saved)
 	}
 	dec, err := puzzle.DecryptSecret(saved.ID, saved.Secret)
 	if err != nil {
 		t.Fatalf("decrypt saved secret: %v", err)
 	}
-	if dec.Target != "TALES" || len(dec.Jammers) != 2 || dec.Jammers[0] != "LEAST" || dec.Jammers[1] != "STEAL" {
+	if len(dec.Jammers) != 2 || dec.Jammers[0] != "LEAST" || dec.Jammers[1] != "STEAL" {
 		t.Fatalf("unexpected decrypted saved secret: %+v", dec)
 	}
 
@@ -168,7 +165,7 @@ func TestServeIndexEditAndPlay(t *testing.T) {
 
 func TestServeValidationAndSecurity(t *testing.T) {
 	dir := t.TempDir()
-	plainJSON := `{"id":"2026-12-16","date":"2026-12-16","words":["SLATE","STALE"],"target":"SLATE","jammers":["STALE"]}`
+	plainJSON := `{"id":"2026-12-16","date":"2026-12-16","words":["SLATE","STALE"],"jammers":["STALE"]}`
 	if err := os.WriteFile(filepath.Join(dir, "2026-12-16.json"), []byte(plainJSON), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -177,8 +174,8 @@ func TestServeValidationAndSecurity(t *testing.T) {
 	// Cannot PUT a nonexistent file
 	validBody, _ := json.Marshal(saveRequest{
 		ID: "new", Date: "new", Words: []string{"ALPHA", "BRAVO"},
-		Target: "ALPHA", Jammers: []string{"BRAVO"},
-		MaxTurns: 7, MaxRegexLen: 12, MaxLives: 1,
+		Jammers: []string{"BRAVO"},
+		MaxTurns: 8, MaxRegexLen: 16,
 	})
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/api/puzzles/new.json", bytes.NewReader(validBody)))
@@ -196,8 +193,8 @@ func TestServeValidationAndSecurity(t *testing.T) {
 	// Rejects duplicate words on PUT
 	dupBody, _ := json.Marshal(saveRequest{
 		ID: "2026-12-16", Date: "2026-12-16", Words: []string{"SLATE", "slate", "STALE"},
-		Target: "SLATE", Jammers: []string{"STALE"},
-		MaxTurns: 7, MaxRegexLen: 12, MaxLives: 1,
+		Jammers: []string{"STALE"},
+		MaxTurns: 8, MaxRegexLen: 16,
 	})
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/api/puzzles/2026-12-16.json", bytes.NewReader(dupBody)))
@@ -208,8 +205,8 @@ func TestServeValidationAndSecurity(t *testing.T) {
 	// Rejects missing jammer
 	noJammerBody, _ := json.Marshal(saveRequest{
 		ID: "2026-12-16", Date: "2026-12-16", Words: []string{"SLATE", "STALE"},
-		Target: "SLATE", Jammers: []string{},
-		MaxTurns: 7, MaxRegexLen: 12, MaxLives: 1,
+		Jammers: []string{},
+		MaxTurns: 8, MaxRegexLen: 16,
 	})
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/api/puzzles/2026-12-16.json", bytes.NewReader(noJammerBody)))
