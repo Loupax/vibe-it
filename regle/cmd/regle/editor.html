@@ -1161,6 +1161,8 @@
         summaryEl.textContent = `Exceeds max regex length (${draft.maxRegexLen}).`;
       } else if (matched === 0) {
         summaryEl.textContent = 'Matches 0 words (blocked in game).';
+      } else if (matched === total) {
+        summaryEl.textContent = `Matches all ${total} words (blocked in game).`;
       } else if (hitJammers === 0) {
         summaryEl.textContent = `0 HITS (CLEAR) — slashes ${matched} safe word${matched === 1 ? '' : 's'}.`;
       } else if (totalJammers > 0 && hitJammers === totalJammers) {

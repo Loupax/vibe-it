@@ -62,7 +62,7 @@
     }
 
     *, *::before, *::after { box-sizing: border-box; }
-    html, body { margin: 0; padding: 0; }
+    html, body { margin: 0; padding: 0; max-width: 100%; overflow-x: clip; }
     body {
       background:
         repeating-linear-gradient(
@@ -86,9 +86,11 @@
     button, input, select { font: inherit; color: inherit; }
 
     .container {
+      width: 100%;
       max-width: 740px;
+      min-width: 0;
       margin: 0 auto;
-      padding: 22px 16px 38px;
+      padding: 22px 14px 38px;
       display: flex;
       flex-direction: column;
       gap: 14px;
@@ -329,6 +331,7 @@
       display: flex;
       flex-direction: column;
       gap: 7px;
+      min-width: 0;
       box-shadow: var(--shadow);
       transition: border-color 0.15s, box-shadow 0.15s;
     }
@@ -336,9 +339,9 @@
       border-color: var(--primary);
       box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 35%, transparent), 0 0 20px color-mix(in srgb, var(--primary) 16%, transparent);
     }
-    .input-form { display: flex; align-items: stretch; gap: 8px; }
+    .input-form { display: flex; align-items: stretch; gap: 8px; min-width: 0; }
     .regex-shell {
-      flex: 1; min-width: 0;
+      flex: 1 1 0; min-width: 0;
       display: flex; align-items: center;
       padding: 0 4px; border-radius: 3px;
       border: 1px solid transparent;
@@ -347,9 +350,9 @@
     }
     .regex-shell.invalid { border-color: var(--error); }
     .regex-delim { font-family: var(--font-mono); color: var(--muted); user-select: none; font-size: 0.88rem; }
-    .regex-flags { font-family: var(--font-mono); font-size: 0.74rem; color: var(--muted); user-select: none; margin-right: 10px; }
+    .regex-flags { font-family: var(--font-mono); font-size: 0.74rem; color: var(--muted); user-select: none; margin-right: 10px; flex-shrink: 0; }
     .regex-input {
-      flex: 1; min-width: 0; border: 0; background: transparent;
+      flex: 1 1 0; width: 0; min-width: 0; border: 0; background: transparent;
       padding: 6px 6px; font-family: var(--font-mono); font-size: 0.92rem;
       color: var(--fg); outline: none;
     }
@@ -357,7 +360,7 @@
     .char-count {
       font-family: var(--font-mono); font-size: 0.72rem;
       font-variant-numeric: tabular-nums; color: var(--muted);
-      user-select: none; white-space: nowrap;
+      user-select: none; white-space: nowrap; flex-shrink: 0;
     }
     .char-count.over { color: var(--error); font-weight: 700; }
 
@@ -384,6 +387,7 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
+      min-width: 0;
     }
     .board-grid {
       display: grid;
@@ -396,6 +400,7 @@
 
     .word-card {
       position: relative;
+      min-width: 0;
       border-radius: 4px;
       border: 1px solid var(--border);
       background: var(--card);
@@ -420,10 +425,12 @@
       pointer-events: none;
       transition: border-color 0.2s, opacity 0.16s;
     }
-    .word-card:hover:not(:disabled) {
-      border-color: var(--primary);
-      background: color-mix(in srgb, var(--primary) 12%, var(--card));
-      box-shadow: 0 0 12px color-mix(in srgb, var(--primary) 22%, transparent);
+    @media (hover: hover) {
+      .word-card:hover:not(:disabled) {
+        border-color: var(--primary);
+        background: color-mix(in srgb, var(--primary) 12%, var(--card));
+        box-shadow: 0 0 12px color-mix(in srgb, var(--primary) 22%, transparent);
+      }
     }
     .word-card:disabled { cursor: default; }
     .word-card.eliminated {
@@ -446,10 +453,19 @@
       border-left-color: var(--armed);
       opacity: 1;
     }
-    .word-card.is-armed:hover:not(:disabled) {
-      border-color: var(--armed);
-      background: color-mix(in srgb, var(--armed) 22%, var(--card));
-      box-shadow: 0 0 16px var(--armed-glow);
+    @media (hover: hover) {
+      .word-card.is-armed:hover:not(:disabled) {
+        border-color: var(--armed);
+        background: color-mix(in srgb, var(--armed) 22%, var(--card));
+        box-shadow: 0 0 16px var(--armed-glow);
+      }
+    }
+    @media (max-width: 480px) {
+      .input-card { padding: 9px 10px; }
+      .regex-flags { margin-right: 6px; }
+      #btnSubmit { padding: 8px 11px !important; }
+      .word-card { padding: 10px 8px; }
+      .word-text { font-size: 0.82rem; letter-spacing: 0.05em; }
     }
 
     /* Discreet golden-yellow border for last / inspected probe matches */
@@ -2093,8 +2109,23 @@
         const clean = err.message.replace(/^Invalid regular expression: \/.*\/[a-z]*:\s*/i, '');
         return { ok: false, msg: `Invalid regex: ${clean}`, tone: 'err' };
       }
-      if (!state.board.some(w => countMatchedChars(raw, w) > 0)) {
-        return { ok: false, msg: 'Matches 0 words on the board — check for typos.', tone: 'err' };
+      const activeHits = [...state.candidates].filter(w => countMatchedChars(raw, w) > 0).length;
+      if (activeHits === 0) {
+        const anyBoard = state.board.some(w => countMatchedChars(raw, w) > 0);
+        return {
+          ok: false,
+          msg: anyBoard
+            ? 'Only matches already-cleared words — target the remaining words.'
+            : 'Matches 0 words on the board — check for typos.',
+          tone: 'err'
+        };
+      }
+      if (activeHits === state.candidates.size) {
+        return {
+          ok: false,
+          msg: `Matches all ${state.candidates.size} remaining words — narrow it down to get a clue.`,
+          tone: 'err'
+        };
       }
       return { ok: true, msg: 'Valid regex — probe reports exact Jammer hits.', tone: 'neutral' };
     }
