@@ -1701,21 +1701,11 @@
         const clean = err.message.replace(/^Invalid regular expression: \/.*\/[a-z]*:\s*/i, '');
         return { ok: false, msg: `Invalid regex: ${clean}`, tone: 'err' };
       }
-      const activeHits = [...state.candidates].filter(w => countMatchedChars(raw, w) > 0).length;
-      if (activeHits === 0) {
-        const anyBoard = state.board.some(w => countMatchedChars(raw, w) > 0);
+      const boardHits = state.board.filter(w => countMatchedChars(raw, w) > 0).length;
+      if (boardHits === state.board.length) {
         return {
           ok: false,
-          msg: anyBoard
-            ? 'Only matches already-cleared words — target the remaining words.'
-            : 'Matches 0 words on the board — check for typos.',
-          tone: 'err'
-        };
-      }
-      if (activeHits === state.candidates.size) {
-        return {
-          ok: false,
-          msg: `Matches all ${state.candidates.size} remaining words — narrow it down to get a clue.`,
+          msg: `Matches all ${state.board.length} words — narrow it down to get a clue.`,
           tone: 'err'
         };
       }
@@ -1840,6 +1830,7 @@
       // Disarm any selected word just proven safe
       state.selected = state.selected.filter(w => state.candidates.has(w));
 
+      const cleared = prevCount - state.candidates.size;
       const autoSolved = state.candidates.size === JAMMERS.length;
       const entry = {
         isSubmission: false,
@@ -1854,15 +1845,28 @@
         state.autoSolved = true;
         state.lastNotice = { text: `All ${JAMMERS.length} Jammers isolated — locking in!`, tone: 'good' };
       } else if (jamHits === 0) {
-        state.lastNotice = {
-          text: `0 HITS — /${raw}/ cleared ${prevCount - state.candidates.size} safe word${prevCount - state.candidates.size === 1 ? '' : 's'} (${prevCount} → ${state.candidates.size}).`,
-          tone: 'good'
-        };
+        if (matchedWords.length === 0) {
+          state.lastNotice = { text: `0 HITS — /${raw}/ matched 0 words.`, tone: 'neutral' };
+        } else if (cleared === 0) {
+          state.lastNotice = { text: `0 HITS — /${raw}/ only matched already-cleared words.`, tone: 'neutral' };
+        } else {
+          state.lastNotice = {
+            text: `0 HITS — /${raw}/ cleared ${cleared} safe word${cleared === 1 ? '' : 's'} (${prevCount} → ${state.candidates.size}).`,
+            tone: 'good'
+          };
+        }
       } else if (jamHits === JAMMERS.length) {
-        state.lastNotice = {
-          text: `ALL ${jamHits}/${JAMMERS.length} HITS — /${raw}/ narrowed board ${prevCount} → ${state.candidates.size}.`,
-          tone: 'good'
-        };
+        if (cleared === 0) {
+          state.lastNotice = {
+            text: `ALL ${jamHits}/${JAMMERS.length} HITS — /${raw}/ matched all remaining words.`,
+            tone: 'neutral'
+          };
+        } else {
+          state.lastNotice = {
+            text: `ALL ${jamHits}/${JAMMERS.length} HITS — /${raw}/ narrowed board ${prevCount} → ${state.candidates.size}.`,
+            tone: 'good'
+          };
+        }
       } else {
         state.lastNotice = {
           text: `${jamHits} ${jamHits === 1 ? 'HIT' : 'HITS'} — /${raw}/ touched ${jamHits} of ${JAMMERS.length} Jammers.`,

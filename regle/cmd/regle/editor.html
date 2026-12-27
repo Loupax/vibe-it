@@ -1160,7 +1160,7 @@
       if (pattern.length > draft.maxRegexLen) {
         summaryEl.textContent = `Exceeds max regex length (${draft.maxRegexLen}).`;
       } else if (matched === 0) {
-        summaryEl.textContent = 'Matches 0 words (blocked in game).';
+        summaryEl.textContent = '0 HITS — matches 0 words (clears nothing).';
       } else if (matched === total) {
         summaryEl.textContent = `Matches all ${total} words (blocked in game).`;
       } else if (hitJammers === 0) {
