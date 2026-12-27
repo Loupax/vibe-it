@@ -11,8 +11,9 @@ import (
 const appPepper = "regle-jam-v1::secret-keystream"
 
 // Secret holds the hidden puzzle answers.
+// Legacy encrypted secrets that also include a "target" field remain readable
+// because json.Unmarshal ignores unknown fields.
 type Secret struct {
-	Target  string   `json:"target"`
 	Jammers []string `json:"jammers"`
 }
 
@@ -43,9 +44,9 @@ func keystream(puzzleID string, nonce []byte, length int) []byte {
 	return out
 }
 
-// EncryptSecret encrypts target and jammers with a random 8-byte nonce (or the
-// provided 8-byte nonce when non-nil) into a base64 string matching template.html.
-func EncryptSecret(puzzleID, target string, jammers []string, nonce []byte) (string, error) {
+// EncryptSecret encrypts jammers with a random 8-byte nonce (or the provided
+// 8-byte nonce when non-nil) into a base64 string matching template.html.
+func EncryptSecret(puzzleID string, jammers []string, nonce []byte) (string, error) {
 	if nonce == nil {
 		nonce = make([]byte, 8)
 		if _, err := rand.Read(nonce); err != nil {
@@ -56,7 +57,7 @@ func EncryptSecret(puzzleID, target string, jammers []string, nonce []byte) (str
 		return "", errors.New("nonce must be 8 bytes")
 	}
 
-	payload, err := json.Marshal(Secret{Target: target, Jammers: jammers})
+	payload, err := json.Marshal(Secret{Jammers: jammers})
 	if err != nil {
 		return "", err
 	}

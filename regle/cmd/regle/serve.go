@@ -28,7 +28,6 @@ type puzzleSummary struct {
 	JammerCount int    `json:"jammerCount"`
 	MaxTurns    int    `json:"maxTurns"`
 	MaxRegexLen int    `json:"maxRegexLen"`
-	MaxLives    int    `json:"maxLives"`
 	Encrypted   bool   `json:"encrypted"`
 	Error       string `json:"error,omitempty"`
 }
@@ -44,11 +43,9 @@ type editablePuzzle struct {
 	ID           string   `json:"id"`
 	Date         string   `json:"date"`
 	Words        []string `json:"words"`
-	Target       string   `json:"target"`
 	Jammers      []string `json:"jammers"`
 	MaxTurns     int      `json:"maxTurns"`
 	MaxRegexLen  int      `json:"maxRegexLen"`
-	MaxLives     int      `json:"maxLives"`
 	WasPlaintext bool     `json:"wasPlaintext,omitempty"`
 	RawJSON      string   `json:"rawJson"`
 }
@@ -57,11 +54,9 @@ type saveRequest struct {
 	ID          string   `json:"id"`
 	Date        string   `json:"date"`
 	Words       []string `json:"words"`
-	Target      string   `json:"target"`
 	Jammers     []string `json:"jammers"`
 	MaxTurns    int      `json:"maxTurns"`
 	MaxRegexLen int      `json:"maxRegexLen"`
-	MaxLives    int      `json:"maxLives"`
 }
 
 func defaultPuzzlesDir() string {
@@ -157,13 +152,11 @@ func loadEditable(dir, name string) (editablePuzzle, int, error) {
 		}
 	}
 
-	var target string
 	var jammers []string
 	wasPlaintext := false
 
-	if raw.Target != "" || len(raw.Jammers) > 0 {
+	if len(raw.Jammers) > 0 {
 		wasPlaintext = true
-		target = strings.ToUpper(strings.TrimSpace(raw.Target))
 		jammers = make([]string, 0, len(raw.Jammers))
 		for _, j := range raw.Jammers {
 			uj := strings.ToUpper(strings.TrimSpace(j))
@@ -176,7 +169,6 @@ func loadEditable(dir, name string) (editablePuzzle, int, error) {
 		if err != nil {
 			return editablePuzzle{}, http.StatusUnprocessableEntity, fmt.Errorf("decrypt secret: %w", err)
 		}
-		target = strings.ToUpper(strings.TrimSpace(dec.Target))
 		jammers = make([]string, 0, len(dec.Jammers))
 		for _, j := range dec.Jammers {
 			uj := strings.ToUpper(strings.TrimSpace(j))
@@ -185,7 +177,7 @@ func loadEditable(dir, name string) (editablePuzzle, int, error) {
 			}
 		}
 	} else {
-		return editablePuzzle{}, http.StatusUnprocessableEntity, errors.New("puzzle JSON has neither 'secret' nor 'target'+'jammers'")
+		return editablePuzzle{}, http.StatusUnprocessableEntity, errors.New("puzzle JSON has neither 'secret' nor 'jammers'")
 	}
 
 	return editablePuzzle{
@@ -193,11 +185,9 @@ func loadEditable(dir, name string) (editablePuzzle, int, error) {
 		ID:           id,
 		Date:         date,
 		Words:        words,
-		Target:       target,
 		Jammers:      jammers,
-		MaxTurns:     intOrDefault(raw.MaxTurns, 7),
+		MaxTurns:     intOrDefault(raw.MaxTurns, 8),
 		MaxRegexLen:  intOrDefault(raw.MaxRegexLen, 16),
-		MaxLives:     intOrDefault(raw.MaxLives, 1),
 		WasPlaintext: wasPlaintext,
 		RawJSON:      strings.TrimSpace(string(rawBytes)),
 	}, http.StatusOK, nil
@@ -227,10 +217,9 @@ func summarizeFile(dir, name string) puzzleSummary {
 	sum.ID = id
 	sum.Date = date
 	sum.WordCount = len(raw.Words)
-	sum.MaxTurns = intOrDefault(raw.MaxTurns, 7)
+	sum.MaxTurns = intOrDefault(raw.MaxTurns, 8)
 	sum.MaxRegexLen = intOrDefault(raw.MaxRegexLen, 16)
-	sum.MaxLives = intOrDefault(raw.MaxLives, 1)
-	sum.Encrypted = raw.Secret != "" && raw.Target == "" && len(raw.Jammers) == 0
+	sum.Encrypted = raw.Secret != "" && len(raw.Jammers) == 0
 
 	if raw.JammerCount != nil {
 		sum.JammerCount = *raw.JammerCount
@@ -370,10 +359,6 @@ func newServeHandler(dir, templateStr string) http.Handler {
 			writeErr(w, http.StatusBadRequest, "maxRegexLen must be between 1 and 128")
 			return
 		}
-		if req.MaxLives < 1 || req.MaxLives > 20 {
-			writeErr(w, http.StatusBadRequest, "maxLives must be between 1 and 20")
-			return
-		}
 
 		seen := make(map[string]struct{}, len(req.Words))
 		cleanWords := make([]string, 0, len(req.Words))
@@ -393,16 +378,13 @@ func newServeHandler(dir, templateStr string) http.Handler {
 
 		maxTurns := req.MaxTurns
 		maxRegexLen := req.MaxRegexLen
-		maxLives := req.MaxLives
 		raw := puzzle.RawPuzzle{
 			ID:          strings.TrimSpace(req.ID),
 			Date:        strings.TrimSpace(req.Date),
 			Words:       cleanWords,
-			Target:      strings.TrimSpace(req.Target),
 			Jammers:     req.Jammers,
 			MaxTurns:    &maxTurns,
 			MaxRegexLen: &maxRegexLen,
-			MaxLives:    &maxLives,
 		}
 
 		prepared, err := puzzle.Prepare(raw)

@@ -19,12 +19,12 @@ type Puzzle struct {
 	JammerCount int      `json:"jammerCount"`
 	MaxTurns    int      `json:"maxTurns"`
 	MaxRegexLen int      `json:"maxRegexLen"`
-	MaxLives    int      `json:"maxLives"`
 	Secret      string   `json:"secret"`
 }
 
 // RawPuzzle supports both pre-encrypted JSONs (Secret set) and hand-crafted
-// JSONs (Target + Jammers set in plaintext, encrypted automatically on build).
+// JSONs (Jammers set in plaintext, encrypted automatically on build).
+// Legacy JSONs containing "target" or "maxLives" are ignored cleanly.
 type RawPuzzle struct {
 	ID          string   `json:"id"`
 	Date        string   `json:"date"`
@@ -32,9 +32,7 @@ type RawPuzzle struct {
 	JammerCount *int     `json:"jammerCount"`
 	MaxTurns    *int     `json:"maxTurns"`
 	MaxRegexLen *int     `json:"maxRegexLen"`
-	MaxLives    *int     `json:"maxLives"`
 	Secret      string   `json:"secret"`
-	Target      string   `json:"target"`
 	Jammers     []string `json:"jammers"`
 }
 
@@ -46,7 +44,7 @@ func intOr(p *int, fallback int) int {
 }
 
 // Prepare validates a RawPuzzle and ensures Secret is encrypted and consistent
-// with Words (stripping any plaintext Target/Jammers).
+// with Words (stripping any plaintext Jammers).
 func Prepare(raw RawPuzzle) (Puzzle, error) {
 	id := strings.TrimSpace(raw.ID)
 	date := strings.TrimSpace(raw.Date)
@@ -81,20 +79,13 @@ func Prepare(raw RawPuzzle) (Puzzle, error) {
 	var secretB64 string
 	var jammerCount int
 
-	if raw.Target != "" || len(raw.Jammers) > 0 {
-		target := strings.ToUpper(strings.TrimSpace(raw.Target))
-		if _, ok := wordSet[target]; !ok {
-			return Puzzle{}, fmt.Errorf("target %q is not in words", target)
-		}
+	if len(raw.Jammers) > 0 {
 		jammers := make([]string, 0, len(raw.Jammers))
 		jSeen := make(map[string]struct{}, len(raw.Jammers))
 		for _, j := range raw.Jammers {
 			uj := strings.ToUpper(strings.TrimSpace(j))
 			if _, ok := wordSet[uj]; !ok {
 				return Puzzle{}, fmt.Errorf("jammer %q is not in words", uj)
-			}
-			if uj == target {
-				return Puzzle{}, errors.New("target cannot also be a jammer")
 			}
 			if _, dup := jSeen[uj]; dup {
 				continue
@@ -105,8 +96,11 @@ func Prepare(raw RawPuzzle) (Puzzle, error) {
 		if len(jammers) == 0 {
 			return Puzzle{}, errors.New("at least one jammer is required")
 		}
+		if len(jammers) >= len(words) {
+			return Puzzle{}, errors.New("jammers must be fewer than total words")
+		}
 		slices.Sort(jammers)
-		enc, err := EncryptSecret(id, target, jammers, nil)
+		enc, err := EncryptSecret(id, jammers, nil)
 		if err != nil {
 			return Puzzle{}, err
 		}
@@ -117,21 +111,24 @@ func Prepare(raw RawPuzzle) (Puzzle, error) {
 		if err != nil {
 			return Puzzle{}, fmt.Errorf("invalid secret: %w", err)
 		}
-		if _, ok := wordSet[dec.Target]; !ok {
-			return Puzzle{}, errors.New("decrypted target is not in words")
-		}
 		if len(dec.Jammers) == 0 {
 			return Puzzle{}, errors.New("decrypted secret has no jammers")
 		}
+		jSeen := make(map[string]struct{}, len(dec.Jammers))
 		for _, j := range dec.Jammers {
-			if _, ok := wordSet[j]; !ok || j == dec.Target {
+			uj := strings.ToUpper(strings.TrimSpace(j))
+			if _, ok := wordSet[uj]; !ok {
 				return Puzzle{}, errors.New("decrypted jammers do not match words")
 			}
+			jSeen[uj] = struct{}{}
+		}
+		if len(jSeen) >= len(words) {
+			return Puzzle{}, errors.New("decrypted jammers must be fewer than total words")
 		}
 		secretB64 = raw.Secret
-		jammerCount = intOr(raw.JammerCount, len(dec.Jammers))
+		jammerCount = intOr(raw.JammerCount, len(jSeen))
 	} else {
-		return Puzzle{}, errors.New("puzzle JSON must contain either 'secret' or 'target'+'jammers'")
+		return Puzzle{}, errors.New("puzzle JSON must contain either 'secret' or 'jammers'")
 	}
 
 	return Puzzle{
@@ -139,9 +136,8 @@ func Prepare(raw RawPuzzle) (Puzzle, error) {
 		Date:        date,
 		Words:       words,
 		JammerCount: jammerCount,
-		MaxTurns:    intOr(raw.MaxTurns, 7),
+		MaxTurns:    intOr(raw.MaxTurns, 8),
 		MaxRegexLen: intOr(raw.MaxRegexLen, 16),
-		MaxLives:    intOr(raw.MaxLives, 1),
 		Secret:      secretB64,
 	}, nil
 }

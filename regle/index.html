@@ -17,6 +17,8 @@
       --border-strong: #563a96;
       --primary: #c882ff;
       --primary-fg: #0b0615;
+      --armed: #f472b6;
+      --armed-glow: rgba(244, 114, 182, 0.28);
       --success: #34d399;
       --warning: #fbbf24;
       --gold-border: rgba(245, 194, 66, 0.56);
@@ -44,6 +46,8 @@
       --border-strong: #bca9e3;
       --primary: #7c3aed;
       --primary-fg: #ffffff;
+      --armed: #db2777;
+      --armed-glow: rgba(219, 39, 119, 0.22);
       --success: #15803d;
       --warning: #b45309;
       --gold-border: rgba(202, 138, 4, 0.62);
@@ -58,7 +62,7 @@
     }
 
     *, *::before, *::after { box-sizing: border-box; }
-    html, body { margin: 0; padding: 0; }
+    html, body { margin: 0; padding: 0; max-width: 100%; overflow-x: clip; }
     body {
       background:
         repeating-linear-gradient(
@@ -82,9 +86,11 @@
     button, input, select { font: inherit; color: inherit; }
 
     .container {
+      width: 100%;
       max-width: 740px;
+      min-width: 0;
       margin: 0 auto;
-      padding: 22px 16px 38px;
+      padding: 22px 14px 38px;
       display: flex;
       flex-direction: column;
       gap: 14px;
@@ -179,7 +185,9 @@
       background: var(--primary);
       color: var(--primary-fg);
     }
-    .btn-icon { padding: 5px 8px; }
+    .btn-icon { padding: 5px 8px; display: inline-flex; align-items: center; justify-content: center; }
+    .btn-icon svg { width: 14px; height: 14px; display: block; }
+    .btn-muted { opacity: 0.55; }
     .btn-active {
       border-color: var(--primary);
       background: color-mix(in srgb, var(--primary) 20%, var(--surface));
@@ -242,7 +250,6 @@
       .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     .field { display: flex; flex-direction: column; gap: 4px; }
-    .field-wide { grid-column: 1 / -1; }
     .field label { font-size: 0.72rem; color: var(--muted); }
     .field select {
       width: 100%; padding: 6px 8px; border-radius: 3px;
@@ -276,19 +283,26 @@
       font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;
     }
     .pill-hit { background: color-mix(in srgb, var(--primary) 18%, transparent); color: var(--primary); }
+    .pill-armed { background: color-mix(in srgb, var(--armed) 20%, transparent); color: var(--armed); }
     .pill-safe { background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); }
     .pill-miss { background: color-mix(in srgb, var(--muted) 16%, transparent); color: var(--muted); }
     .pill-warn { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
     .pill-error { background: color-mix(in srgb, var(--error) 18%, transparent); color: var(--error); }
 
     .tint-success {
-      background: color-mix(in srgb, var(--success) 13%, var(--card));
-      border-color: color-mix(in srgb, var(--success) 62%, transparent);
-      box-shadow: 0 0 14px color-mix(in srgb, var(--success) 18%, transparent);
+      background: color-mix(in srgb, var(--success) 13%, var(--card)) !important;
+      border-color: color-mix(in srgb, var(--success) 68%, transparent) !important;
+      box-shadow: 0 0 14px color-mix(in srgb, var(--success) 20%, transparent) !important;
+    }
+    .tint-warn {
+      background: color-mix(in srgb, var(--warning) 12%, var(--card)) !important;
+      border-color: color-mix(in srgb, var(--warning) 65%, transparent) !important;
+      box-shadow: 0 0 12px color-mix(in srgb, var(--warning) 16%, transparent) !important;
     }
     .tint-error {
-      background: color-mix(in srgb, var(--error) 13%, var(--card));
-      border-color: color-mix(in srgb, var(--error) 62%, transparent);
+      background: color-mix(in srgb, var(--error) 13%, var(--card)) !important;
+      border-color: color-mix(in srgb, var(--error) 65%, transparent) !important;
+      box-shadow: 0 0 12px color-mix(in srgb, var(--error) 16%, transparent) !important;
     }
 
     /* Result Banner */
@@ -301,7 +315,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      animation: popIn 0.18s ease-out;
+      animation: popIn 0.22s ease-out;
     }
     .result-title { font-size: 0.95rem; font-weight: 700; }
     .result-sub { font-family: var(--font-mono); font-size: 0.74rem; color: var(--muted); margin-top: 2px; }
@@ -317,6 +331,7 @@
       display: flex;
       flex-direction: column;
       gap: 7px;
+      min-width: 0;
       box-shadow: var(--shadow);
       transition: border-color 0.15s, box-shadow 0.15s;
     }
@@ -324,9 +339,9 @@
       border-color: var(--primary);
       box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 35%, transparent), 0 0 20px color-mix(in srgb, var(--primary) 16%, transparent);
     }
-    .input-form { display: flex; align-items: stretch; gap: 8px; }
+    .input-form { display: flex; align-items: stretch; gap: 8px; min-width: 0; }
     .regex-shell {
-      flex: 1; min-width: 0;
+      flex: 1 1 0; min-width: 0;
       display: flex; align-items: center;
       padding: 0 4px; border-radius: 3px;
       border: 1px solid transparent;
@@ -335,9 +350,9 @@
     }
     .regex-shell.invalid { border-color: var(--error); }
     .regex-delim { font-family: var(--font-mono); color: var(--muted); user-select: none; font-size: 0.88rem; }
-    .regex-flags { font-family: var(--font-mono); font-size: 0.74rem; color: var(--muted); user-select: none; margin-right: 10px; }
+    .regex-flags { font-family: var(--font-mono); font-size: 0.74rem; color: var(--muted); user-select: none; margin-right: 10px; flex-shrink: 0; }
     .regex-input {
-      flex: 1; min-width: 0; border: 0; background: transparent;
+      flex: 1 1 0; width: 0; min-width: 0; border: 0; background: transparent;
       padding: 6px 6px; font-family: var(--font-mono); font-size: 0.92rem;
       color: var(--fg); outline: none;
     }
@@ -345,7 +360,7 @@
     .char-count {
       font-family: var(--font-mono); font-size: 0.72rem;
       font-variant-numeric: tabular-nums; color: var(--muted);
-      user-select: none; white-space: nowrap;
+      user-select: none; white-space: nowrap; flex-shrink: 0;
     }
     .char-count.over { color: var(--error); font-weight: 700; }
 
@@ -368,6 +383,12 @@
     }
 
     /* Word Grid — Signal Intercept cards + Ink Slash */
+    .board-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
     .board-grid {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -379,6 +400,7 @@
 
     .word-card {
       position: relative;
+      min-width: 0;
       border-radius: 4px;
       border: 1px solid var(--border);
       background: var(--card);
@@ -389,7 +411,7 @@
       gap: 4px;
       text-align: left;
       cursor: pointer;
-      transition: border-color 0.2s, background 0.16s, box-shadow 0.2s, opacity 0.16s;
+      transition: border-color 0.2s, background 0.16s, box-shadow 0.2s, opacity 0.16s, transform 0.12s;
     }
     .word-card::after {
       content: "";
@@ -403,10 +425,12 @@
       pointer-events: none;
       transition: border-color 0.2s, opacity 0.16s;
     }
-    .word-card:hover:not(:disabled) {
-      border-color: var(--primary);
-      background: color-mix(in srgb, var(--primary) 12%, var(--card));
-      box-shadow: 0 0 12px color-mix(in srgb, var(--primary) 22%, transparent);
+    @media (hover: hover) {
+      .word-card:hover:not(:disabled) {
+        border-color: var(--primary);
+        background: color-mix(in srgb, var(--primary) 12%, var(--card));
+        box-shadow: 0 0 12px color-mix(in srgb, var(--primary) 22%, transparent);
+      }
     }
     .word-card:disabled { cursor: default; }
     .word-card.eliminated {
@@ -418,6 +442,32 @@
     }
     .word-card.eliminated::after { opacity: 0.18; }
 
+    /* Armed Jammer selection state */
+    .word-card.is-armed {
+      border-color: var(--armed);
+      background: color-mix(in srgb, var(--armed) 16%, var(--card));
+      box-shadow: 0 0 14px var(--armed-glow), inset 0 0 0 1px color-mix(in srgb, var(--armed) 24%, transparent);
+    }
+    .word-card.is-armed::after {
+      border-top-color: var(--armed);
+      border-left-color: var(--armed);
+      opacity: 1;
+    }
+    @media (hover: hover) {
+      .word-card.is-armed:hover:not(:disabled) {
+        border-color: var(--armed);
+        background: color-mix(in srgb, var(--armed) 22%, var(--card));
+        box-shadow: 0 0 16px var(--armed-glow);
+      }
+    }
+    @media (max-width: 480px) {
+      .input-card { padding: 9px 10px; }
+      .regex-flags { margin-right: 6px; }
+      #btnSubmit { padding: 8px 11px !important; }
+      .word-card { padding: 10px 8px; }
+      .word-text { font-size: 0.82rem; letter-spacing: 0.05em; }
+    }
+
     /* Discreet golden-yellow border for last / inspected probe matches */
     .word-card.probe-matched {
       border-color: var(--gold-border);
@@ -428,6 +478,10 @@
       border-top-color: var(--gold-border-overlap);
       border-left-color: var(--gold-border-overlap);
       opacity: 0.9;
+    }
+    .word-card.is-armed.probe-matched {
+      border-color: var(--armed);
+      box-shadow: 0 0 0 1px var(--gold-border), 0 0 14px var(--armed-glow);
     }
     .word-card.eliminated.probe-matched {
       opacity: 1;
@@ -445,8 +499,9 @@
       opacity: 0.65;
     }
     .word-card.tint-success.probe-matched,
+    .word-card.tint-warn.probe-matched,
     .word-card.tint-error.probe-matched {
-      box-shadow: 0 0 0 1px var(--gold-border), 0 0 12px var(--gold-glow);
+      box-shadow: 0 0 0 1px var(--gold-border), 0 0 12px var(--gold-glow) !important;
     }
 
     .word-card.preview-match {
@@ -458,10 +513,16 @@
       border-color: var(--gold-border-overlap);
       box-shadow: inset 0 0 12px color-mix(in srgb, var(--primary) 20%, transparent), 0 0 10px var(--gold-glow);
     }
-    .word-card.preview-direct {
-      background: color-mix(in srgb, var(--success) 14%, var(--card));
-      border-color: var(--success);
-      box-shadow: 0 0 12px color-mix(in srgb, var(--success) 20%, transparent);
+    .word-card.preview-match.is-armed {
+      border-color: var(--armed);
+      background: color-mix(in srgb, var(--armed) 18%, color-mix(in srgb, var(--primary) 14%, var(--card)));
+      box-shadow: inset 0 0 12px color-mix(in srgb, var(--primary) 22%, transparent), 0 0 14px var(--armed-glow);
+    }
+
+    .word-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
     }
 
     .word-text {
@@ -479,6 +540,7 @@
       font-weight: 500;
     }
     .word-text.solved { color: var(--success); }
+    .word-text.warn { color: var(--warning); }
     .word-text.danger { color: var(--error); }
 
     .strike-bar {
@@ -495,6 +557,94 @@
       pointer-events: none;
     }
     .word-card.eliminated .strike-bar { transform: scaleX(1); }
+
+    /* Lock-In Bar beneath the board */
+    .lock-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+    }
+    .lock-bar.is-ready {
+      border-color: color-mix(in srgb, var(--armed) 72%, transparent);
+      background: color-mix(in srgb, var(--armed) 8%, var(--surface));
+      box-shadow: 0 0 18px var(--armed-glow);
+    }
+    .lock-bar.is-final {
+      border-color: color-mix(in srgb, var(--warning) 72%, transparent);
+      box-shadow: 0 0 16px color-mix(in srgb, var(--warning) 16%, transparent);
+    }
+    .lock-bar.is-final.is-ready {
+      border-color: var(--armed);
+      box-shadow: 0 0 20px var(--armed-glow);
+    }
+    .lock-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .arm-pips {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .arm-pip {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      transform: rotate(45deg);
+      border: 1.5px solid var(--border-strong);
+      background: transparent;
+      transition: background 0.16s, border-color 0.16s, box-shadow 0.16s, transform 0.18s;
+    }
+    .arm-pip.filled {
+      border-color: var(--armed);
+      background: var(--armed);
+      box-shadow: 0 0 8px var(--armed-glow);
+      transform: rotate(45deg) scale(1.1);
+    }
+    .lock-label {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+    .lock-bar.is-ready .lock-label {
+      color: var(--fg);
+      font-weight: 600;
+    }
+    .lock-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn-detonate {
+      padding: 6px 16px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      border-color: var(--border-strong);
+      color: var(--muted);
+    }
+    .btn-detonate.is-ready {
+      background: color-mix(in srgb, var(--armed) 22%, var(--surface));
+      border-color: var(--armed);
+      color: var(--fg);
+      box-shadow: 0 0 16px var(--armed-glow);
+      animation: readyPulse 1.8s ease-in-out infinite;
+    }
+    .btn-detonate.is-ready:hover:not(:disabled) {
+      background: var(--armed);
+      border-color: var(--armed);
+      color: #ffffff;
+      box-shadow: 0 0 22px var(--armed-glow);
+    }
 
     /* Ink Slash elimination animation */
     @keyframes inkSlashCard {
@@ -542,12 +692,68 @@
     .word-card.is-slashing .strike-bar {
       animation: inkSlashLine 440ms cubic-bezier(0.22, 1, 0.36, 1) var(--slash-delay, 0ms) both;
     }
+
+    /* Arming, Detonation & Impact Animations */
+    @keyframes armPop {
+      0%   { transform: scale(1); }
+      40%  { transform: scale(1.06); }
+      100% { transform: scale(1); }
+    }
+    @keyframes readyPulse {
+      0%, 100% { box-shadow: 0 0 14px var(--armed-glow); }
+      50%      { box-shadow: 0 0 24px var(--armed-glow); }
+    }
+    @keyframes cardBlast {
+      0%   { transform: scale(1); filter: brightness(1); }
+      22%  { transform: scale(1.09); filter: brightness(1.65); }
+      55%  { transform: scale(0.97); filter: brightness(1.12); }
+      100% { transform: scale(1); filter: brightness(1); }
+    }
+    @keyframes boardRecoil {
+      0%   { transform: scale(1); }
+      20%  { transform: scale(1.015) translateY(-2px); }
+      48%  { transform: scale(0.994) translateY(1px); }
+      100% { transform: scale(1) translateY(0); }
+    }
+    .word-card.animate-arm { animation: armPop 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+    .word-card.animate-blast { animation: cardBlast 480ms cubic-bezier(0.16, 1, 0.3, 1); }
+    .board-grid.animate-recoil { animation: boardRecoil 340ms cubic-bezier(0.22, 1, 0.36, 1); }
+
+    /* Explosion Overlay Canvas & Shockwave Rings */
+    #fxCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 999;
+    }
+    .shockwave-ring {
+      position: fixed;
+      border-radius: 999px;
+      pointer-events: none;
+      z-index: 998;
+      transform: translate(-50%, -50%) scale(0.2);
+      border: 2.5px solid var(--ring-color, #34d399);
+      box-shadow: 0 0 18px var(--ring-color, #34d399), inset 0 0 12px var(--ring-color, #34d399);
+      animation: shockwaveExpand 560ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes shockwaveExpand {
+      0%   { width: 24px; height: 24px; opacity: 0.95; transform: translate(-50%, -50%) scale(0.35); border-width: 3px; }
+      100% { width: 210px; height: 210px; opacity: 0; transform: translate(-50%, -50%) scale(1.1); border-width: 1px; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .word-card.is-slashing,
       .word-card.is-slashing.probe-matched,
       .word-card.is-slashing .word-text,
       .word-card.is-slashing.probe-matched .word-text,
-      .word-card.is-slashing .strike-bar { animation: none; }
+      .word-card.is-slashing .strike-bar,
+      .word-card.animate-arm,
+      .word-card.animate-blast,
+      .board-grid.animate-recoil,
+      .btn-detonate.is-ready,
+      .shockwave-ring { animation: none !important; }
       .word-card.is-slashing { background: color-mix(in srgb, var(--bg) 70%, transparent); border-color: color-mix(in srgb, var(--border) 62%, transparent); border-style: dashed; opacity: 0.38; }
       .word-card.is-slashing.probe-matched { opacity: 1; background: color-mix(in srgb, var(--bg) 74%, transparent); border-color: var(--gold-border-dashed); }
       .word-card.is-slashing .word-text { color: var(--muted); font-weight: 500; }
@@ -561,13 +767,6 @@
       border-radius: 2px;
       padding: 0 1px;
     }
-
-    /* Pips (Char count mode) */
-    .pips { display: inline-flex; align-items: center; gap: 3px; }
-    .pip { width: 6px; height: 6px; border-radius: 999px; display: inline-block; }
-    .pip-filled { background: var(--primary); }
-    .pip-full { background: var(--success); }
-    .pip-empty { background: color-mix(in srgb, var(--muted) 26%, transparent); }
 
     /* History Table */
     .history-card {
@@ -760,13 +959,17 @@
       font-weight: 500;
       text-decoration: line-through;
     }
-    .matched-chip.is-target {
+    .matched-chip.is-jammer {
       border-color: color-mix(in srgb, var(--success) 65%, transparent);
       color: var(--success);
     }
-    .matched-chip.is-jammer {
-      border-color: color-mix(in srgb, var(--warning) 65%, transparent);
+    .matched-chip.is-missed-jammer {
+      border-color: color-mix(in srgb, var(--warning) 68%, transparent);
       color: var(--warning);
+    }
+    .matched-chip.is-wrong-pick {
+      border-color: color-mix(in srgb, var(--error) 65%, transparent);
+      color: var(--error);
     }
 
     .footer {
@@ -782,9 +985,6 @@
       padding: 1px 5px; border-radius: 3px;
       border: 1px solid var(--border-strong); background: var(--surface); color: var(--fg);
     }
-
-    .heart-on { color: var(--error); }
-    .heart-off { color: var(--muted); opacity: 0.3; }
 
     @keyframes popIn {
       0% { transform: scale(0.96); opacity: 0.4; }
@@ -805,6 +1005,8 @@
   </style>
 </head>
 <body>
+  <canvas id="fxCanvas" aria-hidden="true"></canvas>
+
   <div class="container">
 
     <!-- Header -->
@@ -814,11 +1016,11 @@
         <span id="remainSub" class="brand-sub">16 words left</span>
       </div>
       <div class="header-actions">
-        <span id="jammerBadge" class="chip" title="Hidden jammers on this board">1 Jammer</span>
-        <span id="turnBadge" class="chip">Turn 0 / 7</span>
-        <span id="livesBadge" class="chip" title="Direct word-click lives"></span>
-        <button id="btnHelp" type="button" class="btn btn-icon" title="How to play & regex cheat sheet">?</button>
-        <button id="btnSettings" type="button" class="btn" title="Rules, presets & debug">Settings</button>
+        <span id="jammerBadge" class="chip" title="Hidden jammers on this board">4 Jammers</span>
+        <span id="turnBadge" class="chip">Turn 0 / 8</span>
+        <button id="btnMute" type="button" class="btn btn-icon" title="Toggle sound effects" aria-label="Toggle sound effects"></button>
+        <button id="btnHelp" type="button" class="btn btn-icon" title="How to play &amp; regex cheat sheet">?</button>
+        <button id="btnSettings" type="button" class="btn" title="Rules, presets &amp; debug">Settings</button>
         <button id="btnTheme" type="button" class="btn btn-icon" title="Toggle light / dark theme">☾</button>
         <button id="btnNew" type="button" class="btn btn-primary" title="Start a new random board">New</button>
       </div>
@@ -831,14 +1033,13 @@
         <button type="button" class="close-link" onclick="togglePanel('helpPanel')">Close</button>
       </div>
       <p style="margin: 0; color: var(--muted);">
-        Find the <strong style="color: var(--fg);">1 hidden Target word</strong> on the board before running out of turns.
-        Hidden on the board is also a <strong style="color: var(--fg);">Jammer</strong> (or 2–3 in Settings).
+        Locate all <strong id="helpJammerText" style="color: var(--fg);">4 hidden Jammers</strong> on the board.
       </p>
       <ul class="help-list">
-        <li><strong>Clean probe (misses all Jammers):</strong> Reports whether the Target matched (<strong>MATCH ✓</strong> or <strong>MISS ✗</strong>) and strikes through eliminated words.</li>
-        <li><strong>Jammed probe (hits a Jammer):</strong> Burns the turn with no Target clue — check how many words your regex touches before submitting.</li>
-        <li><strong>Inspect history:</strong> Tap any history row to highlight every word it matched on the board and list them inline.</li>
-        <li><strong>Direct click:</strong> Click any bold word (or type its full word) to guess it directly — wins immediately if right, or costs <strong>1 ♥</strong> if wrong. Any unused <strong>♥</strong> also gives you a final guess after your last probe turn.</li>
+        <li><strong>Probe with regex:</strong> Reports the exact number of Jammers matched (<strong>0–N HITS</strong>). <strong>0 HITS</strong> slashes all matched words as safe; matching <strong>all Jammers</strong> slashes every unmatched word.</li>
+        <li><strong>Arm &amp; Submit (all-or-nothing):</strong> Click bold words to arm them as Jammers. Once you've armed all of them, hit <strong>Submit</strong> — all right wins, any mistake loses.</li>
+        <li><strong>Auto-solve:</strong> If probing narrows the unslashed words down to just the Jammers, the board locks and detonates them automatically.</li>
+        <li><strong>Final lock-in &amp; history:</strong> After your last probe turn you still get your all-or-nothing Submit. Tap any history row to highlight every word it matched.</li>
       </ul>
       <div class="cheat-grid" aria-label="Regex quick reference">
         <div class="cheat-item"><span class="cheat-code">^S</span><span class="cheat-desc">starts with S</span></div>
@@ -863,17 +1064,11 @@
         <div class="field">
           <label for="optJammerCount">Jammers</label>
           <select id="optJammerCount">
-            <option value="1">1 jammer</option>
             <option value="2">2 jammers</option>
             <option value="3">3 jammers</option>
             <option value="4" selected>4 jammers</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="optMode">Clean clue mode</label>
-          <select id="optMode">
-            <option value="binary" selected>Yes / No match</option>
-            <option value="count">Char count (0–N)</option>
+            <option value="5">5 jammers</option>
+            <option value="6">6 jammers</option>
           </select>
         </div>
         <div class="field">
@@ -896,11 +1091,11 @@
         <div class="field">
           <label for="optMaxTurns">Max turns</label>
           <select id="optMaxTurns">
-            <option value="5">5 turns</option>
             <option value="6">6 turns</option>
-            <option value="7" selected>7 turns</option>
-            <option value="8">8 turns</option>
+            <option value="7">7 turns</option>
+            <option value="8" selected>8 turns</option>
             <option value="10">10 turns</option>
+            <option value="12">12 turns</option>
             <option value="0">Unlimited</option>
           </select>
         </div>
@@ -914,33 +1109,20 @@
             <option value="0">Unlimited</option>
           </select>
         </div>
-        <div class="field field-wide">
-          <label for="optClickLives">Direct word click rule</label>
-          <select id="optClickLives">
-            <option value="0">Wrong guess (uses 1 turn)</option>
-            <option value="1" selected>1 life (sudden death)</option>
-            <option value="2">2 lives (♥ per wrong click)</option>
-            <option value="3">3 lives (♥ per wrong click)</option>
-          </select>
-        </div>
       </div>
 
       <div class="checks-row">
-        <label class="check-label">
-          <input id="optShowHitCount" type="checkbox" checked />
-          <span>Show jam hit count (multi-jammer)</span>
-        </label>
         <label class="check-label">
           <input id="optLivePreview" type="checkbox" checked />
           <span>Live highlight + match count</span>
         </label>
         <label class="check-label">
           <input id="optAutoLock" type="checkbox" checked />
-          <span>Auto-win at 1 word left</span>
+          <span>Auto-solve when only Jammers remain</span>
         </label>
         <label class="check-label">
           <input id="optPeek" type="checkbox" />
-          <span>Peek answer</span>
+          <span>Peek Jammers</span>
         </label>
         <span id="peekReadout" class="hidden mono" style="font-weight: 700; color: var(--warning);"></span>
       </div>
@@ -951,8 +1133,8 @@
         <button type="button" data-preset="ck" class="preset-btn">5L: -CK mesh</button>
         <button type="button" data-preset="ea" class="preset-btn">5L: -EA- mesh</button>
         <button type="button" data-preset="shared11" class="preset-btn">5L: 11-letter pool</button>
-        <button type="button" data-preset="crane" class="preset-btn">5L: CRANE / CHESS</button>
-        <button type="button" data-preset="ghosts" class="preset-btn">6L: GHOSTS / GHASTS</button>
+        <button type="button" data-preset="crane" class="preset-btn">5L: CRANE mesh</button>
+        <button type="button" data-preset="ghosts" class="preset-btn">6L: GHOSTS mesh</button>
       </div>
     </section>
 
@@ -983,7 +1165,7 @@
         <button id="btnSubmit" type="submit" class="btn btn-primary" style="padding: 8px 16px;">Probe</button>
       </form>
       <div class="input-meta">
-        <span id="inputFeedback" class="feedback">Write a regex to narrow the board, or click any bold word to guess it.</span>
+        <span id="inputFeedback" class="feedback">Write a regex to count Jammers, or click words below to arm them.</span>
         <div id="liveStats" class="live-stats hidden">
           <span id="splitSummary" style="color: var(--muted);"></span>
           <span id="touchBadge" class="pill pill-hit"></span>
@@ -991,9 +1173,19 @@
       </div>
     </section>
 
-    <!-- Word Grid -->
-    <section>
+    <!-- Word Grid + All-or-Nothing Lock-In Bar -->
+    <section class="board-wrap">
       <div id="wordBoard" class="board-grid"></div>
+      <div id="lockBar" class="lock-bar">
+        <div class="lock-left">
+          <div id="armPips" class="arm-pips" aria-hidden="true"></div>
+          <span id="armLabel" class="lock-label">0 / 4 armed</span>
+          <button id="btnClearSel" type="button" class="close-link hidden">Clear</button>
+        </div>
+        <div class="lock-actions">
+          <button id="btnLockIn" type="button" class="btn btn-detonate" disabled>Submit</button>
+        </div>
+      </div>
     </section>
 
     <!-- Probe History -->
@@ -1014,7 +1206,7 @@
             <tr>
               <th style="width: 34px;">#</th>
               <th>Pattern</th>
-              <th class="right">Result</th>
+              <th class="right">Hits</th>
               <th class="right">Left</th>
             </tr>
           </thead>
@@ -1208,8 +1400,7 @@
     const PRESETS = {
       ny: {
         words: ['EBONY','IRONY','NANNY','PENNY','PHONE','PHONY','RAINY','SHINY','SNOWY','SPINY','STONE','STONY','STORY','SUNNY','TAWNY','WHINY'],
-        target: 'SHINY',
-        jammers: ['SNOWY','STONE','STORY']
+        jammers: ['SHINY','SNOWY','STONE','STORY']
       },
       ck: {
         words: ['BLOCK','CLOCK','FLOCK','KNACK','KNOCK','SHACK','SHOCK','SLICK','SMACK','SMOCK','SNACK','SNUCK','STACK','STICK','STOCK','STUCK']
@@ -1222,37 +1413,36 @@
       },
       crane: {
         words: ['CRANE','CRATE','CRONE','CLONE','CHESS','CREST','CHEST','DRESS','BLESS','PRESS','TRACE','GRACE','BRACE','PLACE','PLANE','SLATE'],
-        target: 'CHESS',
-        jammers: ['CRANE','CHEST','CREST']
+        jammers: ['CHESS','CRANE','CHEST','CREST']
       },
       ghosts: {
         words: ['GHOSTS','GHASTS','GRANTS','GRAFTS','GRUNTS','GRISTS','TWISTS','WRISTS','STILTS','SHIRTS','SKIRTS','FLIRTS','DRIFTS','SHIFTS','FLINTS','PRINTS'],
-        target: 'GHASTS',
-        jammers: ['GHOSTS','GRANTS','GRISTS']
+        jammers: ['GHOSTS','GHASTS','GRANTS','GRISTS']
       }
     };
 
     const STORAGE_STATS = 'regle_jam_stats_v1';
     const STORAGE_THEME = 'regle_jam_theme_v1';
+    const STORAGE_MUTED = 'regle_jam_muted_v1';
 
     const state = {
-      mode: 'binary', // 'binary' | 'count'
       jammerCount: 4,
-      showHitCount: true,
       board: [],
-      wordLen: 5,
-      target: '',
       jammers: [],
-      targetCands: new Set(),
-      jamCount: 0,
-      maxTurns: 7,
+      jammerSet: new Set(),
+      candidates: new Set(),
+      selected: [],
+      submission: null,
+      autoSolved: false,
+      resolving: false,
+      resolveTimers: [],
+      maxTurns: 8,
       maxRegexLen: 16,
-      maxLives: 1,
-      livesLeft: 1,
       livePreview: true,
       autoLock: true,
       lastNotice: null, // { text, tone }
       pendingSlash: null,
+      lastArmedWord: null,
       history: [],
       historyCursor: -1,
       highlightedIdx: null,
@@ -1260,7 +1450,6 @@
       solved: false,
       gameOver: false,
       won: false,
-      lossReason: null,
       statsRecorded: false
     };
 
@@ -1278,6 +1467,402 @@
     function writeStore(key, val) {
       try { localStorage.setItem(key, JSON.stringify(val)); } catch {}
     }
+
+    // Web Audio API synthesizer (zero external audio dependencies)
+    const SFX = (() => {
+      let ctx = null;
+      let muted = Boolean(readStore(STORAGE_MUTED, false));
+      const PENTATONIC = [523.25, 587.33, 659.25, 783.99, 880.00, 1046.50, 1174.66];
+      const SCALE_4 = [523.25, 659.25, 783.99, 1046.50]; // C5 E5 G5 C6
+
+      function ensureCtx() {
+        if (muted) return null;
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        if (!ctx) ctx = new AC();
+        if (ctx.state === 'suspended') {
+          try { ctx.resume(); } catch {}
+        }
+        return ctx;
+      }
+
+      function noteForStep(stepIdx, total) {
+        if (total === 4) return SCALE_4[Math.min(stepIdx, 3)];
+        if (total <= 1) return 1046.50;
+        if (stepIdx >= total - 1) return 1046.50;
+        const pos = Math.round((stepIdx / (total - 1)) * 4);
+        return PENTATONIC[Math.min(pos, PENTATONIC.length - 1)];
+      }
+
+      function select(stepIdx, total) {
+        const c = ensureCtx();
+        if (!c) return;
+        const now = c.currentTime;
+        const freq = noteForStep(stepIdx, total);
+        const isFinal = stepIdx === total - 1;
+
+        const osc = c.createOscillator();
+        const overtone = c.createOscillator();
+        const gain = c.createGain();
+        const overGain = c.createGain();
+
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now);
+        overtone.type = 'sine';
+        overtone.frequency.setValueAtTime(freq * 2, now);
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(isFinal ? 0.16 : 0.12, now + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + (isFinal ? 0.36 : 0.2));
+
+        overGain.gain.setValueAtTime(0.0001, now);
+        overGain.gain.exponentialRampToValueAtTime(isFinal ? 0.065 : 0.035, now + 0.012);
+        overGain.gain.exponentialRampToValueAtTime(0.0001, now + (isFinal ? 0.3 : 0.14));
+
+        osc.connect(gain);
+        overtone.connect(overGain);
+        gain.connect(c.destination);
+        overGain.connect(c.destination);
+
+        osc.start(now);
+        overtone.start(now);
+        osc.stop(now + 0.4);
+        overtone.stop(now + 0.35);
+      }
+
+      function deselect(prevStepIdx, total) {
+        const c = ensureCtx();
+        if (!c) return;
+        const now = c.currentTime;
+        const freq = noteForStep(Math.max(0, prevStepIdx), total);
+
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq * 0.92, now);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.68, now + 0.09);
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.07, now + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.1);
+
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(now);
+        osc.stop(now + 0.12);
+      }
+
+      function full() {
+        const c = ensureCtx();
+        if (!c) return;
+        const now = c.currentTime;
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(190, now);
+        osc.frequency.exponentialRampToValueAtTime(135, now + 0.08);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.08, now + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(now);
+        osc.stop(now + 0.1);
+      }
+
+      function probe(hits, totalJammers) {
+        const c = ensureCtx();
+        if (!c) return;
+        const now = c.currentTime;
+        if (hits === 0) {
+          [440, 587.33].forEach((f, idx) => {
+            const t = now + idx * 0.05;
+            const osc = c.createOscillator();
+            const g = c.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(f, t);
+            g.gain.setValueAtTime(0.0001, t);
+            g.gain.exponentialRampToValueAtTime(0.06, t + 0.01);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+            osc.connect(g);
+            g.connect(c.destination);
+            osc.start(t);
+            osc.stop(t + 0.16);
+          });
+        } else if (hits === totalJammers) {
+          [587.33, 880].forEach((f, idx) => {
+            const t = now + idx * 0.055;
+            const osc = c.createOscillator();
+            const g = c.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(f, t);
+            g.gain.setValueAtTime(0.0001, t);
+            g.gain.exponentialRampToValueAtTime(0.08, t + 0.01);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+            osc.connect(g);
+            g.connect(c.destination);
+            osc.start(t);
+            osc.stop(t + 0.2);
+          });
+        } else {
+          for (let i = 0; i < hits; i++) {
+            const t = now + i * 0.055;
+            const osc = c.createOscillator();
+            const g = c.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(420 + i * 65, t);
+            g.gain.setValueAtTime(0.0001, t);
+            g.gain.exponentialRampToValueAtTime(0.055, t + 0.008);
+            g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+            osc.connect(g);
+            g.connect(c.destination);
+            osc.start(t);
+            osc.stop(t + 0.11);
+          }
+        }
+      }
+
+      function explodeWin() {
+        const c = ensureCtx();
+        if (!c) return;
+        const now = c.currentTime;
+
+        const sub = c.createOscillator();
+        const subGain = c.createGain();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(145, now);
+        sub.frequency.exponentialRampToValueAtTime(34, now + 0.42);
+        subGain.gain.setValueAtTime(0.0001, now);
+        subGain.gain.exponentialRampToValueAtTime(0.32, now + 0.014);
+        subGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
+        sub.connect(subGain);
+        subGain.connect(c.destination);
+        sub.start(now);
+        sub.stop(now + 0.52);
+
+        const bufLen = Math.floor(c.sampleRate * 0.55);
+        const buf = c.createBuffer(1, bufLen, c.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufLen; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufLen, 1.8);
+        }
+        const noise = c.createBufferSource();
+        noise.buffer = buf;
+        const filter = c.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(3200, now);
+        filter.frequency.exponentialRampToValueAtTime(260, now + 0.5);
+        const nGain = c.createGain();
+        nGain.gain.setValueAtTime(0.24, now);
+        nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.54);
+        noise.connect(filter);
+        filter.connect(nGain);
+        nGain.connect(c.destination);
+        noise.start(now);
+
+        [523.25, 659.25, 783.99, 987.77, 1174.66].forEach((freq, i) => {
+          const t = now + 0.03 + i * 0.025;
+          const osc = c.createOscillator();
+          const g = c.createGain();
+          osc.type = i % 2 === 0 ? 'triangle' : 'sine';
+          osc.frequency.setValueAtTime(freq, t);
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.exponentialRampToValueAtTime(0.075, t + 0.04);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + 0.85);
+          osc.connect(g);
+          g.connect(c.destination);
+          osc.start(t);
+          osc.stop(t + 0.9);
+        });
+      }
+
+      function explodeFail() {
+        const c = ensureCtx();
+        if (!c) return;
+        const now = c.currentTime;
+
+        [240, 185].forEach((f, idx) => {
+          const osc = c.createOscillator();
+          const g = c.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(f, now);
+          osc.frequency.exponentialRampToValueAtTime(f * 0.42, now + 0.36);
+          const lp = c.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.setValueAtTime(950, now);
+          lp.frequency.exponentialRampToValueAtTime(180, now + 0.36);
+          g.gain.setValueAtTime(0.0001, now);
+          g.gain.exponentialRampToValueAtTime(idx === 0 ? 0.11 : 0.07, now + 0.015);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 0.4);
+          osc.connect(lp);
+          lp.connect(g);
+          g.connect(c.destination);
+          osc.start(now);
+          osc.stop(now + 0.42);
+        });
+
+        const bufLen = Math.floor(c.sampleRate * 0.25);
+        const buf = c.createBuffer(1, bufLen, c.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufLen; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufLen, 2.2);
+        }
+        const noise = c.createBufferSource();
+        noise.buffer = buf;
+        const bp = c.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1400, now);
+        const nGain = c.createGain();
+        nGain.gain.setValueAtTime(0.14, now);
+        nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+        noise.connect(bp);
+        bp.connect(nGain);
+        nGain.connect(c.destination);
+        noise.start(now);
+      }
+
+      return {
+        isMuted: () => muted,
+        toggleMute: () => {
+          muted = !muted;
+          writeStore(STORAGE_MUTED, muted);
+          if (!muted) select(0, 4);
+          return muted;
+        },
+        select,
+        deselect,
+        full,
+        probe,
+        explodeWin,
+        explodeFail
+      };
+    })();
+
+    // Lightweight Canvas Particle & Shockwave Explosion Engine
+    const FX = (() => {
+      let particles = [];
+      let rafId = null;
+      const reducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      function spawnRing(cx, cy, color) {
+        if (reducedMotion()) return;
+        const ring = document.createElement('div');
+        ring.className = 'shockwave-ring';
+        ring.style.left = `${cx}px`;
+        ring.style.top = `${cy}px`;
+        ring.style.setProperty('--ring-color', color);
+        document.body.appendChild(ring);
+        setTimeout(() => ring.remove(), 600);
+      }
+
+      function loop() {
+        const canvas = $('fxCanvas');
+        if (!canvas) { rafId = null; return; }
+        const dpr = window.devicePixelRatio || 1;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+          canvas.width = Math.floor(w * dpr);
+          canvas.height = Math.floor(h * dpr);
+        }
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+
+        const next = [];
+        for (const p of particles) {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vx *= 0.965;
+          p.vy = p.vy * 0.965 + p.g;
+          p.life -= p.decay;
+          if (p.life <= 0) continue;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, Math.min(1, p.life));
+          ctx.fillStyle = p.color;
+          ctx.shadowColor = p.color;
+          ctx.shadowBlur = p.glow;
+          ctx.translate(p.x, p.y);
+          ctx.rotate(Math.atan2(p.vy, p.vx));
+          if (p.streak) {
+            ctx.fillRect(-p.size * 1.8, -p.size * 0.45, p.size * 3.6, p.size * 0.9);
+          } else {
+            ctx.beginPath();
+            ctx.arc(0, 0, p.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+          next.push(p);
+        }
+        particles = next;
+        if (particles.length > 0) {
+          rafId = requestAnimationFrame(loop);
+        } else {
+          ctx.clearRect(0, 0, w, h);
+          rafId = null;
+        }
+      }
+
+      function burst(words, won) {
+        if (won) SFX.explodeWin();
+        else SFX.explodeFail();
+
+        if (reducedMotion()) return;
+
+        const board = $('wordBoard');
+        if (board) {
+          board.classList.remove('animate-recoil');
+          void board.offsetWidth;
+          board.classList.add('animate-recoil');
+        }
+
+        const winPalette = ['#34d399', '#c882ff', '#f472b6', '#fbbf24', '#ffffff'];
+        const failPalette = ['#ff4d79', '#fbbf24', '#c882ff'];
+        const palette = won ? winPalette : failPalette;
+        const perCard = won ? 26 : 14;
+
+        for (const w of words) {
+          const card = board ? board.querySelector(`[data-word="${CSS.escape(w)}"]`) : null;
+          if (!card) continue;
+          card.classList.remove('animate-blast');
+          void card.offsetWidth;
+          card.classList.add('animate-blast');
+
+          const rect = card.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+
+          spawnRing(cx, cy, won ? '#34d399' : '#ff4d79');
+          if (won) {
+            setTimeout(() => spawnRing(cx, cy, '#c882ff'), 75);
+          }
+
+          for (let i = 0; i < perCard; i++) {
+            const angle = (Math.PI * 2 * i) / perCard + (Math.random() - 0.5) * 0.4;
+            const speed = (won ? 3.2 : 2.1) + Math.random() * (won ? 6.8 : 4.2);
+            particles.push({
+              x: cx + (Math.random() - 0.5) * rect.width * 0.5,
+              y: cy + (Math.random() - 0.5) * rect.height * 0.4,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed - (won ? 1.4 : 0.5),
+              g: won ? 0.14 : 0.18,
+              size: 1.8 + Math.random() * 2.6,
+              color: palette[Math.floor(Math.random() * palette.length)],
+              glow: won ? 10 : 6,
+              streak: Math.random() < 0.55,
+              life: 1,
+              decay: 0.016 + Math.random() * 0.018
+            });
+          }
+        }
+
+        if (!rafId && particles.length > 0) {
+          rafId = requestAnimationFrame(loop);
+        }
+      }
+
+      return { burst };
+    })();
 
     function loadStats() {
       return readStore(STORAGE_STATS, { played: 0, won: 0, streak: 0, bestStreak: 0 });
@@ -1345,11 +1930,6 @@
 
     function countMatchedChars(pattern, word) {
       return Math.min(getMatchedRanges(pattern, word).reduce((s, [a, b]) => s + (b - a), 0), word.length);
-    }
-
-    function evalScore(pattern, word) {
-      const c = countMatchedChars(pattern, word);
-      return state.mode === 'binary' ? (c > 0 ? 1 : 0) : c;
     }
 
     function renderHighlightedWord(word, pattern) {
@@ -1441,38 +2021,39 @@
     }
 
     function getTurnsUsed() {
-      return state.history.filter(h => h.usedTurn).length;
+      return state.history.filter(h => !h.isSubmission).length;
     }
 
     function hasProbeTurnsLeft() {
       return state.maxTurns <= 0 || getTurnsUsed() < state.maxTurns;
     }
 
-    function isFinalGuessPhase() {
-      return !state.gameOver && !hasProbeTurnsLeft() && state.maxLives > 0 && state.livesLeft > 0;
+    function isFinalLockPhase() {
+      return !state.gameOver && !state.resolving && !hasProbeTurnsLeft();
+    }
+
+    function clearResolveTimers() {
+      for (const id of state.resolveTimers) clearTimeout(id);
+      state.resolveTimers = [];
     }
 
     function startNewGame(preset = null) {
-      state.mode = $('optMode').value;
+      clearResolveTimers();
       state.jammerCount = parseInt($('optJammerCount').value, 10);
-      state.showHitCount = $('optShowHitCount').checked;
       state.maxTurns = parseInt($('optMaxTurns').value, 10);
       state.maxRegexLen = parseInt($('optMaxRegex').value, 10);
-      state.maxLives = parseInt($('optClickLives').value, 10);
-      state.livesLeft = state.maxLives;
       state.livePreview = $('optLivePreview').checked;
       state.autoLock = $('optAutoLock').checked;
 
       if (preset) {
         state.board = [...preset.words].sort();
-        if (preset.target && preset.jammers) {
-          state.target = preset.target;
-          const extra = shuffle(state.board.filter(w => w !== state.target && !preset.jammers.includes(w)));
-          state.jammers = [...preset.jammers, ...extra].slice(0, state.jammerCount);
+        const capped = Math.min(state.jammerCount, state.board.length - 1);
+        state.jammerCount = capped;
+        if (preset.jammers && preset.jammers.length > 0) {
+          const extra = shuffle(state.board.filter(w => !preset.jammers.includes(w)));
+          state.jammers = [...preset.jammers, ...extra].slice(0, capped).sort();
         } else {
-          const picked = shuffle(state.board);
-          state.target = picked[0];
-          state.jammers = picked.slice(1, 1 + state.jammerCount);
+          state.jammers = shuffle(state.board).slice(0, capped).sort();
         }
       } else {
         const size = parseInt($('optBoardSize').value, 10);
@@ -1480,17 +2061,21 @@
         const words = style === 'random'
           ? shuffle(DICT_5).slice(0, size).sort()
           : style === 'shared' ? genSharedAlphabetWords(size) : genDenseMeshWords(size);
-        const picked = shuffle(words);
+        const capped = Math.min(state.jammerCount, words.length - 1);
+        state.jammerCount = capped;
         state.board = words;
-        state.target = picked[0];
-        state.jammers = picked.slice(1, 1 + state.jammerCount);
+        state.jammers = shuffle(words).slice(0, capped).sort();
       }
 
-      state.wordLen = state.board[0].length;
-      state.targetCands = new Set(state.board);
-      state.jamCount = 0;
+      state.jammerSet = new Set(state.jammers);
+      state.candidates = new Set(state.board);
+      state.selected = [];
+      state.submission = null;
+      state.autoSolved = false;
+      state.resolving = false;
       state.lastNotice = null;
       state.pendingSlash = null;
+      state.lastArmedWord = null;
       state.history = [];
       state.historyCursor = -1;
       state.highlightedIdx = null;
@@ -1498,30 +2083,24 @@
       state.solved = false;
       state.gameOver = false;
       state.won = false;
-      state.lossReason = null;
       state.statsRecorded = false;
       $('regexInput').value = '';
       renderAll();
       $('regexInput').focus();
     }
 
-    function isBoardWord(raw) {
-      return state.board.includes(raw.toUpperCase());
-    }
-
     function validateInput(raw) {
       if (!raw) {
         if (state.lastNotice) return { ok: false, msg: state.lastNotice.text, tone: state.lastNotice.tone };
-        return { ok: false, msg: 'Write a regex to narrow the board, or click any bold word to guess it.', tone: 'neutral' };
+        return { ok: false, msg: `Write a regex to count Jammers, or click ${state.jammerCount} words below to lock them in.`, tone: 'neutral' };
       }
-      const cardGuess = isBoardWord(raw);
-      if (!cardGuess && !hasProbeTurnsLeft()) {
-        return { ok: false, msg: 'No probe turns left — click any bold word to guess.', tone: 'warn' };
+      if (!hasProbeTurnsLeft()) {
+        return { ok: false, msg: `No probes left — select ${state.jammerCount} Jammers below and hit Submit.`, tone: 'warn' };
       }
-      if (!cardGuess && state.maxRegexLen > 0 && raw.length > state.maxRegexLen) {
+      if (state.maxRegexLen > 0 && raw.length > state.maxRegexLen) {
         return { ok: false, msg: `Too long — max ${state.maxRegexLen} chars.`, tone: 'err' };
       }
-      if (state.history.some(h => h.pattern === raw)) {
+      if (state.history.some(h => !h.isSubmission && h.pattern === raw)) {
         return { ok: false, msg: 'Already tried that exact pattern.', tone: 'err' };
       }
       try {
@@ -1530,18 +2109,15 @@
         const clean = err.message.replace(/^Invalid regular expression: \/.*\/[a-z]*:\s*/i, '');
         return { ok: false, msg: `Invalid regex: ${clean}`, tone: 'err' };
       }
-      if (cardGuess) {
-        const up = raw.toUpperCase();
-        if (!state.targetCands.has(up)) {
-          return { ok: false, msg: `${up} is already eliminated.`, tone: 'err' };
-        }
-        const costNote = state.maxLives > 0 ? 'costs 1 ♥ if wrong' : 'uses 1 turn';
-        return { ok: true, isCardGuess: true, msg: `Direct guess for ${up} (${costNote}).`, tone: 'good' };
+      const boardHits = state.board.filter(w => countMatchedChars(raw, w) > 0).length;
+      if (boardHits === state.board.length) {
+        return {
+          ok: false,
+          msg: `Matches all ${state.board.length} words — narrow it down to get a clue.`,
+          tone: 'err'
+        };
       }
-      if (!state.board.some(w => countMatchedChars(raw, w) > 0)) {
-        return { ok: false, msg: 'Matches 0 words on the board — check for typos.', tone: 'err' };
-      }
-      return { ok: true, isCardGuess: false, msg: 'Valid regex — check how many words it touches before probing.', tone: 'neutral' };
+      return { ok: true, msg: 'Valid regex — probe reports exact Jammer hits.', tone: 'neutral' };
     }
 
     function pulseEl(id, cls) {
@@ -1552,8 +2128,109 @@
       el.classList.add(cls);
     }
 
-    function submitGuess(rawInput) {
-      if (state.gameOver) return;
+    function toggleWordSelection(word) {
+      if (state.gameOver || state.resolving || !state.candidates.has(word)) return;
+      const idx = state.selected.indexOf(word);
+      if (idx !== -1) {
+        const prevLen = state.selected.length;
+        state.selected.splice(idx, 1);
+        state.lastArmedWord = null;
+        SFX.deselect(prevLen - 1, state.jammerCount);
+      } else {
+        if (state.selected.length >= state.jammerCount) {
+          SFX.full();
+          pulseEl('lockBar', 'animate-shake');
+          return;
+        }
+        state.selected.push(word);
+        state.lastArmedWord = word;
+        SFX.select(state.selected.length - 1, state.jammerCount);
+      }
+      renderLockBar();
+      renderBoard($('regexInput').value.trim());
+    }
+
+    function clearSelection() {
+      if (state.gameOver || state.resolving || state.selected.length === 0) return;
+      const prevLen = state.selected.length;
+      state.selected = [];
+      state.lastArmedWord = null;
+      SFX.deselect(prevLen - 1, state.jammerCount);
+      renderLockBar();
+      renderBoard($('regexInput').value.trim());
+    }
+
+    function submitLockIn() {
+      if (state.gameOver || state.resolving || state.selected.length !== state.jammerCount) return;
+      const picks = [...state.selected].sort();
+      const correctCount = picks.filter(w => state.jammerSet.has(w)).length;
+      const won = correctCount === state.jammers.length && picks.length === state.jammers.length;
+
+      state.submission = picks;
+      state.selected = [...picks];
+      state.solved = won;
+      state.won = won;
+      state.gameOver = true;
+      state.highlightedIdx = null;
+      state.expandedHistoryIdx = null;
+
+      state.history.push({
+        isSubmission: true,
+        pattern: picks.join(', '),
+        matchedWords: picks,
+        jamHits: correctCount,
+        solvedNow: won,
+        left: won ? state.jammers.length : state.candidates.size
+      });
+
+      state.lastNotice = won
+        ? { text: `All ${state.jammers.length} Jammers neutralized!`, tone: 'good' }
+        : { text: `Lock-in failed — ${correctCount}/${state.jammers.length} Jammers matched.`, tone: 'err' };
+
+      recordGameResult(won);
+      $('regexInput').value = '';
+      renderAll();
+      FX.burst(won ? state.jammers : picks, won);
+    }
+
+    function runAutoSolveCascade(hadSlash) {
+      const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const startDelay = reduced ? 40 : (hadSlash ? 360 : 80);
+      const stepDelay = reduced ? 30 : 120;
+
+      state.selected = [];
+      renderLockBar();
+
+      const t0 = setTimeout(() => {
+        state.jammers.forEach((w, idx) => {
+          const ti = setTimeout(() => {
+            state.selected.push(w);
+            state.lastArmedWord = w;
+            SFX.select(idx, state.jammers.length);
+            renderLockBar();
+            renderBoard('');
+          }, idx * stepDelay);
+          state.resolveTimers.push(ti);
+        });
+
+        const tf = setTimeout(() => {
+          state.solved = true;
+          state.won = true;
+          state.gameOver = true;
+          state.resolving = false;
+          state.highlightedIdx = null;
+          state.lastArmedWord = null;
+          state.lastNotice = { text: `All ${state.jammers.length} Jammers isolated & neutralized!`, tone: 'good' };
+          renderAll();
+          FX.burst(state.jammers, true);
+        }, state.jammers.length * stepDelay + (reduced ? 60 : 190));
+        state.resolveTimers.push(tf);
+      }, startDelay);
+      state.resolveTimers.push(t0);
+    }
+
+    function submitProbe(rawInput) {
+      if (state.gameOver || state.resolving) return;
       const raw = rawInput.trim();
       const check = validateInput(raw);
       if (!check.ok) {
@@ -1562,121 +2239,109 @@
         return;
       }
 
-      const prevCands = new Set(state.targetCands);
-      const prevCount = state.targetCands.size;
-      const pattern = check.isCardGuess ? `^${raw.toUpperCase()}$` : raw;
-      const matchedWords = state.board.filter(w => countMatchedChars(pattern, w) > 0);
+      const prevCands = new Set(state.candidates);
+      const prevCount = state.candidates.size;
+      const matchedWords = state.board.filter(w => countMatchedChars(raw, w) > 0);
       const matchedSet = new Set(matchedWords);
       const jamHits = state.jammers.filter(j => matchedSet.has(j)).length;
-      const usesLifeSystem = check.isCardGuess && state.maxLives > 0;
+
+      if (jamHits === 0) {
+        const nextCands = new Set();
+        for (const w of state.candidates) {
+          if (!matchedSet.has(w)) nextCands.add(w);
+        }
+        state.candidates = nextCands;
+      } else if (jamHits === state.jammers.length) {
+        const nextCands = new Set();
+        for (const w of state.candidates) {
+          if (matchedSet.has(w)) nextCands.add(w);
+        }
+        state.candidates = nextCands;
+      }
+
+      state.selected = state.selected.filter(w => state.candidates.has(w));
+      const cleared = prevCount - state.candidates.size;
+      const autoSolved = state.autoLock && state.candidates.size === state.jammers.length;
 
       const entry = {
+        isSubmission: false,
         pattern: raw,
-        isCardGuess: check.isCardGuess,
-        usedTurn: !usesLifeSystem,
-        lostLife: false,
-        jamHits,
-        showedCount: state.showHitCount && state.jammerCount > 1,
-        result: null,
         matchedWords,
-        solvedNow: false,
-        tLeft: 0
+        jamHits,
+        solvedNow: autoSolved,
+        left: state.candidates.size
       };
 
-      if (jamHits > 0) {
-        state.jamCount++;
-        if (usesLifeSystem) {
-          state.livesLeft--;
-          entry.lostLife = true;
-          state.lastNotice = { text: `${raw.toUpperCase()} was a Jammer (-1 ♥).`, tone: 'err' };
+      if (autoSolved) {
+        state.autoSolved = true;
+        state.submission = [...state.jammers];
+        state.resolving = true;
+        state.lastNotice = { text: `All ${state.jammers.length} Jammers isolated — locking in!`, tone: 'good' };
+        recordGameResult(true);
+      } else if (jamHits === 0) {
+        if (matchedWords.length === 0) {
+          state.lastNotice = { text: `0 HITS — /${raw}/ matched 0 words.`, tone: 'neutral' };
+        } else if (cleared === 0) {
+          state.lastNotice = { text: `0 HITS — /${raw}/ only matched already-cleared words.`, tone: 'neutral' };
         } else {
-          const hitWord = entry.showedCount && jamHits > 1 ? `${jamHits} Jammers` : 'a Jammer';
-          state.lastNotice = { text: `Jammed — /${raw}/ hit ${hitWord}.`, tone: 'warn' };
+          state.lastNotice = {
+            text: `0 HITS — /${raw}/ cleared ${cleared} safe word${cleared === 1 ? '' : 's'} (${prevCount} → ${state.candidates.size}).`,
+            tone: 'good'
+          };
+        }
+      } else if (jamHits === state.jammers.length) {
+        if (cleared === 0) {
+          state.lastNotice = {
+            text: `ALL ${jamHits}/${state.jammers.length} HITS — /${raw}/ matched all remaining words.`,
+            tone: 'neutral'
+          };
+        } else {
+          state.lastNotice = {
+            text: `ALL ${jamHits}/${state.jammers.length} HITS — /${raw}/ narrowed board ${prevCount} → ${state.candidates.size}.`,
+            tone: 'good'
+          };
         }
       } else {
-        if (check.isCardGuess && raw.toUpperCase() === state.target) {
-          state.solved = true;
-          state.targetCands = new Set([state.target]);
-          entry.result = state.mode === 'binary' ? 1 : state.wordLen;
-          state.lastNotice = { text: `Found ${state.target}!`, tone: 'good' };
-        } else {
-          const score = evalScore(pattern, state.target);
-          entry.result = score;
-          const nextT = new Set();
-          for (const w of state.targetCands) {
-            if (evalScore(pattern, w) === score) nextT.add(w);
-          }
-          state.targetCands = nextT;
-          if (usesLifeSystem) {
-            state.livesLeft--;
-            entry.lostLife = true;
-            state.lastNotice = { text: `${raw.toUpperCase()} wasn't the Target (-1 ♥).`, tone: 'err' };
-          } else if (state.mode === 'binary') {
-            state.lastNotice = score === 1
-              ? { text: `MATCH ✓ — /${raw}/ narrowed board ${prevCount} → ${state.targetCands.size}.`, tone: 'good' }
-              : { text: `MISS ✗ — /${raw}/ narrowed board ${prevCount} → ${state.targetCands.size}.`, tone: 'neutral' };
-          } else {
-            state.lastNotice = { text: `Matched ${score}/${state.wordLen} chars — ${state.targetCands.size} left.`, tone: 'good' };
-          }
-        }
+        state.lastNotice = {
+          text: `${jamHits} ${jamHits === 1 ? 'HIT' : 'HITS'} — /${raw}/ touched ${jamHits} of ${state.jammers.length} Jammers.`,
+          tone: 'warn'
+        };
       }
 
-      const outOfLives = usesLifeSystem && state.livesLeft <= 0;
-      if (!outOfLives && !state.solved && state.autoLock && state.targetCands.size === 1 && state.targetCands.has(state.target)) {
-        state.solved = true;
-      }
-
-      entry.solvedNow = state.solved;
-      entry.tLeft = state.targetCands.size;
       state.history.push(entry);
       state.historyCursor = -1;
       state.highlightedIdx = state.history.length - 1;
       state.expandedHistoryIdx = null;
 
-      if (state.solved) {
-        state.gameOver = true; state.won = true;
-        recordGameResult(true);
-      } else if (outOfLives) {
-        state.gameOver = true; state.won = false; state.lossReason = 'lives';
-        recordGameResult(false);
-      } else if (!hasProbeTurnsLeft() && (state.maxLives <= 0 || state.livesLeft <= 0)) {
-        state.gameOver = true; state.won = false; state.lossReason = 'turns';
-        recordGameResult(false);
-      }
-
-      const newlyOut = state.board.filter(w => prevCands.has(w) && !state.targetCands.has(w));
+      const newlyOut = state.board.filter(w => prevCands.has(w) && !state.candidates.has(w));
       state.pendingSlash = newlyOut.length > 0 ? new Map(newlyOut.map((w, i) => [w, i])) : null;
 
       $('regexInput').value = '';
       renderAll();
 
-      if (entry.lostLife) pulseEl('livesBadge', 'animate-shake');
-      else if (entry.jamHits > 0) pulseEl('regexShell', 'animate-shake');
+      if (autoSolved) {
+        runAutoSolveCascade(newlyOut.length > 0);
+        return;
+      }
 
-      if (!state.gameOver && !isFinalGuessPhase()) $('regexInput').focus();
+      SFX.probe(jamHits, state.jammers.length);
+      if (!state.gameOver && !isFinalLockPhase()) $('regexInput').focus();
     }
 
     function formatResultBadge(entry) {
-      if (entry.lostLife) {
-        return `<span class="pill pill-error">-1 ♥</span>`;
+      if (entry.isSubmission) {
+        return entry.solvedNow
+          ? `<span class="pill pill-safe">${entry.jamHits}/${state.jammers.length} ✓</span>`
+          : `<span class="pill pill-error">${entry.jamHits}/${state.jammers.length} ✗</span>`;
       }
-      if (entry.jamHits > 0) {
-        const label = entry.showedCount && entry.jamHits > 1 ? `JAMMED (${entry.jamHits})` : 'JAMMED';
-        return `<span class="pill pill-warn">${label}</span>`;
+      if (entry.jamHits === 0) {
+        return `<span class="pill pill-safe">0 HITS</span>`;
       }
-      if (entry.solvedNow) {
-        return `<span class="pill pill-safe">${state.target} ✓</span>`;
+      if (entry.jamHits === state.jammers.length) {
+        return `<span class="pill pill-hit">${entry.jamHits}/${state.jammers.length} HITS</span>`;
       }
-      if (state.mode === 'binary') {
-        return entry.result === 1
-          ? `<span class="pill pill-hit">MATCH ✓</span>`
-          : `<span class="pill pill-miss">MISS ✗</span>`;
-      }
-      let dots = '';
-      for (let i = 0; i < state.wordLen; i++) {
-        dots += `<span class="pip ${i < entry.result ? (entry.result === state.wordLen ? 'pip-full' : 'pip-filled') : 'pip-empty'}"></span>`;
-      }
-      return `<span class="pips">${dots}<span class="mono tabular" style="font-weight: 700; margin-left: 4px;">${entry.result}</span></span>`;
+      const label = entry.jamHits === 1 ? '1 HIT' : `${entry.jamHits} HITS`;
+      return `<span class="pill pill-warn">${label}</span>`;
     }
 
     function getHighlightedMatchSet() {
@@ -1686,40 +2351,76 @@
       return new Set(entry.matchedWords);
     }
 
+    function renderLockBar() {
+      const bar = $('lockBar');
+      if (state.gameOver) {
+        bar.classList.add('hidden');
+        return;
+      }
+      bar.classList.remove('hidden');
+
+      const count = state.selected.length;
+      const ready = count === state.jammerCount && !state.resolving;
+      const finalPhase = isFinalLockPhase();
+
+      bar.classList.toggle('is-ready', ready);
+      bar.classList.toggle('is-final', finalPhase);
+
+      const pips = $('armPips');
+      let pipsHtml = '';
+      for (let i = 0; i < state.jammerCount; i++) {
+        pipsHtml += `<span class="arm-pip${i < count ? ' filled' : ''}"></span>`;
+      }
+      pips.innerHTML = pipsHtml;
+
+      const label = $('armLabel');
+      if (state.resolving) {
+        label.textContent = `Locking ${count} / ${state.jammerCount}...`;
+      } else if (ready) {
+        label.textContent = `${count} / ${state.jammerCount} armed — ready to lock in`;
+      } else if (finalPhase) {
+        label.textContent = `Final lock-in: ${count} / ${state.jammerCount} armed`;
+      } else {
+        label.textContent = `${count} / ${state.jammerCount} armed`;
+      }
+
+      $('btnClearSel').classList.toggle('hidden', count === 0 || state.resolving);
+
+      const btn = $('btnLockIn');
+      btn.disabled = !ready;
+      btn.classList.toggle('is-ready', ready);
+    }
+
     function renderBoard(rawPattern) {
       const container = $('wordBoard');
       container.innerHTML = '';
 
       const pendingSlash = state.pendingSlash;
       state.pendingSlash = null;
+      const lastArmed = state.lastArmedWord;
+      state.lastArmedWord = null;
 
       const highlightedMatches = getHighlightedMatchSet();
+      const submissionSet = state.submission ? new Set(state.submission) : null;
 
-      const directTarget = !state.gameOver && rawPattern && isBoardWord(rawPattern) ? rawPattern.toUpperCase() : null;
-      const validPreview = state.livePreview && !state.gameOver && rawPattern && !directTarget &&
+      const validPreview = state.livePreview && !state.gameOver && !state.resolving && rawPattern &&
         !(state.maxRegexLen > 0 && rawPattern.length > state.maxRegexLen) &&
         (() => { try { new RegExp(rawPattern, 'giu'); return true; } catch { return false; } })();
 
       const liveStats = $('liveStats');
       if (validPreview) {
-        const activeT = [...state.targetCands];
+        const activeWords = [...state.candidates];
         const splitEl = $('splitSummary');
         const touchEl = $('touchBadge');
         const boardHits = state.board.filter(w => countMatchedChars(rawPattern, w) > 0).length;
 
-        if (state.mode === 'binary') {
-          if (activeT.length < state.board.length) {
-            const tHits = activeT.filter(w => evalScore(rawPattern, w) === 1).length;
-            splitEl.textContent = `Matches ${tHits}/${activeT.length} left`;
-            splitEl.classList.remove('hidden');
-          } else {
-            splitEl.textContent = '';
-            splitEl.classList.add('hidden');
-          }
-        } else {
-          const buckets = new Set(activeT.map(w => evalScore(rawPattern, w)));
-          splitEl.textContent = `${buckets.size} groups`;
+        if (activeWords.length < state.board.length) {
+          const activeHits = activeWords.filter(w => countMatchedChars(rawPattern, w) > 0).length;
+          splitEl.textContent = `Matches ${activeHits}/${activeWords.length} left`;
           splitEl.classList.remove('hidden');
+        } else {
+          splitEl.textContent = '';
+          splitEl.classList.add('hidden');
         }
 
         touchEl.textContent = `Touches ${boardHits}/${state.board.length}`;
@@ -1729,16 +2430,21 @@
       }
 
       for (const w of state.board) {
-        const isSolvedTarget = state.solved && w === state.target;
-        const isMissedTarget = state.gameOver && !state.solved && w === state.target;
-        const isRevealedJammer = state.gameOver && state.jammers.includes(w);
-        const inT = !state.solved && state.targetCands.has(w);
-        const canClick = !state.gameOver && inT;
+        const isJammer = state.jammerSet.has(w);
+        const isPicked = Boolean(submissionSet && submissionSet.has(w));
+        const inCands = state.candidates.has(w);
+        const armIdx = state.selected.indexOf(w);
+        const isArmed = !state.gameOver && armIdx !== -1;
+        const canClick = !state.gameOver && !state.resolving && inCands;
         const isProbeMatched = Boolean(highlightedMatches && highlightedMatches.has(w));
 
         const btn = document.createElement('button');
         btn.type = 'button';
+        btn.dataset.word = w;
         btn.disabled = !canClick;
+        if (!state.gameOver && inCands) {
+          btn.setAttribute('aria-pressed', isArmed ? 'true' : 'false');
+        }
 
         let cls = 'word-card';
         let textCls = 'word-text';
@@ -1748,22 +2454,30 @@
         let slashing = false;
 
         const matchedNow = validPreview ? countMatchedChars(rawPattern, w) : 0;
-        const scoreNow = validPreview ? evalScore(rawPattern, w) : 0;
 
-        if (isSolvedTarget) {
-          cls += ' tint-success animate-pop';
-          textCls += ' solved';
-          rightHtml = `<span class="pill pill-safe">TARGET ✓</span>`;
-        } else if (isMissedTarget) {
-          cls += ' tint-error animate-pop';
-          textCls += ' danger';
-          rightHtml = `<span class="pill pill-error">TARGET</span>`;
-        } else if (isRevealedJammer) {
-          cls += ' eliminated';
-          textCls += ' struck danger';
-          hasStrikeBar = true;
-          rightHtml = `<span class="pill pill-warn">JAMMER</span>`;
-        } else if (!inT) {
+        if (state.gameOver) {
+          if (state.won && isJammer) {
+            cls += ' tint-success';
+            textCls += ' solved';
+            rightHtml = `<span class="pill pill-safe">JAMMER ✓</span>`;
+          } else if (!state.won && isPicked && isJammer) {
+            cls += ' tint-success';
+            textCls += ' solved';
+            rightHtml = `<span class="pill pill-safe">JAMMER ✓</span>`;
+          } else if (!state.won && isPicked && !isJammer) {
+            cls += ' tint-error';
+            textCls += ' danger';
+            rightHtml = `<span class="pill pill-error">SAFE ✗</span>`;
+          } else if (!state.won && !isPicked && isJammer) {
+            cls += ' tint-warn';
+            textCls += ' warn';
+            rightHtml = `<span class="pill pill-warn">MISSED</span>`;
+          } else {
+            cls += ' eliminated';
+            textCls += ' struck';
+            hasStrikeBar = true;
+          }
+        } else if (!inCands) {
           hasStrikeBar = true;
           if (pendingSlash && pendingSlash.has(w)) {
             cls += ' is-slashing';
@@ -1774,17 +2488,15 @@
             textCls += ' struck';
           }
         } else {
-          if (directTarget === w) {
-            cls += ' preview-direct';
-            rightHtml = `<span class="pill pill-safe">GUESS</span>`;
-          } else if (validPreview && matchedNow > 0) {
+          if (isArmed) {
+            cls += ' is-armed';
+            if (lastArmed === w) cls += ' animate-arm';
+            rightHtml += `<span class="pill pill-armed">◆ ${armIdx + 1}</span>`;
+          }
+          if (validPreview && matchedNow > 0) {
             cls += ' preview-match';
             wordHtml = renderHighlightedWord(w, rawPattern);
-            rightHtml = state.mode === 'binary'
-              ? `<span class="pill pill-hit">✓</span>`
-              : `<span class="pill pill-hit">${scoreNow}</span>`;
-          } else if (validPreview && state.mode === 'count') {
-            rightHtml = `<span class="pill pill-miss">0</span>`;
+            rightHtml += `<span class="pill pill-hit">✓</span>`;
           }
         }
 
@@ -1794,7 +2506,7 @@
 
         btn.className = cls;
         const barHtml = hasStrikeBar ? '<span class="strike-bar"></span>' : '';
-        btn.innerHTML = `<span class="${textCls}">${wordHtml}${barHtml}</span><span>${rightHtml}</span>`;
+        btn.innerHTML = `<span class="${textCls}">${wordHtml}${barHtml}</span><span class="word-right">${rightHtml}</span>`;
 
         if (slashing) {
           btn.addEventListener('animationend', e => {
@@ -1808,7 +2520,7 @@
         }
 
         if (canClick) {
-          btn.addEventListener('click', () => submitGuess(w));
+          btn.addEventListener('click', () => toggleWordSelection(w));
         }
         container.appendChild(btn);
       }
@@ -1852,7 +2564,7 @@
 
       if (state.highlightedIdx !== null && state.history[state.highlightedIdx]) {
         const active = state.history[state.highlightedIdx];
-        const label = active.isCardGuess ? active.pattern.toUpperCase() : `/${active.pattern}/`;
+        const label = active.isSubmission ? 'LOCK-IN' : `/${active.pattern}/`;
         chip.innerHTML = `Showing #${state.highlightedIdx + 1} ${escapeHtml(label)} · ${active.matchedWords.length} <span class="x">×</span>`;
         chip.classList.remove('hidden');
         hint.classList.add('hidden');
@@ -1876,8 +2588,8 @@
         tr.setAttribute('role', 'button');
         tr.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
 
-        const patHtml = h.isCardGuess
-          ? `<span style="font-weight: 700; text-transform: uppercase;">${escapeHtml(h.pattern)}</span>`
+        const patHtml = h.isSubmission
+          ? `<span style="font-weight: 700; letter-spacing: 0.04em; color: var(--armed);">LOCK-IN</span>`
           : `/${escapeHtml(h.pattern)}/`;
 
         tr.innerHTML = `
@@ -1890,7 +2602,7 @@
             </span>
           </td>
           <td class="right">${formatResultBadge(h)}</td>
-          <td class="right mono tabular" style="color: var(--muted);">${h.tLeft}</td>
+          <td class="right mono tabular" style="color: var(--muted);">${h.left}</td>
         `;
 
         tr.addEventListener('click', () => toggleHistoryEntry(idx));
@@ -1906,20 +2618,31 @@
           const detailTr = document.createElement('tr');
           detailTr.className = 'history-detail-row';
 
-          const activeMatched = h.matchedWords.filter(w => state.targetCands.has(w)).length;
-          const statusSummary = !state.gameOver && activeMatched < h.matchedWords.length
-            ? `<strong>${h.matchedWords.length} matched</strong> (${activeMatched} still active)`
-            : `<strong>${h.matchedWords.length} matched</strong>`;
+          const activeMatched = h.matchedWords.filter(w => state.candidates.has(w)).length;
+          const statusSummary = h.isSubmission
+            ? `<strong>Locked in ${h.matchedWords.length} words</strong> (${h.jamHits}/${state.jammers.length} Jammers)`
+            : !state.gameOver && activeMatched < h.matchedWords.length
+              ? `<strong>${h.matchedWords.length} matched</strong> (${activeMatched} still active)`
+              : `<strong>${h.matchedWords.length} matched</strong>`;
 
+          const submissionSet = state.submission ? new Set(state.submission) : null;
           const chipsHtml = h.matchedWords.map(w => {
             let chipCls = 'matched-chip';
-            if (state.gameOver && w === state.target) chipCls += ' is-target';
-            else if (state.gameOver && state.jammers.includes(w)) chipCls += ' is-jammer is-out';
-            else if (!state.targetCands.has(w)) chipCls += ' is-out';
+            if (state.gameOver) {
+              if (state.jammerSet.has(w)) {
+                chipCls += (state.won || (submissionSet && submissionSet.has(w))) ? ' is-jammer' : ' is-missed-jammer';
+              } else if (submissionSet && submissionSet.has(w)) {
+                chipCls += ' is-wrong-pick';
+              } else {
+                chipCls += ' is-out';
+              }
+            } else if (!state.candidates.has(w)) {
+              chipCls += ' is-out';
+            }
             return `<span class="${chipCls}">${w}</span>`;
           }).join('');
 
-          const reuseBtnHtml = !state.gameOver && !isFinalGuessPhase()
+          const reuseBtnHtml = !h.isSubmission && !state.gameOver && !state.resolving && !isFinalLockPhase()
             ? `<button type="button" class="reuse-inline-btn" data-pat="${escapeAttr(h.pattern)}">Use in bar ↗</button>`
             : '';
 
@@ -1950,17 +2673,15 @@
       }
     }
 
-    function renderLivesBadge() {
-      const el = $('livesBadge');
-      if (state.maxLives <= 0) { el.classList.add('hidden'); return; }
-      el.classList.remove('hidden');
-      let html = '';
-      for (let i = 0; i < state.maxLives; i++) {
-        html += i < state.livesLeft
-          ? `<span class="heart-on">♥</span>`
-          : `<span class="heart-off">♡</span>`;
-      }
-      el.innerHTML = html;
+    function renderMuteButton() {
+      const btn = $('btnMute');
+      const muted = SFX.isMuted();
+      btn.classList.toggle('btn-muted', muted);
+      btn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+      btn.title = muted ? 'Sound off — click to unmute' : 'Sound on — click to mute';
+      btn.innerHTML = muted
+        ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`
+        : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`;
     }
 
     function renderBanner() {
@@ -1974,18 +2695,19 @@
       if (!state.gameOver) { banner.classList.add('hidden'); return; }
       banner.classList.remove('hidden', 'tint-success', 'tint-error');
       const turns = getTurnsUsed();
-      const probeChars = state.history.filter(h => !h.isCardGuess).reduce((s, h) => s + h.pattern.length, 0);
+      const probeChars = state.history.filter(h => !h.isSubmission).reduce((s, h) => s + h.pattern.length, 0);
       const jLabel = state.jammers.length === 1 ? 'Jammer' : 'Jammers';
-      const livesNote = state.maxLives > 0 ? ` · ${state.livesLeft}/${state.maxLives} ♥` : '';
 
       if (state.won) {
         banner.classList.add('tint-success');
-        $('resultTitle').textContent = `Found ${state.target} in ${turns} turn${turns === 1 ? '' : 's'}!`;
-        $('resultSub').textContent = `${jLabel}: ${state.jammers.join(', ')} · ${state.jamCount} jam${state.jamCount === 1 ? '' : 's'}${livesNote} · ${probeChars} regex chars`;
+        const verb = state.autoSolved ? 'Isolated' : 'Neutralized';
+        $('resultTitle').textContent = `${verb} all ${state.jammers.length} ${jLabel} in ${turns} probe${turns === 1 ? '' : 's'}!`;
+        $('resultSub').textContent = `${jLabel}: ${state.jammers.join(', ')} · ${probeChars} regex chars`;
       } else {
         banner.classList.add('tint-error');
-        $('resultTitle').textContent = state.lossReason === 'lives' ? 'Out of lives' : 'Out of turns';
-        $('resultSub').textContent = `Target: ${state.target} · ${jLabel}: ${state.jammers.join(', ')}`;
+        const matched = state.submission ? state.submission.filter(w => state.jammerSet.has(w)).length : 0;
+        $('resultTitle').textContent = `Signal lost — ${matched}/${state.jammers.length} ${jLabel} matched`;
+        $('resultSub').textContent = `${jLabel}: ${state.jammers.join(', ')} · ${turns} probe${turns === 1 ? '' : 's'}`;
       }
       $('resultStats').textContent = stats.played > 0
         ? `Stats: ${stats.played} played · ${winPct}% win · streak ${stats.streak} (best ${stats.bestStreak})`
@@ -2000,12 +2722,12 @@
       const countEl = $('charCount');
       const fbEl = $('inputFeedback');
       const btn = $('btnSubmit');
-      const finalGuess = isFinalGuessPhase();
+      const finalLock = isFinalLockPhase();
 
-      input.disabled = state.gameOver || finalGuess;
+      input.disabled = state.gameOver || state.resolving || finalLock;
       if (state.maxRegexLen > 0) {
         countEl.textContent = `${raw.length}/${state.maxRegexLen}`;
-        countEl.className = (!isBoardWord(raw) && raw.length > state.maxRegexLen) ? 'char-count over' : 'char-count';
+        countEl.className = raw.length > state.maxRegexLen ? 'char-count over' : 'char-count';
       } else {
         countEl.textContent = `${raw.length}`;
         countEl.className = 'char-count';
@@ -2018,31 +2740,37 @@
         shell.classList.remove('invalid');
         fbEl.textContent = 'Round finished — hit Play again or New.';
         fbEl.className = 'feedback';
-      } else if (finalGuess) {
-        const heartNote = state.livesLeft === 1 ? 'final ♥ guess' : `${state.livesLeft} ♥ guesses left`;
-        const prefix = state.lastNotice ? `${state.lastNotice.text} ` : '';
-        input.placeholder = 'no probes left — click a bold word to guess';
+      } else if (state.resolving) {
+        input.placeholder = 'locking in Jammers...';
         btn.disabled = true;
-        btn.textContent = 'Click word';
+        btn.textContent = 'Locking...';
         shell.classList.remove('invalid');
-        fbEl.textContent = `${prefix}No probes left — click any bold word (${heartNote}).`;
+        fbEl.textContent = `All ${state.jammers.length} Jammers isolated — locking in!`;
+        fbEl.className = 'feedback good';
+      } else if (finalLock) {
+        const prefix = state.lastNotice ? `${state.lastNotice.text} ` : '';
+        input.placeholder = `no probes left — select ${state.jammerCount} Jammers below`;
+        btn.disabled = true;
+        btn.textContent = 'Locked';
+        shell.classList.remove('invalid');
+        fbEl.textContent = `${prefix}No probes left — select ${state.jammerCount} Jammers and hit Submit.`;
         fbEl.className = 'feedback warn';
       } else {
         input.placeholder = 'write a regex to probe the board...';
         btn.disabled = !check.ok;
-        btn.textContent = check.isCardGuess ? 'Guess' : 'Probe';
+        btn.textContent = 'Probe';
         shell.classList.toggle('invalid', raw.length > 0 && check.tone === 'err');
         fbEl.textContent = check.msg;
         fbEl.className = `feedback ${check.tone && check.tone !== 'neutral' ? check.tone : ''}`.trim();
       }
 
-      renderBoard(finalGuess ? '' : raw);
+      renderBoard((finalLock || state.resolving) ? '' : raw);
     }
 
     function updatePeek() {
       const el = $('peekReadout');
       if ($('optPeek').checked) {
-        el.textContent = `Target: ${state.target} · Jammer: ${state.jammers.join(', ')}`;
+        el.textContent = `Jammers: ${state.jammers.join(', ')}`;
         el.classList.remove('hidden');
       } else {
         el.classList.add('hidden');
@@ -2051,12 +2779,15 @@
 
     function renderAll() {
       const maxStr = state.maxTurns > 0 ? ` / ${state.maxTurns}` : '';
-      $('jammerBadge').textContent = state.jammerCount === 1 ? '1 Jammer' : `${state.jammerCount} Jammers`;
+      const jamLabel = state.jammerCount === 1 ? '1 Jammer' : `${state.jammerCount} Jammers`;
+      $('jammerBadge').textContent = jamLabel;
+      $('helpJammerText').textContent = state.jammerCount === 1 ? '1 hidden Jammer' : `${state.jammerCount} hidden Jammers`;
       $('turnBadge').textContent = `Turn ${getTurnsUsed()}${maxStr}`;
       $('remainSub').textContent = state.solved
-        ? `${state.target} ✓`
-        : `${state.targetCands.size} word${state.targetCands.size === 1 ? '' : 's'} left`;
-      renderLivesBadge();
+        ? `${state.jammers.length}/${state.jammers.length} Jammers ✓`
+        : `${state.candidates.size} word${state.candidates.size === 1 ? '' : 's'} left`;
+      renderMuteButton();
+      renderLockBar();
       renderHistory();
       renderBanner();
       updatePeek();
@@ -2069,15 +2800,16 @@
     function buildShareText() {
       const maxStr = state.maxTurns > 0 ? `/${state.maxTurns}` : '';
       const score = state.won ? `${getTurnsUsed()}${maxStr}` : `X${maxStr}`;
-      const probeChars = state.history.filter(h => !h.isCardGuess).reduce((s, h) => s + h.pattern.length, 0);
+      const probeChars = state.history.filter(h => !h.isSubmission).reduce((s, h) => s + h.pattern.length, 0);
       const icons = state.history.map(h => {
-        if (h.lostLife) return '💔';
-        if (h.jamHits > 0) return '🟨';
-        if (h.solvedNow) return '🟩';
-        return h.result > 0 ? '🟦' : '⬜';
+        if (h.isSubmission) return h.solvedNow ? '💥' : '❌';
+        if (h.jamHits === 0) return '🟩';
+        if (h.jamHits === state.jammers.length) return '🟪';
+        return h.jamHits === 1 ? '🟨' : '🟧';
       });
+      if (state.autoSolved) icons.push('💥');
       return [
-        `Regle Jam (${state.board.length}w) ${score} · ${state.jamCount} jam${state.jamCount === 1 ? '' : 's'} · ${probeChars} chars`,
+        `Regle Jam (${state.board.length}w · ${state.jammers.length}J) ${score} · ${probeChars} chars`,
         icons.join(' ')
       ].join('\n');
     }
@@ -2087,7 +2819,7 @@
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const input = $('regexInput');
       const inField = e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName);
-      if (e.key === '/' && !inField && !state.gameOver && !isFinalGuessPhase()) {
+      if (e.key === '/' && !inField && !state.gameOver && !state.resolving && !isFinalLockPhase()) {
         e.preventDefault(); input.focus(); input.select();
       } else if (e.key === 'Escape') {
         if (e.target === input && input.value) {
@@ -2095,9 +2827,10 @@
         } else if (state.highlightedIdx !== null || state.expandedHistoryIdx !== null) {
           clearHighlight();
         }
-      } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.target === input && state.history.length > 0) {
+      } else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.target === input) {
+        const pats = state.history.filter(h => !h.isSubmission).map(h => h.pattern);
+        if (pats.length === 0) return;
         e.preventDefault();
-        const pats = state.history.map(h => h.pattern);
         if (e.key === 'ArrowUp') {
           state.historyCursor = state.historyCursor === -1 ? pats.length - 1 : Math.max(0, state.historyCursor - 1);
           input.value = pats[state.historyCursor];
@@ -2110,9 +2843,12 @@
     });
 
     // Events
-    $('guessForm').addEventListener('submit', e => { e.preventDefault(); submitGuess($('regexInput').value); });
+    $('guessForm').addEventListener('submit', e => { e.preventDefault(); submitProbe($('regexInput').value); });
     $('regexInput').addEventListener('input', () => { state.historyCursor = -1; updateInputAndPreview(); });
+    $('btnLockIn').addEventListener('click', submitLockIn);
+    $('btnClearSel').addEventListener('click', clearSelection);
     $('inspectChip').addEventListener('click', clearHighlight);
+    $('btnMute').addEventListener('click', () => { SFX.toggleMute(); renderMuteButton(); });
     $('btnNew').addEventListener('click', () => startNewGame());
     $('btnPlayAgain').addEventListener('click', () => startNewGame());
     $('btnHelp').addEventListener('click', () => togglePanel('helpPanel'));
@@ -2120,7 +2856,7 @@
     $('btnTheme').addEventListener('click', toggleTheme);
     $('optPeek').addEventListener('change', updatePeek);
 
-    ['optJammerCount', 'optShowHitCount', 'optMode', 'optBoardSize', 'optBoardStyle', 'optClickLives'].forEach(id => {
+    ['optJammerCount', 'optBoardSize', 'optBoardStyle'].forEach(id => {
       $(id).addEventListener('change', () => startNewGame());
     });
     $('optLivePreview').addEventListener('change', () => { state.livePreview = $('optLivePreview').checked; renderAll(); });
@@ -2128,13 +2864,6 @@
     $('optMaxRegex').addEventListener('change', () => { state.maxRegexLen = parseInt($('optMaxRegex').value, 10); updateInputAndPreview(); });
     $('optMaxTurns').addEventListener('change', () => {
       state.maxTurns = parseInt($('optMaxTurns').value, 10);
-      if (state.lossReason !== 'lives') {
-        if (!state.won && !hasProbeTurnsLeft() && (state.maxLives <= 0 || state.livesLeft <= 0)) {
-          state.gameOver = true; state.lossReason = 'turns';
-        } else if (!state.won) {
-          state.gameOver = false; state.lossReason = null;
-        }
-      }
       renderAll();
     });
 

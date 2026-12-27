@@ -439,10 +439,6 @@
       pointer-events: none;
     }
     .word-card:hover { border-color: var(--border-strong); }
-    .word-card.role-target {
-      background: rgba(52, 211, 153, 0.11);
-      border-color: rgba(52, 211, 153, 0.55);
-    }
     .word-card.role-jammer {
       background: rgba(255, 77, 121, 0.11);
       border-color: rgba(255, 77, 121, 0.55);
@@ -483,7 +479,6 @@
       font-style: italic;
       letter-spacing: 0;
     }
-    .role-target .word-display { color: var(--success); }
     .role-jammer .word-display { color: var(--error); }
 
     .word-edit {
@@ -530,11 +525,6 @@
       transition: background 0.12s, color 0.12s, border-color 0.12s;
     }
     .role-btn:hover { color: var(--fg); border-color: var(--border-strong); }
-    .role-btn.active-target {
-      background: var(--success);
-      border-color: var(--success);
-      color: var(--primary-fg);
-    }
     .role-btn.active-jammer {
       background: var(--error);
       border-color: var(--error);
@@ -593,7 +583,7 @@
     }
     .meta-grid {
       display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 10px;
     }
     @media (max-width: 640px) {
@@ -768,7 +758,7 @@
               <button id="btnClearRegex" type="button" class="btn">Clear</button>
             </div>
             <div class="input-meta">
-              <span id="boardSummary" class="feedback">Click any word to edit it. Use T / J to set Target and Jammers.</span>
+              <span id="boardSummary" class="feedback">Click any word to edit it. Toggle J to mark hidden Jammers.</span>
               <span id="liveStats" class="live-stats"></span>
             </div>
           </section>
@@ -786,7 +776,7 @@
             </form>
             <div class="board-tools">
               <button id="btnSort" type="button" class="btn">Sort A–Z</button>
-              <button id="btnRandomRoles" type="button" class="btn">Randomize T / J</button>
+              <button id="btnRandomRoles" type="button" class="btn">Randomize J</button>
             </div>
           </section>
 
@@ -808,10 +798,6 @@
               <div class="field">
                 <label for="fieldRegexLen">Max regex</label>
                 <input id="fieldRegexLen" type="number" min="1" max="128" />
-              </div>
-              <div class="field">
-                <label for="fieldLives">Lives ♥</label>
-                <input id="fieldLives" type="number" min="1" max="20" />
               </div>
             </div>
             <div class="panel-note">
@@ -850,7 +836,7 @@
       savedSnapshot: null,
       rawJson: '',
       wasPlaintext: false,
-      draft: null, // { file, id, date, maxTurns, maxRegexLen, maxLives, cards: [{ word, role }] }
+      draft: null, // { file, id, date, maxTurns, maxRegexLen, cards: [{ word, isJammer }] }
       editingIdx: -1,
       editingOrigWord: '',
       saving: false,
@@ -873,8 +859,7 @@
         date: draft.date,
         maxTurns: draft.maxTurns,
         maxRegexLen: draft.maxRegexLen,
-        maxLives: draft.maxLives,
-        cards: draft.cards.map((c) => [c.word, c.role]),
+        cards: draft.cards.map((c) => [c.word, c.isJammer]),
       });
     }
 
@@ -915,7 +900,6 @@
       }
 
       const seen = new Map();
-      let targets = 0;
       let jammers = 0;
       draft.cards.forEach((c, i) => {
         const w = c.word.trim().toUpperCase();
@@ -929,21 +913,19 @@
         } else {
           seen.set(w, i);
         }
-        if (c.role === 'target') targets++;
-        if (c.role === 'jammer') jammers++;
+        if (c.isJammer) jammers++;
       });
 
-      if (targets !== 1) errors.push('Select exactly 1 Target (T).');
       if (jammers < 1) errors.push('Select at least 1 Jammer (J).');
+      if (draft.cards.length > 0 && jammers >= draft.cards.length) {
+        errors.push('Leave at least 1 non-Jammer word.');
+      }
 
       if (!Number.isInteger(draft.maxTurns) || draft.maxTurns < 1 || draft.maxTurns > 50) {
         errors.push('Max turns must be 1–50.');
       }
       if (!Number.isInteger(draft.maxRegexLen) || draft.maxRegexLen < 1 || draft.maxRegexLen > 128) {
         errors.push('Max regex length must be 1–128.');
-      }
-      if (!Number.isInteger(draft.maxLives) || draft.maxLives < 1 || draft.maxLives > 20) {
-        errors.push('Lives must be 1–20.');
       }
 
       return { valid: errors.length === 0, errors, badIdx };
@@ -1065,7 +1047,7 @@
             : p.encrypted
               ? `<span class="pill pill-safe">encrypted</span>`
               : `<span class="pill pill-warn">plaintext</span>`;
-          const rules = p.error ? '—' : `${p.maxTurns}t · /${p.maxRegexLen}/ · ${p.maxLives}♥`;
+          const rules = p.error ? '—' : `${p.maxTurns}t · /${p.maxRegexLen}/`;
           const playBtn = p.error
             ? ''
             : `<a class="btn btn-sm" href="${playUrl}" target="_blank" rel="noopener">Play ↗</a>`;
@@ -1147,8 +1129,7 @@
 
       if (empty) {
         const m = boardMetrics(draft.cards);
-        const jammerCount = draft.cards.filter((c) => c.role === 'jammer').length;
-        const targetCard = draft.cards.find((c) => c.role === 'target');
+        const jammerCount = draft.cards.filter((c) => c.isJammer).length;
         if (!validation.valid) {
           summaryEl.className = 'feedback err';
           summaryEl.textContent = validation.errors[0];
@@ -1157,43 +1138,50 @@
           summaryEl.textContent = `${m.count} words · ${m.uniqueCount} unique letters (${m.uniqueLetters}) · ${m.lenRange}`;
         }
         statsEl.innerHTML =
-          `<span class="pill ${targetCard ? 'pill-safe' : 'pill-error'}">T: ${escHtml(targetCard ? targetCard.word : 'none')}</span>` +
-          `<span class="pill ${jammerCount > 0 ? 'pill-error' : 'pill-warn'}">J: ${jammerCount}</span>`;
+          `<span class="pill ${jammerCount > 0 ? 'pill-error' : 'pill-warn'}">Jammers: ${jammerCount}</span>`;
         return;
       }
 
       let matched = 0;
-      let hitTarget = false;
       let hitJammers = 0;
       const total = draft.cards.length;
-      const totalJammers = draft.cards.filter((c) => c.role === 'jammer').length;
+      const totalJammers = draft.cards.filter((c) => c.isJammer).length;
 
       for (const c of draft.cards) {
         const w = c.word.trim().toUpperCase();
         if (!w) continue;
         if (new RegExp(re.source, 'giu').test(w)) {
           matched++;
-          if (c.role === 'target') hitTarget = true;
-          if (c.role === 'jammer') hitJammers++;
+          if (c.isJammer) hitJammers++;
         }
       }
 
       summaryEl.className = 'feedback';
-      summaryEl.textContent =
-        pattern.length > draft.maxRegexLen
-          ? `Exceeds max regex length (${draft.maxRegexLen}).`
-          : hitJammers > 0
-            ? 'Probe would be JAMMED.'
-            : matched === 0
-              ? 'Matches 0 words (blocked in game).'
-              : hitTarget
-                ? `Clean MATCH ✓ — keeps ${matched} of ${total} words.`
-                : `Clean MISS ✗ — eliminates ${matched} of ${total} words.`;
+      if (pattern.length > draft.maxRegexLen) {
+        summaryEl.textContent = `Exceeds max regex length (${draft.maxRegexLen}).`;
+      } else if (matched === 0) {
+        summaryEl.textContent = '0 HITS — matches 0 words (clears nothing).';
+      } else if (matched === total) {
+        summaryEl.textContent = `Matches all ${total} words (blocked in game).`;
+      } else if (hitJammers === 0) {
+        summaryEl.textContent = `0 HITS (CLEAR) — slashes ${matched} safe word${matched === 1 ? '' : 's'}.`;
+      } else if (totalJammers > 0 && hitJammers === totalJammers) {
+        const unmatched = total - matched;
+        summaryEl.textContent = `ALL ${totalJammers}/${totalJammers} HITS — slashes ${unmatched} unmatched word${unmatched === 1 ? '' : 's'}.`;
+      } else {
+        summaryEl.textContent = `Hits ${hitJammers} of ${totalJammers} Jammers — leaves board unslashed.`;
+      }
+
+      const hitPillCls = hitJammers === 0
+        ? 'pill-safe'
+        : (totalJammers > 0 && hitJammers === totalJammers ? 'pill-hit' : 'pill-warn');
+      const hitLabel = hitJammers === 0
+        ? '0 HITS'
+        : `${hitJammers}/${totalJammers} HITS`;
 
       statsEl.innerHTML =
         `<span class="pill ${matched > 0 ? 'pill-hit' : 'pill-miss'}">Touches ${matched}/${total}</span>` +
-        `<span class="pill ${hitTarget ? 'pill-safe' : 'pill-miss'}">Target ${hitTarget ? '✓' : '✗'}</span>` +
-        `<span class="pill ${hitJammers > 0 ? 'pill-error' : 'pill-safe'}">${hitJammers > 0 ? `Jammed (${hitJammers})` : 'Clean'}</span>`;
+        `<span class="pill ${hitPillCls}">${hitLabel}</span>`;
     }
 
     function renderBoard(validation) {
@@ -1211,7 +1199,7 @@
         .map((c, idx) => {
           const w = c.word;
           const isEditing = idx === state.editingIdx;
-          const roleClass = c.role === 'target' ? ' role-target' : c.role === 'jammer' ? ' role-jammer' : '';
+          const roleClass = c.isJammer ? ' role-jammer' : '';
           const invalidClass = validation.badIdx.has(idx) ? ' card-invalid' : '';
           const matched = !isEditing && re && w ? new RegExp(re.source, 'giu').test(w) : false;
           const matchClass = matched ? ' preview-match' : '';
@@ -1226,8 +1214,7 @@
             <div class="word-slot">${wordSlot}</div>
             <div class="card-controls">
               <div class="role-group">
-                <button type="button" class="role-btn${c.role === 'target' ? ' active-target' : ''}" data-role-target="${idx}" title="Set as Target">T</button>
-                <button type="button" class="role-btn${c.role === 'jammer' ? ' active-jammer' : ''}" data-role-jammer="${idx}" title="Toggle Jammer">J</button>
+                <button type="button" class="role-btn${c.isJammer ? ' active-jammer' : ''}" data-role-jammer="${idx}" title="Toggle Jammer">J</button>
               </div>
               <button type="button" class="del-btn" data-del-idx="${idx}" ${canDelete ? '' : 'disabled'} title="Remove word">×</button>
             </div>
@@ -1251,7 +1238,6 @@
       if (document.activeElement !== $('fieldDate')) $('fieldDate').value = d.date;
       if (document.activeElement !== $('fieldTurns')) $('fieldTurns').value = String(d.maxTurns);
       if (document.activeElement !== $('fieldRegexLen')) $('fieldRegexLen').value = String(d.maxRegexLen);
-      if (document.activeElement !== $('fieldLives')) $('fieldLives').value = String(d.maxLives);
       $('jsonPanel').classList.toggle('hidden', !state.showJson);
       $('jsonPre').textContent = state.rawJson || '';
     }
@@ -1283,22 +1269,17 @@
 
     function loadIntoDraft(data) {
       const jammerSet = new Set((data.jammers || []).map((j) => j.toUpperCase()));
-      const target = (data.target || '').toUpperCase();
       const cards = (data.words || []).map((w) => {
         const up = w.toUpperCase();
-        let role = 'none';
-        if (up === target) role = 'target';
-        else if (jammerSet.has(up)) role = 'jammer';
-        return { word: up, role };
+        return { word: up, isJammer: jammerSet.has(up) };
       });
 
       state.draft = {
         file: data.file,
         id: data.id || '',
         date: data.date || '',
-        maxTurns: data.maxTurns || 7,
+        maxTurns: data.maxTurns || 8,
         maxRegexLen: data.maxRegexLen || 16,
-        maxLives: data.maxLives || 1,
         cards,
       };
       state.rawJson = data.rawJson || '';
@@ -1407,17 +1388,14 @@
       }
 
       state.editingIdx = -1;
-      const targetCard = state.draft.cards.find((c) => c.role === 'target');
-      const jammers = state.draft.cards.filter((c) => c.role === 'jammer').map((c) => c.word.trim().toUpperCase());
+      const jammers = state.draft.cards.filter((c) => c.isJammer).map((c) => c.word.trim().toUpperCase());
       const payload = {
         id: state.draft.id.trim(),
         date: state.draft.date.trim(),
         words: state.draft.cards.map((c) => c.word.trim().toUpperCase()),
-        target: targetCard ? targetCard.word.trim().toUpperCase() : '',
         jammers,
         maxTurns: state.draft.maxTurns,
         maxRegexLen: state.draft.maxRegexLen,
-        maxLives: state.draft.maxLives,
       };
 
       state.saving = true;
@@ -1442,7 +1420,6 @@
           summary.jammerCount = data.jammers.length;
           summary.maxTurns = data.maxTurns;
           summary.maxRegexLen = data.maxRegexLen;
-          summary.maxLives = data.maxLives;
           summary.encrypted = true;
           summary.error = '';
         }
@@ -1545,22 +1522,10 @@
     $('boardGrid').addEventListener('click', (e) => {
       if (!state.draft) return;
 
-      const tBtn = e.target.closest('button[data-role-target]');
-      if (tBtn) {
-        const idx = Number(tBtn.getAttribute('data-role-target'));
-        state.draft.cards.forEach((c, i) => {
-          if (i === idx) c.role = 'target';
-          else if (c.role === 'target') c.role = 'none';
-        });
-        renderAll();
-        return;
-      }
-
       const jBtn = e.target.closest('button[data-role-jammer]');
       if (jBtn) {
         const idx = Number(jBtn.getAttribute('data-role-jammer'));
-        const c = state.draft.cards[idx];
-        c.role = c.role === 'jammer' ? 'none' : 'jammer';
+        state.draft.cards[idx].isJammer = !state.draft.cards[idx].isJammer;
         renderAll();
         return;
       }
@@ -1633,7 +1598,7 @@
       const inp = $('addWordInput');
       const w = inp.value.trim().toUpperCase();
       if (!w) return;
-      state.draft.cards.push({ word: w, role: 'none' });
+      state.draft.cards.push({ word: w, isJammer: false });
       inp.value = '';
       renderAll();
       inp.focus();
@@ -1648,17 +1613,16 @@
 
     $('btnRandomRoles').addEventListener('click', () => {
       if (!state.draft || state.draft.cards.length < 2) return;
-      const currentJammers = Math.max(1, state.draft.cards.filter((c) => c.role === 'jammer').length);
+      const currentJammers = Math.max(1, state.draft.cards.filter((c) => c.isJammer).length);
       const jammerCount = Math.min(currentJammers, state.draft.cards.length - 1);
       const indices = state.draft.cards.map((_, i) => i);
       for (let i = indices.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [indices[i], indices[j]] = [indices[j], indices[i]];
       }
-      state.draft.cards.forEach((c) => { c.role = 'none'; });
-      state.draft.cards[indices[0]].role = 'target';
-      for (let k = 1; k <= jammerCount; k++) {
-        state.draft.cards[indices[k]].role = 'jammer';
+      state.draft.cards.forEach((c) => { c.isJammer = false; });
+      for (let k = 0; k < jammerCount; k++) {
+        state.draft.cards[indices[k]].isJammer = true;
       }
       renderAll();
     });
@@ -1677,7 +1641,6 @@
     bindMetaInput('fieldDate', 'date', false);
     bindMetaInput('fieldTurns', 'maxTurns', true);
     bindMetaInput('fieldRegexLen', 'maxRegexLen', true);
-    bindMetaInput('fieldLives', 'maxLives', true);
 
     window.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
