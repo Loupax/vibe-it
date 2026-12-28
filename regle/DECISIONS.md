@@ -278,3 +278,23 @@ with 8. Do whatever needs to be done in one PR".
   Submit (with hit/miss reveal on failure), a header mute toggle, and an
   automatic staggered lock-in + explosion cascade when probing leaves only the
   hidden Jammers unslashed.
+
+## 2026-12-28: anonymous play metrics via nginx beacon log
+
+User wanted numbers before deciding whether 4 Jammers is too hard, on their own
+infra and cheap, behind Cloudflare.
+
+- [`template.html`](template.html) sends a bodyless `sendBeacon` POST to
+  `/m?...` on the first probe (`e=start`) and in `recordGameResult` (`e=end`:
+  win, probes used, lock-in vs auto-solve, Jammers correct, per-probe hit
+  counts). Skipped on `file://` and localhost. The only identifier is a random
+  per-browser id in `localStorage`.
+- [`deploy/regle.nginx.conf`](deploy/regle.nginx.conf) answers `/m` with 204
+  and logs the query string only (no IP, no user agent) to
+  `/var/log/nginx/regle-metrics.log`.
+  [`deploy/metrics.sh`](deploy/metrics.sh) summarizes it with awk.
+- Cloudflare never caches POSTs, so no rule is needed; exclude `/m` if a
+  "Cache Everything" rule is ever added.
+- Comparing 3 vs 4 Jammers is confounded by board difficulty while one puzzle is
+  served per day; a per-player split would need both variants built per day.
+

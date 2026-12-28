@@ -1088,6 +1088,7 @@
     const STORAGE_STATS = 'regle_jam_daily_stats_v1';
     const STORAGE_PLAY_PREFIX = 'regle_jam_play_v2_';
     const STORAGE_MUTED = 'regle_jam_muted_v1';
+    const STORAGE_UID = 'regle_jam_uid_v1';
 
     // Pure-JS synchronous stream cipher (matches regle/internal/puzzle/crypto.go bit-for-bit)
     function fnv1a32(bytes) {
@@ -1580,12 +1581,51 @@
       return { burst };
     })();
 
+    // Anonymous play metrics: a bodyless POST to /m, logged by nginx (query string only,
+    // no IPs). Skipped on file:// and localhost so dev play never pollutes the log.
+    function metricUid() {
+      let uid = readStore(STORAGE_UID, null);
+      if (typeof uid === 'string' && /^[0-9a-f-]{36}$/.test(uid)) return uid;
+      try {
+        if (crypto.randomUUID) {
+          uid = crypto.randomUUID();
+        } else {
+          const b = crypto.getRandomValues(new Uint8Array(16));
+          b[6] = (b[6] & 0x0f) | 0x40; // version 4
+          b[8] = (b[8] & 0x3f) | 0x80; // RFC 4122 variant
+          const h = Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+          uid = `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+        }
+      } catch {
+        return 'anon'; // no CSPRNG: don't pretend to identify anyone
+      }
+      writeStore(STORAGE_UID, uid);
+      return uid;
+    }
+    function metric(params) {
+      try {
+        if (location.protocol === 'file:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) return;
+        const q = new URLSearchParams({ id: PUZZLE.id, j: String(state.jammerCount), u: metricUid(), ...params });
+        navigator.sendBeacon('/m?' + q);
+      } catch {}
+    }
+
     function loadStats() {
       return readStore(STORAGE_STATS, { played: 0, won: 0, streak: 0, bestStreak: 0, lastId: '' });
     }
     function recordGameResult(won) {
       if (state.statsRecorded) return;
       state.statsRecorded = true;
+      const lastEntry = state.history[state.history.length - 1];
+      metric({
+        e: 'end',
+        w: won ? '1' : '0',
+        t: String(getTurnsUsed()),
+        m: String(state.maxTurns),
+        k: lastEntry && lastEntry.isSubmission ? 'lock' : 'auto',
+        c: lastEntry && lastEntry.isSubmission ? String(lastEntry.jamHits) : String(JAMMERS.length),
+        h: state.history.filter(h => !h.isSubmission).map(h => h.jamHits).join(',')
+      });
       const s = loadStats();
       if (s.lastId === PUZZLE.id) return;
       s.played++;
@@ -1874,6 +1914,7 @@
         };
       }
 
+      if (!isReplay && state.history.length === 0) metric({ e: 'start' });
       state.history.push(entry);
       state.historyCursor = -1;
       state.highlightedIdx = state.history.length - 1;

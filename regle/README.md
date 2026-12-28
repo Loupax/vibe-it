@@ -60,6 +60,20 @@ Files: [`regle.nginx.conf`](deploy/regle.nginx.conf), [`regle-daily.service`](de
 
 Optional Cloudflare purge after each build: put `CF_ZONE_ID` and `CF_API_TOKEN_PURGE` (Zone > Cache Purge) in `~/.config/regle/cloudflare.env` (mode 600). Without it the purge step is skipped.
 
+## Metrics
+
+The page sends two anonymous beacons (`navigator.sendBeacon('/m?…')`): `e=start` on the first probe and `e=end` when the game finishes. Fields: puzzle `id`, jammer count `j`, random per-browser UUID `u` (kept in localStorage + a cookie fallback), win `w`, probes used `t`, how it ended `k` (`lock`/`auto`), Jammers correct `c`, and the per-probe hit counts `h` (e.g. `1,2,2,4`). Nothing is sent on `file://` or localhost.
+
+nginx answers `/m` with 204 and logs only the query string to `/var/log/nginx/regle-metrics.log` (no IP, no user agent; the stock logrotate rule for `/var/log/nginx/*.log` covers it). Read it with:
+
+```sh
+deploy/metrics.sh                      # all days
+deploy/metrics.sh 2026-12-28           # one puzzle id
+deploy/metrics.sh '' /path/to/log      # custom log file
+```
+
+Cloudflare: POSTs aren't cached, so beacons reach the origin without any rule. If you add a "Cache Everything" rule, exclude `/m`. Optionally add a Cloudflare rate-limiting rule on `/m` to blunt spam.
+
 ## Prototypes
 
 Earlier design explorations from the brainstorming session are preserved under [`prototypes/`](prototypes/):
