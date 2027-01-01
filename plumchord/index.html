@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Plumchord</title>
-<meta name="claude:search" content="Plumchord is a touch chord synthesizer. Seven pads play the chords of a key, and a thumb stick turns them into sevenths, ninths, sus, dim and aug chords. It has strum, arpeggio and pulse modes, drum beats and a four-bar looper, in a plum and pink housing. Also called a pocket chord machine, joystick chord synth or chord pad instrument.">
+<meta name="claude:search" content="Plumchord is a touch chord synthesizer. Seven pads play the chords of a key, and a thumb stick turns them into sevenths, ninths, sus, dim and aug chords. It has plain waveform and electric piano sounds, echo, tremolo and glide, strum, arpeggio and pulse modes, drum beats and a four-bar looper, in a plum and pink housing. Also called a pocket chord machine, joystick chord synth or chord pad instrument.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap">
 <style>
@@ -21,11 +21,12 @@ main{width:100%;height:100%;max-width:560px;max-height:960px;background:var(--bo
 h1{font-size:15px;font-weight:600;margin:0;color:var(--soft)}
 #status{font-size:14px;color:var(--soft);text-align:right}
 #name{font-size:clamp(34px,10vw,48px);line-height:1.1;font-weight:600;white-space:nowrap;color:var(--hot)}
-#keys{width:min(180px,40vw);height:48px;display:block}
-#set{grid-area:set;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#keys{justify-self:end;width:min(180px,34vw);height:48px;display:block}
+@media(max-width:380px){#name{font-size:30px}}
+#set{grid-area:set;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#set label:nth-child(2){grid-column:span 2}
 label{display:block;font-size:13px;color:var(--soft);padding-left:4px}
-select,#tempo{display:block;width:100%;height:44px;margin:2px 0 0 -2px;border:0;border-radius:14px;background:var(--deep);color:var(--pad);font:500 16px Fredoka,ui-rounded,system-ui,sans-serif;padding:0 8px}
-#tempo{text-align:center}
+select,#tempo{display:block;width:100%;height:44px;margin:2px 0 0 -2px;border:0;border-radius:14px;background:var(--deep);color:var(--pad);font:500 16px Fredoka,ui-rounded,system-ui,sans-serif;padding:0 2px;-webkit-appearance:none;appearance:none;text-align:center;text-align-last:center}
 #pads{grid-area:pads;display:grid;grid-template:repeat(2,minmax(0,1fr))/repeat(8,minmax(0,1fr));gap:12px 8px}
 .pad{grid-column:span 2;border:0;border-radius:38%/42%;background:var(--pad);color:var(--ink);font:inherit;padding:0;box-shadow:0 6px 0 var(--lip);touch-action:none;cursor:pointer}
 .pad:nth-child(5){grid-column:2/span 2}
@@ -48,8 +49,10 @@ select,#tempo{display:block;width:100%;height:44px;margin:2px 0 0 -2px;border:0;
 }
 @media(min-aspect-ratio:1/1) and (max-height:480px){
   main{padding:10px;gap:8px 14px;border-radius:26px}
-  #screen{padding:6px 14px}h1,#status{display:none}#name{font-size:28px}#keys{height:36px;align-self:center}
-  #set{grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}select,#tempo{padding:0 2px;-webkit-appearance:none;appearance:none;text-align:center;text-align-last:center}
+  #screen{padding:6px 14px}h1,#status{display:none}
+  main{grid-template:"screen set set" auto "foot foot pads" minmax(0,1fr)/112px minmax(0,calc(40% - 126px)) minmax(0,1fr)}
+  #screen{padding:6px;display:grid;grid-template-columns:1fr;place-items:center}#name{font-size:22px}.pad b{font-size:clamp(17px,2.7vw,23px)}#keys{display:none}
+  #set{grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
   #foot{grid-template-columns:minmax(0,1fr) 68px}#stick{width:min(100cqh,100cqw - 80px)}#loop{width:68px;height:68px}
   #stick span{font-size:13px}
 }
@@ -65,6 +68,7 @@ select,#tempo{display:block;width:100%;height:44px;margin:2px 0 0 -2px;border:0;
     <label>Key<select id="key"></select></label>
     <label>Scale<select id="scale"></select></label>
     <label>Sound<select id="sound"></select></label>
+    <label>Effect<select id="effect"><option>Room</option><option>Echo</option><option>Trem</option><option>Glide</option><option>Dry</option></select></label>
     <label>Play<select id="mode"><option>Hold</option><option>Strum</option><option>Arp</option><option>Pulse</option></select></label>
     <label>Beat<select id="beat"></select></label>
     <label>Tempo<input id="tempo" type="number" inputmode="numeric" min="50" max="200" value="96"></label>
@@ -119,29 +123,48 @@ function chord(key, scaleName, deg, dir) {
 
 // ---------- Sound ----------
 // Envelope: a attack, d decay, s sustain level, r release (time constants in seconds).
+// The first four are plain digital waveforms, two slightly detuned oscillators a note;
+// the second is quieter, as equal ones would cancel out and make a held chord fade in and out.
 const SOUNDS = {
+  Tri:   {a:.008,d:.1, s:1,  r:.05, osc:[['triangle',0],['triangle',6,.3]], gain:.15},
+  Sine:  {a:.008,d:.1, s:1,  r:.05, osc:[['sine',0],['sine',6,.3]], gain:.14},
+  Saw:   {a:.008,d:.1, s:1,  r:.05, lp:[5000,5000], osc:[['sawtooth',0],['sawtooth',8,.3]], gain:.1},
+  Square:{a:.008,d:.1, s:1,  r:.05, lp:[5000,5000], osc:[['square',0],['square',7,.3]], gain:.065},
   Tines: {a:.003, d:.7, s:.12, r:.09, fm:[2, 1.6, .25], osc:[['sine',0]], gain:.3},
   Velvet:{a:.12, d:.5, s:.8, r:.28, lp:[900,1500], osc:[['sawtooth',-7],['sawtooth',7]], gain:.1},
   Reeds: {a:.012,d:.1, s:.9, r:.04, lp:[2200,2200], osc:[['square',0],['sine',1200]], gain:.085},
   Pluck: {a:.002,d:.22,s:.02,r:.07, lp:[3800,500], osc:[['sawtooth',0],['triangle',-1200]], gain:.2}
 };
-let ctx, master, noise;
+let ctx, master, chords, trem, wet, echoTime, echoSend, noise;
+function setEffect() {
+  const fx = $('effect').value, t = ctx.currentTime;
+  const to = (param, v) => param.setTargetAtTime(v, t, .03);
+  to(wet.gain, {Room:.35, Dry:0}[fx] ?? .12);
+  to(echoSend.gain, fx === 'Echo' ? .45 : 0); to(echoTime.delayTime, 3 * stepDur()); // dotted eighth
+  to(trem.gain, fx === 'Trem' ? .35 : 0); to(chords.gain, fx === 'Trem' ? .65 : 1);
+}
 function audio() {
   if (!ctx) {
     if (navigator.audioSession) navigator.audioSession.type = 'playback'; // sound even with the iPhone ring switch off
     ctx = new (window.AudioContext || window.webkitAudioContext)({latencyHint:'interactive'});
     master = ctx.createGain(); master.gain.value = .8;
-    const comp = ctx.createDynamicsCompressor(), rev = ctx.createConvolver(), wet = ctx.createGain();
+    const comp = ctx.createDynamicsCompressor(), rev = ctx.createConvolver(), fb = ctx.createGain(), lfo = ctx.createOscillator();
+    wet = ctx.createGain(); chords = ctx.createGain(); trem = ctx.createGain(); echoSend = ctx.createGain(); echoTime = ctx.createDelay(2);
     const n = ctx.sampleRate * 2, ir = ctx.createBuffer(2, n, ctx.sampleRate);
     for (let c = 0; c < 2; c++) { const b = ir.getChannelData(c); for (let i = 0; i < n; i++) b[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3; }
-    rev.buffer = ir; wet.gain.value = .22;
-    master.connect(comp); master.connect(rev).connect(wet).connect(comp); comp.connect(ctx.destination);
+    rev.buffer = ir; wet.gain.value = 0; echoSend.gain.value = 0; trem.gain.value = 0; fb.gain.value = .4; lfo.frequency.value = 5.5;
+    // Only the chords go through the effects; drums go straight to master.
+    lfo.connect(trem).connect(chords.gain); lfo.start();
+    chords.connect(master); chords.connect(rev).connect(wet).connect(master);
+    chords.connect(echoSend).connect(echoTime).connect(master); echoTime.connect(fb).connect(echoTime);
+    master.connect(comp); comp.connect(ctx.destination); setEffect();
     noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
   if (ctx.state !== 'running') ctx.resume().catch(() => {});
 }
-function noteOn(midi, t, soundName) {
+function noteOn(midi, t, soundName, from = midi) { // from: the note to glide from
+  const tune = (o, cents) => { o.detune.setValueAtTime(cents + (from - midi) * 100, t); o.detune.setTargetAtTime(cents, t, .05); };
   const S = SOUNDS[soundName], f = 440 * 2 ** ((midi - 69) / 12), env = ctx.createGain(), srcs = [];
   env.gain.value = 0;
   env.gain.setTargetAtTime(S.gain, t, S.a / 2);
@@ -152,15 +175,16 @@ function noteOn(midi, t, soundName) {
     out.frequency.setValueAtTime(S.lp[0] + f, t); out.frequency.setTargetAtTime(S.lp[1] + f, t, S.d);
     out.connect(env);
   }
-  for (const [type, cents] of S.osc) {
-    const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = cents; o.connect(out); srcs.push(o);
+  for (const [type, cents, level = 1] of S.osc) {
+    const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; tune(o, cents);
+    const mix = ctx.createGain(); mix.gain.value = level; o.connect(mix).connect(out); srcs.push(o);
     if (S.fm) {
-      const m = ctx.createOscillator(), g = ctx.createGain(); m.frequency.value = f * S.fm[0];
+      const m = ctx.createOscillator(), g = ctx.createGain(); m.frequency.value = f * S.fm[0]; tune(m, 0);
       g.gain.setValueAtTime(f * S.fm[1], t); g.gain.setTargetAtTime(f * S.fm[2], t, .25);
       m.connect(g).connect(o.frequency); srcs.push(m);
     }
   }
-  env.connect(master); srcs.forEach(o => o.start(t));
+  env.connect(chords); srcs.forEach(o => o.start(t));
   srcs[0].onended = () => env.disconnect();
   return t2 => {
     env.gain.cancelScheduledValues(t2); env.gain.setTargetAtTime(0, t2, S.r);
@@ -187,7 +211,7 @@ function drum(kind, t) {
 const set = () => ({sound: $('sound').value, mode: $('mode').value});
 function makePlayer(getSet) {
   const held = new Map(); // midi -> stop function
-  let now = null, struck = 0;
+  let now = null, struck = 0, last = [];
   const stopAll = t => { held.forEach(stop => stop(t)); held.clear(); };
   return {
     get now() { return now; },
@@ -198,9 +222,11 @@ function makePlayer(getSet) {
       const {sound, mode} = getSet(), all = chord(+$('key').value, $('scale').value, ev.deg, ev.dir).notes;
       const want = mode === 'Arp' || mode === 'Pulse' ? all.slice(0, 1) : all;
       if (strike) struck = 0;
-      if (strike || mode === 'Strum') stopAll(t);
+      const glide = $('effect').value === 'Glide';
+      if (strike || glide || mode === 'Strum') stopAll(t);
       for (const [m, stop] of held) if (!want.includes(m)) { stop(t); held.delete(m); }
-      want.forEach((m, i) => { if (!held.has(m)) held.set(m, noteOn(m, t + (mode === 'Strum' ? i * .04 : 0), sound)); });
+      want.forEach((m, i) => { if (!held.has(m)) held.set(m, noteOn(m, t + (mode === 'Strum' ? i * .04 : 0), sound, glide ? last[i] : m)); });
+      last = want;
     },
     tick(step, t, dur) {
       if (!now) return;
@@ -386,6 +412,7 @@ function draw() {
     el.classList.toggle('on', pressed.some(p => p.deg === i));
   });
   const c = top && chord(key, sc, top.deg, d);
+  $('name').style.letterSpacing = c?.name.length > 5 ? '-.04em' : '';
   $('name').textContent = c ? c.name : KEYS[key] + ' ' + sc.slice(0, 3).toLowerCase();
   for (const m in keyEls) keyEls[m].setAttribute('fill', c?.notes.includes(+m) ? '#d9ff57' : WHITE.includes(m % 12) ? '#ffe4ec' : '#7a2c69');
   spots.forEach((s, i) => s.classList.toggle('on', i === d));
@@ -396,7 +423,7 @@ function draw() {
 // ---------- Settings ----------
 const fill = (id, names, vals = names) => $(id).innerHTML = names.map((n, i) => `<option value="${vals[i]}">${n}</option>`).join('');
 fill('key', KEYS, KEYS.map((_, i) => i)); fill('scale', Object.keys(SCALES)); fill('sound', Object.keys(SOUNDS)); fill('beat', Object.keys(BEATS));
-const FIELDS = ['key','scale','sound','mode','beat','tempo'];
+const FIELDS = ['key','scale','sound','effect','mode','beat','tempo'];
 let saved = {}; try { saved = JSON.parse(localStorage.plumchord) || {}; } catch {}
 for (const id of FIELDS) {
   const el = $(id), def = el.value;
@@ -404,7 +431,7 @@ for (const id of FIELDS) {
   el.onchange = () => {
     if (id === 'tempo') el.value = bpm();
     try { localStorage.plumchord = JSON.stringify(Object.fromEntries(FIELDS.map(f => [f, $(f).value]))); } catch {}
-    el.blur(); audio(); runClock(); draw();
+    el.blur(); audio(); setEffect(); runClock(); draw();
   };
 }
 draw();
