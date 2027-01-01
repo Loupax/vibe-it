@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#e9dfc9">
+<title>Chordplate</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+body {
+  background: #e9dfc9; color: #3a2a2e;
+  font: 600 14px/1 system-ui, sans-serif;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  display: grid; gap: 8px; height: 100dvh;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) clamp(96px, 20vw, 220px);
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+           max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+}
+button, select { font: inherit; color: inherit; border: 0; border-radius: 8px; }
+:focus-visible { outline: 3px solid #2f6fb5; outline-offset: 1px; }
+
+#bar { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; }
+#bar button, #bar select { height: 40px; padding: 0 12px; background: #fffaf0; box-shadow: 0 2px 0 #c4b596; }
+#bar button[aria-pressed=true] { background: #3a2a2e; color: #ffd27a; }
+#bar label { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; max-width: 340px; height: 40px; }
+#tempo { flex: 1; min-width: 0; accent-color: #b5443c; }
+#bpm { width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
+
+#chords { display: grid; gap: 5px; touch-action: none; grid-auto-rows: minmax(0, 1fr); grid-auto-columns: minmax(0, 1fr); }
+#chords button {
+  grid-column: var(--root); grid-row: var(--kind);
+  padding: 0; min-width: 0; touch-action: none; font-size: clamp(13px, 2.1vw, 20px);
+  background: var(--face); box-shadow: 0 3px 0 rgb(58 42 46 / .35);
+}
+#chords button.on { background: #3a2a2e; color: #ffd27a; box-shadow: none; transform: translateY(2px); }
+
+#strum {
+  position: relative; display: flex; flex-direction: column-reverse; gap: 2px; padding: 6px;
+  touch-action: none; cursor: pointer; border-radius: 16px; background: #3a2a2e;
+}
+#strum div { flex: 1; border-radius: 4px; background: hsl(calc(190 + var(--n) * 11) 45% 62%); pointer-events: none; }
+
+#start {
+  position: fixed; inset: 0; z-index: 1; border-radius: 0; background: rgb(58 42 46 / .88); color: #fffaf0;
+  font-size: 18px; line-height: 1.6;
+}
+#start b { display: block; font-size: 32px; color: #ffd27a; }
+
+/* Low roots at the bottom, next to the thumb. */
+@media (orientation: portrait) {
+  body { grid-template-columns: minmax(0, 1fr) 30vw; }
+  #chords button { grid-column: var(--kind); grid-row: calc(13 - var(--root)); font-size: 17px; }
+}
+</style>
+</head>
+<body>
+<div id="bar">
+  <button id="latch" aria-pressed="false">Latch</button>
+  <select id="rhythm" aria-label="Rhythm"></select>
+  <button id="play" aria-pressed="false">Drums</button>
+  <label><input id="tempo" type="range" min="50" max="200" value="110" aria-label="Tempo"><span id="bpm">110</span></label>
+</div>
+<div id="chords"></div>
+<div id="strum" role="img" aria-label="Strumplate: swipe to play the chord's notes"></div>
+<button id="start"><span><b>Chordplate</b>Hold a chord, swipe the plate.<br>Tap to start</span></button>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+
+// --- music ---------------------------------------------------------------
+// Circle of fifths from F, so the common keys sit nearest the left thumb.
+const ROOTS = [['F', 5], ['C', 0], ['G', 7], ['D', 2], ['A', 9], ['E', 4],
+               ['B', 11], ['F♯', 6], ['D♭', 1], ['A♭', 8], ['E♭', 3], ['B♭', 10]];
+const KINDS = [['', [0, 4, 7], '#f3b6a0', 'major'], ['m', [0, 3, 7], '#a9cfc4', 'minor'], ['7', [0, 4, 7, 10], '#f2d58c', 'seventh']];
+const CHORDS = ROOTS.flatMap(([name, pc], r) => KINDS.map(([suffix, steps, face, kind], k) => ({
+  label: name + suffix, title: `${name} ${kind}`, face, r, k,
+  root: pc, pcs: steps.map(s => (pc + s) % 12),
+})));
+const PLATES = 13;
+const freq = midi => 440 * 2 ** ((midi - 69) / 12);
+
+// The first `count` chord tones at or above `from`.
+function tones(chord, from, count) {
+  const out = [];
+  for (let m = from; out.length < count; m++) if (chord.pcs.includes(m % 12)) out.push(m);
+  return out;
+}
+
+// One character per step, evenly spread over `beats`.
+const RHYTHMS = {
+  Rock:   { beats: 4, kick: 'x.......x.x.....', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.' },
+  Disco:  { beats: 4, kick: 'x...x...x...x...', snare: '....x.......x...', hat: '..x...x...x...x.' },
+  Bossa:  { beats: 4, kick: 'x..xx..xx..xx..x', snare: 'x..x..x...x..x..', hat: 'x.x.x.x.x.x.x.x.' },
+  Swing:  { beats: 4, kick: 'x.....x.....',     snare: '...x.....x..',     hat: 'x..x.xx..x.x' },
+  Waltz:  { beats: 3, kick: 'x.....',           snare: '..x.x.',           hat: 'x.x.x.' },
+  March:  { beats: 2, kick: 'x...x...',         snare: '..x...xx',         hat: 'x...x...' },
+};
+
+// --- audio ---------------------------------------------------------------
+let ctx, dry, wet, noise, chime;
+
+function initAudio() {
+  // iOS: sound even with the ring switch on silent.
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  ctx = new AudioContext({ latencyHint: 'interactive' });
+  const limiter = new DynamicsCompressorNode(ctx, { threshold: -10, ratio: 12, attack: .002, release: .15 });
+  // The compressor adds make-up gain of its own; bring loud strums back under full scale.
+  limiter.connect(new GainNode(ctx, { gain: .65 })).connect(ctx.destination);
+  dry = new GainNode(ctx, { gain: .7 });
+  dry.connect(limiter);
+
+  noise = new AudioBuffer({ length: ctx.sampleRate, sampleRate: ctx.sampleRate });
+  const n = noise.getChannelData(0);
+  for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1;
+
+  const len = Math.round(ctx.sampleRate * 1.6);
+  const impulse = new AudioBuffer({ length: len, numberOfChannels: 2, sampleRate: ctx.sampleRate });
+  for (let c = 0; c < 2; c++) {
+    const d = impulse.getChannelData(c);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3;
+  }
+  const reverb = new ConvolverNode(ctx, { buffer: impulse });
+  wet = new GainNode(ctx, { gain: .25 });
+  wet.connect(reverb).connect(dry);
+
+  chime = ctx.createPeriodicWave(new Float32Array(7), new Float32Array([0, 1, .35, .12, .18, 0, .05]));
+}
+
+function fade(gain, t, tau) {
+  gain.cancelScheduledValues(t);
+  gain.setTargetAtTime(0, t, tau);
+}
+
+const ringing = new Array(PLATES); // the last voice on each plate, so a plate never stacks on itself
+function pluck(plate, t) {
+  const old = ringing[plate];
+  if (old) { fade(old.env.gain, t, .01); old.osc.stop(t + .08); }
+  const f = freq(tones(CHORDS[current], 53, PLATES)[plate]);
+  const osc = new OscillatorNode(ctx, { frequency: f });
+  osc.setPeriodicWave(chime);
+  const env = new GainNode(ctx, { gain: 0 });
+  env.gain.setValueAtTime(0, t);
+  env.gain.linearRampToValueAtTime(.22, t + .003);
+  env.gain.setTargetAtTime(0, t + .003, .55 * (440 / f) ** .3);
+  osc.connect(env);
+  env.connect(dry);
+  env.connect(wet);
+  osc.start(t);
+  osc.stop(t + 4);
+  const voice = ringing[plate] = { osc, env };
+  osc.onended = () => { env.disconnect(); if (ringing[plate] === voice) ringing[plate] = null; };
+}
+
+let pad = null;
+function padOn(chord) {
+  const t = ctx.currentTime;
+  const env = new GainNode(ctx, { gain: 0 });
+  env.gain.setValueAtTime(0, t);
+  env.gain.linearRampToValueAtTime(.075, t + .03);
+  const filter = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 1100, Q: .5 });
+  filter.connect(env);
+  env.connect(dry);
+  env.connect(wet);
+  const notes = [36 + chord.root, ...tones(chord, 52, chord.pcs.length)];
+  const oscs = notes.flatMap(m => [-4, 4].map(detune => {
+    const o = new OscillatorNode(ctx, { type: 'sawtooth', frequency: freq(m), detune });
+    o.connect(filter);
+    o.start(t);
+    return o;
+  }));
+  pad = { env, oscs };
+}
+function padOff() {
+  if (!pad) return;
+  const t = ctx.currentTime, { env, oscs } = pad;
+  fade(env.gain, t, .04);
+  oscs.forEach(o => o.stop(t + .3));
+  oscs[0].onended = () => env.disconnect();
+  pad = null;
+}
+
+function hit(source, t, level, tau, ...filters) {
+  const env = new GainNode(ctx, { gain: 0 });
+  env.gain.setValueAtTime(level, t);
+  env.gain.setTargetAtTime(0, t, tau);
+  filters.reduce((node, f) => node.connect(f), source).connect(env).connect(dry);
+  source.start(t);
+  source.stop(t + tau * 8);
+  source.onended = () => env.disconnect();
+}
+const hiss = () => new AudioBufferSourceNode(ctx, { buffer: noise });
+const DRUMS = {
+  kick(t) {
+    const o = new OscillatorNode(ctx);
+    o.frequency.setValueAtTime(150, t);
+    o.frequency.exponentialRampToValueAtTime(50, t + .09);
+    hit(o, t, .6, .07);
+  },
+  snare(t) { hit(hiss(), t, .28, .045, new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 1900, Q: .6 })); },
+  hat(t) { hit(hiss(), t, .12, .014, new BiquadFilterNode(ctx, { type: 'highpass', frequency: 7500 })); },
+};
+
+let timer = 0, step, nextStep;
+function schedule() {
+  const now = ctx.currentTime;
+  if (nextStep < now) nextStep = now; // the timer was held up: carry on from here, don't rush the missed steps
+  const r = RHYTHMS[$('rhythm').value];
+  const len = r.kick.length;
+  while (nextStep < now + .12) {
+    for (const d in DRUMS) if (r[d][step % len] === 'x') DRUMS[d](nextStep);
+    nextStep += 60 / $('tempo').value * r.beats / len;
+    step = (step + 1) % len;
+  }
+}
+function drums(on) {
+  clearInterval(timer);
+  timer = 0;
+  $('play').setAttribute('aria-pressed', on);
+  if (!on) return;
+  step = 0;
+  nextStep = ctx.currentTime + .05;
+  timer = setInterval(schedule, 25);
+  schedule();
+}
+
+// --- chords --------------------------------------------------------------
+let current = CHORDS.findIndex(c => c.label === 'C'); // what the plate plays; outlives the pad
+let sounding = null, latched = null;
+const held = new Map(); // pointer id or key -> chord index, oldest first
+
+const buttons = CHORDS.map((c, i) => {
+  const b = document.createElement('button');
+  b.textContent = c.label;
+  b.setAttribute('aria-label', c.title);
+  b.style.cssText = `--root:${c.r + 1};--kind:${c.k + 1};--face:${c.face}`;
+  b.onpointerdown = e => { if (e.button === 0) press(e.pointerId, i); };
+  b.onkeydown = e => {
+    if (e.key !== ' ' && e.key !== 'Enter') return;
+    e.preventDefault();
+    if (!e.repeat) press(e.key, i);
+  };
+  b.onblur = () => { release(' '); release('Enter'); };
+  return b;
+});
+$('chords').append(...buttons);
+
+function press(id, i) {
+  wake();
+  if (latching()) latched = latched === i ? null : i;
+  else held.set(id, i);
+  update();
+}
+function release(id) { if (held.delete(id)) update(); }
+function update() {
+  const want = [...held.values()].pop() ?? latched;
+  if (want === sounding) return;
+  padOff();
+  if (sounding !== null) buttons[sounding].classList.remove('on');
+  sounding = want;
+  if (want === null) return;
+  current = want;
+  buttons[want].classList.add('on');
+  padOn(CHORDS[want]);
+}
+const latching = () => $('latch').getAttribute('aria-pressed') === 'true';
+
+// --- strumplate ----------------------------------------------------------
+const plates = Array.from({ length: PLATES }, (_, n) => {
+  const d = document.createElement('div');
+  d.style.setProperty('--n', n);
+  return d;
+});
+$('strum').append(...plates);
+
+const strums = new Map(); // pointer id -> { plate, time }
+function plateAt(y) {
+  const r = $('strum').getBoundingClientRect();
+  return Math.max(0, Math.min(PLATES - 1, Math.floor((r.bottom - y) / r.height * PLATES)));
+}
+function sound(plate, t) {
+  pluck(plate, t);
+  plates[plate].animate([{ filter: 'brightness(1.7)' }, { filter: 'none' }], 350);
+}
+$('strum').onpointerdown = e => {
+  if (e.button !== 0) return;
+  wake();
+  $('strum').setPointerCapture(e.pointerId);
+  const plate = plateAt(e.clientY);
+  strums.set(e.pointerId, { plate, time: e.timeStamp });
+  sound(plate, ctx.currentTime);
+};
+$('strum').onpointermove = e => {
+  const s = strums.get(e.pointerId);
+  if (!s) return;
+  // A fast swipe crosses several plates between events: play each, spread over the time it took.
+  const plate = plateAt(e.clientY), n = Math.abs(plate - s.plate), dir = Math.sign(plate - s.plate);
+  const gap = Math.min(e.timeStamp - s.time, 30) / 1000 / (n || 1);
+  for (let i = 1; i <= n; i++) sound(s.plate + dir * i, ctx.currentTime + gap * (i - 1));
+  strums.set(e.pointerId, { plate, time: e.timeStamp });
+};
+
+// --- wiring --------------------------------------------------------------
+// Browsers suspend audio after calls, alarms and app switches.
+function wake() { if (ctx.state !== 'running') ctx.resume(); }
+
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => {
+  if (ctx) wake();
+  release(e.pointerId);
+  strums.delete(e.pointerId);
+});
+addEventListener('keyup', e => release(e.key));
+addEventListener('contextmenu', e => e.preventDefault());
+// Without this iOS shows its magnifier on a long press.
+for (const id of ['chords', 'strum']) $(id).addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+
+document.addEventListener('visibilitychange', () => {
+  if (!ctx || !document.hidden) return;
+  held.clear();
+  strums.clear();
+  latched = null;
+  update();
+  drums(false);
+});
+
+$('latch').onclick = () => {
+  const on = !latching();
+  $('latch').setAttribute('aria-pressed', on);
+  if (!on) { latched = null; update(); }
+};
+$('rhythm').append(...Object.keys(RHYTHMS).map(name => new Option(name)));
+$('rhythm').onchange = () => { step = 0; };
+$('play').onclick = () => { wake(); drums(!timer); };
+$('tempo').oninput = () => { $('bpm').textContent = $('tempo').value; };
+
+// Audio may only start from a completed tap, which a held chord is not: hence the start screen.
+const behind = [$('bar'), $('chords'), $('strum')];
+behind.forEach(el => { el.inert = true; });
+$('start').onclick = () => {
+  initAudio();
+  wake();
+  behind.forEach(el => { el.inert = false; });
+  $('start').remove();
+};
+
+if (location.protocol.startsWith('http')) navigator.serviceWorker?.register('sw.js');
+</script>
+</body>
+</html>

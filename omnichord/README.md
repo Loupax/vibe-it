@@ -1,0 +1,24 @@
+# omnichord
+
+**Chordplate**, an Omnichord-style instrument for a phone browser: hold a chord
+with one thumb, swipe the strumplate with the other. Plain HTML and Web Audio,
+with every sound synthesised in the page. No build step, no dependencies.
+
+Open [`index.html`](index.html), or serve the directory and open it on a phone:
+
+```sh
+python3 -m http.server 8000 -d omnichord
+```
+
+- **Chords:** major, minor and seventh on 12 roots, in fifths from F. The pad
+  sounds while you hold; with **Latch** on it stays until you tap it again.
+- **Strumplate:** 13 plates of the current chord's notes, low at the bottom. It
+  keeps the last chord after you let go.
+- **Drums:** six rhythms, 50–200 bpm.
+- Works in landscape and portrait, with a mouse, and (chords only) from the
+  keyboard: Tab, then hold Space or Enter.
+
+To host it, copy `index.html`, `sw.js`, `manifest.webmanifest` and `icon.png`
+to any static directory. Over HTTPS it also works offline after the first visit
+and can be added to the home screen. An update shows on the second visit after
+it is deployed, because the page is served from the cache first.

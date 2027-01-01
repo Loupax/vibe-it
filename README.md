@@ -17,6 +17,8 @@ to them; they are being removed.
 - [`aide/`](aide/) — a personal assistant fed by mail: so far it downloads
   the mails under one Gmail label, and has Claude write a record of each; see
   [`aide/TODO.txt`](aide/TODO.txt).
+- [`omnichord/`](omnichord/) — **Chordplate**, an Omnichord-style instrument for a
+  phone browser: hold a chord, swipe the strumplate.
 - [`regle/`](regle/) — **Regle Jam**, a self-contained browser regex deduction
   game (hidden target + hidden jammers on a visible word board), plus earlier
   design prototypes in [`regle/prototypes/`](regle/prototypes/).
