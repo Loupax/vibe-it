@@ -39,8 +39,9 @@ button, select { font: inherit; color: inherit; border: 0; border-radius: 8px; }
 }
 #chords button.on { background: #3a2a2e; color: #ffd27a; box-shadow: none; transform: translateY(2px); }
 
-#chords.hints button:not(.fits, .on) { opacity: .35; }
+#chords.hints button:not(.fits, .on, .next) { opacity: .35; }
 #chords.hints .home { outline: 3px solid #b5443c; outline-offset: -3px; }
+#chords .next { outline: 3px dashed #3a2a2e; outline-offset: -3px; }
 
 #strum {
   position: relative; display: flex; flex-direction: column-reverse; gap: 2px; padding: 6px;
@@ -54,6 +55,10 @@ button, select { font: inherit; color: inherit; border: 0; border-radius: 8px; }
 }
 #start b { display: block; font-size: 32px; color: #ffd27a; }
 
+@media (orientation: landscape) and (max-width: 640px) {
+  #bar button, #bar select { padding: 0 8px; }
+  #bar label { flex-basis: 90px; }
+}
 /* Low roots at the bottom, next to the thumb. */
 @media (orientation: portrait) {
   body { grid-template-columns: minmax(0, 1fr) 30vw; }
@@ -68,6 +73,7 @@ button, select { font: inherit; color: inherit; border: 0; border-radius: 8px; }
   <select id="rhythm" aria-label="Rhythm"></select>
   <button id="play" aria-pressed="false">Drums</button>
   <button id="bass" aria-pressed="true">Auto bass</button>
+  <button id="sync" aria-pressed="false">On beat</button>
   <label><input id="tempo" type="range" min="50" max="200" value="110" aria-label="Tempo"><span id="bpm">110</span></label>
 </div>
 <div id="chords"></div>
@@ -208,20 +214,38 @@ function comp(chord, { t, bass, pulse }) {
   if (pulse) synth(upper(chord), t, { level: .09, attack: .006, cutoff: 1600, length: Math.min(.18, beat * .4) });
 }
 
+const following = () => timer && pressed('bass');
+
+// Auto bass for one queued step, in the chord that will sound by then.
+function playStep(s) {
+  if (!following()) return;
+  const changed = next && next.t !== null && s.t >= next.t;
+  const i = changed ? next.index : sounding;
+  if (i === null) return;
+  // The step that brings a new chord always states it, whatever the pattern has there.
+  comp(CHORDS[i], changed && s.t === next.t ? { t: s.t, bass: '1', pulse: true } : s);
+}
+function dropQueued(now) {
+  for (const v of voices) if (v.t > now) {
+    v.env.disconnect();
+    v.oscs.forEach(o => o.stop(now));
+    voices.delete(v);
+  }
+}
+
 // Start the sounding chord's accompaniment afresh, replacing notes already queued for the last one.
 // `strike`: the chord was just pressed, so play it now rather than at its next step.
 function accompany(strike) {
   const now = ctx.currentTime;
-  for (const v of voices) {
-    if (v.t > now) { v.env.disconnect(); v.oscs.forEach(o => o.stop(now)); voices.delete(v); }
-    else end(v, now);
+  dropQueued(now);
+  for (const v of voices) end(v, now);
+  if (!following()) {
+    if (sounding !== null) padOn(CHORDS[sounding]);
+    return;
   }
-  if (sounding === null) return;
-  const chord = CHORDS[sounding];
-  if (!timer || !pressed('bass')) return padOn(chord);
-  if (strike) comp(chord, { t: now, bass: '1', pulse: true });
+  if (strike && sounding !== null) comp(CHORDS[sounding], { t: now, bass: '1', pulse: true });
   // A step right behind the strike would sound like a stumble.
-  for (const s of queued) if (s.t > now + (strike ? .08 : 0)) comp(chord, s);
+  for (const s of queued) if (s.t > now + (strike ? .08 : 0)) playStep(s);
 }
 
 function hit(source, t, level, tau, ...filters) {
@@ -246,18 +270,21 @@ const DRUMS = {
 };
 
 let timer = 0, step, nextStep;
+let lastBeat = -1;
 let queued = []; // steps handed to the audio clock but not yet heard
 function schedule() {
   const now = ctx.currentTime;
   if (nextStep < now) nextStep = now; // the timer was held up: carry on from here, don't rush the missed steps
+  passBeat(now);
   queued = queued.filter(s => s.t > now);
   const r = RHYTHMS[$('rhythm').value];
   const at = part => r[part][step % r[part].length];
   while (nextStep < now + .12) {
     for (const d in DRUMS) if (at(d) === 'x') DRUMS[d](nextStep);
-    const s = { t: nextStep, bass: at('bass'), pulse: at('chord') === 'x' };
+    const s = { t: nextStep, beat: step % (r.kick.length / r.beats) === 0, bass: at('bass'), pulse: at('chord') === 'x' };
     queued.push(s);
-    if (sounding !== null && pressed('bass')) comp(CHORDS[sounding], s);
+    if (next && next.t === null && s.beat) next.t = s.t;
+    playStep(s);
     nextStep += 60 / $('tempo').value * r.beats / r.kick.length;
     step++;
   }
@@ -267,7 +294,8 @@ function drums(on) {
   timer = on ? setInterval(schedule, 25) : 0;
   $('play').setAttribute('aria-pressed', on);
   queued = [];
-  accompany(false);
+  lastBeat = -1;
+  settle();
   if (!on) return;
   step = 0;
   nextStep = ctx.currentTime + .05;
@@ -298,20 +326,64 @@ $('chords').append(...buttons);
 function press(id, i) {
   wake();
   if (pressed('latch')) latched = latched === i ? null : i;
-  else held.set(id, i);
-  update();
+  else { held.set(id, i); tapped = i; }
+  update(wanted() !== null);
 }
 function release(id) { if (held.delete(id)) update(); }
-function update() {
-  const want = [...held.values()].pop() ?? latched;
-  if (want === sounding) return;
-  if (sounding !== null) buttons[sounding].classList.remove('on');
-  sounding = want;
+const wanted = () => [...held.values()].pop() ?? latched;
+
+// With "On beat" and the drums running, a change of chord waits for a beat; otherwise it is immediate.
+let next = null; // the waiting change: { index, t }, t null until its beat is queued
+let tapped = null; // pressed since the last beat: sounds for one beat even if already let go
+function update(isPress) {
+  if (!timer || !pressed('sync')) {
+    tapped = null;
+    if (wanted() !== sounding) switchTo(wanted());
+    return;
+  }
+  const now = ctx.currentTime;
+  passBeat(now);
+  const index = tapped ?? wanted();
+  // A tap just behind the beat was meant for it.
+  if (isPress && index !== sounding && now - lastBeat < Math.min(.12, 12 / $('tempo').value)) {
+    next = tapped = null;
+    return switchTo(index);
+  }
+  wait(index);
+  dropQueued(now);
+  for (const s of queued) if (s.t > now) playStep(s);
+}
+function wait(index) {
+  const now = ctx.currentTime;
+  next = index === sounding ? null : { index, t: queued.find(s => s.beat && s.t > now)?.t ?? null };
+  buttons.forEach((b, i) => b.classList.toggle('next', next?.index === i));
+}
+// Note the beats gone by, and make the change that was waiting for one.
+function passBeat(now) {
+  for (const s of queued) if (s.beat && s.t <= now) lastBeat = s.t;
+  if (!next || next.t === null || next.t > now) return;
+  const { index } = next;
+  next = tapped = null;
+  show(index);
+  if (!following()) accompany(false); // auto bass has already played it
+  if (wanted() !== sounding) wait(wanted()); // let go before the beat came
+}
+function switchTo(index) {
+  show(index);
   accompany(true);
-  if (want === null) return;
-  current = want;
-  buttons[want].classList.add('on');
-  if (pressed('hints') && !buttons[want].classList.contains('fits')) setHome(CHORDS[want]);
+}
+function settle() {
+  next = tapped = null;
+  if (wanted() !== sounding) switchTo(wanted());
+  else { show(sounding); accompany(false); }
+}
+function show(index) {
+  for (const b of buttons) b.classList.remove('on', 'next');
+  sounding = index;
+  if (index === null) return;
+  current = index;
+  buttons[index].classList.add('on');
+  if (pressed('hints') && !buttons[index].classList.contains('fits')) setHome(CHORDS[index]);
 }
 
 // --- hints ---------------------------------------------------------------
@@ -409,6 +481,10 @@ $('play').onclick = () => { wake(); drums(!timer); };
 $('bass').onclick = () => {
   $('bass').setAttribute('aria-pressed', !pressed('bass'));
   if (timer) accompany(false);
+};
+$('sync').onclick = () => {
+  $('sync').setAttribute('aria-pressed', !pressed('sync'));
+  if (next) settle();
 };
 $('tempo').oninput = () => { $('bpm').textContent = $('tempo').value; };
 

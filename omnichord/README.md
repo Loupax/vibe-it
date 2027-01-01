@@ -20,6 +20,9 @@ python3 -m http.server 8000 -d omnichord
 - **Drums:** six rhythms, 50–200 bpm.
 - **Auto bass:** while the drums run, the chord plays as a bass line and pulses
   in the rhythm instead of a steady pad.
+- **On beat** (off at first): while the drums run, a chord you tap waits for the
+  next beat, with a dashed outline until then. A tap just behind the beat counts
+  at once. Letting go waits for the beat too, so there is no gap between chords.
 - Works in landscape and portrait, with a mouse, and (chords only) from the
   keyboard: Tab, then hold Space or Enter.
 

@@ -30,3 +30,9 @@ User: "Shouldn't the chords also affect the drums?", then "yes, add auto bass,
 on by default". The drums ignore the chord; the chord follows the drums. A new
 chord sounds at once instead of waiting for its next step, so pressing one never
 feels late.
+
+## 2027-01-01: on beat
+
+User: "Have a toggle that, when on, the chord changes with the beat, not the
+moment the button is tappped". It waits for the next beat, not the next bar. Off
+by default, because it was asked for as an option.
