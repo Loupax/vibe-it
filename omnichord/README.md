@@ -18,6 +18,8 @@ python3 -m http.server 8000 -d omnichord
 - **Strumplate:** 13 plates of the current chord's notes, low at the bottom. It
   keeps the last chord after you let go.
 - **Drums:** six rhythms, 50–200 bpm.
+- **Auto bass:** while the drums run, the chord plays as a bass line and pulses
+  in the rhythm instead of a steady pad.
 - Works in landscape and portrait, with a mouse, and (chords only) from the
   keyboard: Tab, then hold Space or Enter.
 

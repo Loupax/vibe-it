@@ -27,7 +27,7 @@ button, select { font: inherit; color: inherit; border: 0; border-radius: 8px; }
 #bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 #bar button, #bar select { height: 40px; padding: 0 12px; background: #fffaf0; box-shadow: 0 2px 0 #c4b596; }
 #bar button[aria-pressed=true] { background: #3a2a2e; color: #ffd27a; }
-#bar label { display: flex; gap: 8px; align-items: center; flex: 1 1 140px; min-width: 0; max-width: 340px; height: 40px; }
+#bar label { display: flex; gap: 8px; align-items: center; flex: 1 1 110px; min-width: 0; max-width: 340px; height: 40px; }
 #tempo { flex: 1; min-width: 0; accent-color: #b5443c; }
 #bpm { width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
 
@@ -67,6 +67,7 @@ button, select { font: inherit; color: inherit; border: 0; border-radius: 8px; }
   <button id="hints" aria-pressed="true">Hints</button>
   <select id="rhythm" aria-label="Rhythm"></select>
   <button id="play" aria-pressed="false">Drums</button>
+  <button id="bass" aria-pressed="true">Auto bass</button>
   <label><input id="tempo" type="range" min="50" max="200" value="110" aria-label="Tempo"><span id="bpm">110</span></label>
 </div>
 <div id="chords"></div>
@@ -76,6 +77,7 @@ button, select { font: inherit; color: inherit; border: 0; border-radius: 8px; }
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
+const pressed = id => $(id).getAttribute('aria-pressed') === 'true'; // is a toggle on?
 
 // --- music ---------------------------------------------------------------
 // Circle of fifths from F, so the common keys sit nearest the left thumb.
@@ -96,14 +98,21 @@ function tones(chord, from, count) {
   return out;
 }
 
-// One character per step, evenly spread over `beats`.
+// One character per step; the drums' length is one bar. Auto bass plays `bass` (1 = root, 5 = fifth)
+// and `chord` from the chord that sounds; a bass line may run over several bars.
 const RHYTHMS = {
-  Rock:   { beats: 4, kick: 'x.......x.x.....', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.' },
-  Disco:  { beats: 4, kick: 'x...x...x...x...', snare: '....x.......x...', hat: '..x...x...x...x.' },
-  Bossa:  { beats: 4, kick: 'x..xx..xx..xx..x', snare: 'x..x..x...x..x..', hat: 'x.x.x.x.x.x.x.x.' },
-  Swing:  { beats: 4, kick: 'x.....x.....',     snare: '...x.....x..',     hat: 'x..x.xx..x.x' },
-  Waltz:  { beats: 3, kick: 'x.....',           snare: '..x.x.',           hat: 'x.x.x.' },
-  March:  { beats: 2, kick: 'x...x...',         snare: '..x...xx',         hat: 'x...x...' },
+  Rock:   { beats: 4, kick: 'x.......x.x.....', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.',
+            bass: '1.....1.5.......', chord: '....x.......x.x.' },
+  Disco:  { beats: 4, kick: 'x...x...x...x...', snare: '....x.......x...', hat: '..x...x...x...x.',
+            bass: '1...5...1...5...', chord: '..x...x...x...x.' },
+  Bossa:  { beats: 4, kick: 'x..xx..xx..xx..x', snare: 'x..x..x...x..x..', hat: 'x.x.x.x.x.x.x.x.',
+            bass: '1..55..11..55..1', chord: 'x..x..x...x..x..' },
+  Swing:  { beats: 4, kick: 'x.....x.....', snare: '...x.....x..', hat: 'x..x.xx..x.x',
+            bass: '1..5..1..5..', chord: '...x.....x..' },
+  Waltz:  { beats: 3, kick: 'x.....', snare: '..x.x.', hat: 'x.x.x.',
+            bass: '1.....5.....', chord: '..x.x.' },
+  March:  { beats: 2, kick: 'x...x...', snare: '..x...xx', hat: 'x...x...',
+            bass: '1...5...', chord: '..x...x.' },
 };
 
 // --- audio ---------------------------------------------------------------
@@ -161,32 +170,58 @@ function pluck(plate, t) {
   osc.onended = () => { env.disconnect(); if (ringing[plate] === voice) ringing[plate] = null; };
 }
 
-let pad = null;
-function padOn(chord) {
-  const t = ctx.currentTime;
+// The voice of the pad, the bass and the chord pulses. Without `length` it sounds until cut.
+const voices = new Set();
+function synth(notes, t, { level, attack, cutoff, length }) {
   const env = new GainNode(ctx, { gain: 0 });
   env.gain.setValueAtTime(0, t);
-  env.gain.linearRampToValueAtTime(.075, t + .03);
-  const filter = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 1100, Q: .5 });
+  env.gain.linearRampToValueAtTime(level, t + attack);
+  const filter = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: cutoff, Q: .5 });
   filter.connect(env);
   env.connect(dry);
   env.connect(wet);
-  const notes = [36 + chord.root, ...tones(chord, 52, chord.pcs.length)];
   const oscs = notes.flatMap(m => [-4, 4].map(detune => {
     const o = new OscillatorNode(ctx, { type: 'sawtooth', frequency: freq(m), detune });
     o.connect(filter);
     o.start(t);
     return o;
   }));
-  pad = { env, oscs };
+  const voice = { t, env, oscs };
+  voices.add(voice);
+  oscs[0].onended = () => { env.disconnect(); voices.delete(voice); };
+  if (length) end(voice, t + length);
 }
-function padOff() {
-  if (!pad) return;
-  const t = ctx.currentTime, { env, oscs } = pad;
+function end({ env, oscs }, t) {
   fade(env.gain, t, .04);
   oscs.forEach(o => o.stop(t + .3));
-  oscs[0].onended = () => env.disconnect();
-  pad = null;
+}
+
+const upper = chord => tones(chord, 52, chord.pcs.length);
+const padOn = chord => synth([36 + chord.root, ...upper(chord)], ctx.currentTime, { level: .075, attack: .03, cutoff: 1100 });
+
+// One step of auto bass.
+function comp(chord, { t, bass, pulse }) {
+  const beat = 60 / $('tempo').value;
+  const fifth = chord.root < 5 ? 7 : -5; // whichever stays in the bass octave
+  if (bass !== '.') synth([36 + chord.root + (bass === '5' ? fifth : 0)], t,
+    { level: .2, attack: .006, cutoff: 700, length: Math.min(.35, beat * .7) });
+  if (pulse) synth(upper(chord), t, { level: .09, attack: .006, cutoff: 1600, length: Math.min(.18, beat * .4) });
+}
+
+// Start the sounding chord's accompaniment afresh, replacing notes already queued for the last one.
+// `strike`: the chord was just pressed, so play it now rather than at its next step.
+function accompany(strike) {
+  const now = ctx.currentTime;
+  for (const v of voices) {
+    if (v.t > now) { v.env.disconnect(); v.oscs.forEach(o => o.stop(now)); voices.delete(v); }
+    else end(v, now);
+  }
+  if (sounding === null) return;
+  const chord = CHORDS[sounding];
+  if (!timer || !pressed('bass')) return padOn(chord);
+  if (strike) comp(chord, { t: now, bass: '1', pulse: true });
+  // A step right behind the strike would sound like a stumble.
+  for (const s of queued) if (s.t > now + (strike ? .08 : 0)) comp(chord, s);
 }
 
 function hit(source, t, level, tau, ...filters) {
@@ -211,25 +246,31 @@ const DRUMS = {
 };
 
 let timer = 0, step, nextStep;
+let queued = []; // steps handed to the audio clock but not yet heard
 function schedule() {
   const now = ctx.currentTime;
   if (nextStep < now) nextStep = now; // the timer was held up: carry on from here, don't rush the missed steps
+  queued = queued.filter(s => s.t > now);
   const r = RHYTHMS[$('rhythm').value];
-  const len = r.kick.length;
+  const at = part => r[part][step % r[part].length];
   while (nextStep < now + .12) {
-    for (const d in DRUMS) if (r[d][step % len] === 'x') DRUMS[d](nextStep);
-    nextStep += 60 / $('tempo').value * r.beats / len;
-    step = (step + 1) % len;
+    for (const d in DRUMS) if (at(d) === 'x') DRUMS[d](nextStep);
+    const s = { t: nextStep, bass: at('bass'), pulse: at('chord') === 'x' };
+    queued.push(s);
+    if (sounding !== null && pressed('bass')) comp(CHORDS[sounding], s);
+    nextStep += 60 / $('tempo').value * r.beats / r.kick.length;
+    step++;
   }
 }
 function drums(on) {
   clearInterval(timer);
-  timer = 0;
+  timer = on ? setInterval(schedule, 25) : 0;
   $('play').setAttribute('aria-pressed', on);
+  queued = [];
+  accompany(false);
   if (!on) return;
   step = 0;
   nextStep = ctx.currentTime + .05;
-  timer = setInterval(schedule, 25);
   schedule();
 }
 
@@ -256,7 +297,7 @@ $('chords').append(...buttons);
 
 function press(id, i) {
   wake();
-  if (latching()) latched = latched === i ? null : i;
+  if (pressed('latch')) latched = latched === i ? null : i;
   else held.set(id, i);
   update();
 }
@@ -264,21 +305,18 @@ function release(id) { if (held.delete(id)) update(); }
 function update() {
   const want = [...held.values()].pop() ?? latched;
   if (want === sounding) return;
-  padOff();
   if (sounding !== null) buttons[sounding].classList.remove('on');
   sounding = want;
+  accompany(true);
   if (want === null) return;
   current = want;
   buttons[want].classList.add('on');
-  padOn(CHORDS[want]);
-  if (hinting() && !buttons[want].classList.contains('fits')) setHome(CHORDS[want]);
+  if (pressed('hints') && !buttons[want].classList.contains('fits')) setHome(CHORDS[want]);
 }
-const latching = () => $('latch').getAttribute('aria-pressed') === 'true';
 
 // --- hints ---------------------------------------------------------------
 // Light the chords of one key. Playing a lit chord keeps the key; a dimmed one starts its own.
 // Columns are fifths apart, so a key is the same shape around any home column.
-const hinting = () => $('hints').getAttribute('aria-pressed') === 'true';
 function setHome(chord) {
   const [MAJ, MIN, SEV] = [0, 1, 2];
   // A seventh leads to the major one column left; a minor shares its chords with the major three left.
@@ -355,12 +393,12 @@ document.addEventListener('visibilitychange', () => {
 });
 
 $('latch').onclick = () => {
-  const on = !latching();
+  const on = !pressed('latch');
   $('latch').setAttribute('aria-pressed', on);
   if (!on) { latched = null; update(); }
 };
 $('hints').onclick = () => {
-  const on = !hinting();
+  const on = !pressed('hints');
   $('hints').setAttribute('aria-pressed', on);
   if (!on) clearHome();
   else if (sounding !== null) setHome(CHORDS[sounding]);
@@ -368,6 +406,10 @@ $('hints').onclick = () => {
 $('rhythm').append(...Object.keys(RHYTHMS).map(name => new Option(name)));
 $('rhythm').onchange = () => { step = 0; };
 $('play').onclick = () => { wake(); drums(!timer); };
+$('bass').onclick = () => {
+  $('bass').setAttribute('aria-pressed', !pressed('bass'));
+  if (timer) accompany(false);
+};
 $('tempo').oninput = () => { $('bpm').textContent = $('tempo').value; };
 
 // Audio may only start from a completed tap, which a held chord is not: hence the start screen.

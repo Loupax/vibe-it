@@ -23,3 +23,10 @@ User: "I don't know music theory", then "add the beginner aid that highlights
 matching chords". Hints are on by default. They light the chords of one key and
 keep it until a dimmed chord is played: lighting the matches of every chord
 pressed would drift to another key as you follow them.
+
+## 2027-01-01: auto bass
+
+User: "Shouldn't the chords also affect the drums?", then "yes, add auto bass,
+on by default". The drums ignore the chord; the chord follows the drums. A new
+chord sounds at once instead of waiting for its next step, so pressing one never
+feels late.
