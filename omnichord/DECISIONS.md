@@ -42,3 +42,8 @@ by default, because it was asked for as an option.
 User: "can we also add other strumming instuments?" Guitar, harp and banjo are
 simulated strings (Karplus-Strong), not samples, so the page stays one small
 file. Each has its own register; all keep the 13 plates.
+
+## 2027-01-01: drum FX
+
+User: "maybe also a drum fx button?" Offered a held dub echo, a tapped fill, a
+held stutter, or a cycle of effects; the user chose "Hold for dub echo".

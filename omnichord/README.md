@@ -19,6 +19,8 @@ python3 -m http.server 8000 -d omnichord
   keeps the last chord after you let go. The first menu picks its
   sound: chime, guitar, harp or banjo.
 - **Drums:** six rhythms, 50–200 bpm.
+- **FX:** hold it for a dub echo on the drums, in time with the tempo. The echoes
+  trail off when you let go.
 - **Auto bass:** while the drums run, the chord plays as a bass line and pulses
   in the rhythm instead of a steady pad.
 - **On beat** (off at first): while the drums run, a chord you tap waits for the

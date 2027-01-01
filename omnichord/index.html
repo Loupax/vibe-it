@@ -28,6 +28,8 @@ button, select { font: inherit; color: inherit; border: 0; border-radius: 8px; }
 #bar button, #bar select { height: 40px; padding: 0 12px; background: #fffaf0; box-shadow: 0 2px 0 #c4b596; }
 #bar button[aria-pressed=true] { background: #3a2a2e; color: #ffd27a; }
 #bar label { display: flex; gap: 8px; align-items: center; flex: 1 1 110px; min-width: 0; max-width: 340px; height: 40px; }
+#fx { touch-action: none; }
+#fx:disabled { opacity: .4; }
 #tempo { flex: 1; min-width: 0; accent-color: #b5443c; }
 #bpm { width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
 
@@ -56,10 +58,10 @@ button, select { font: inherit; color: inherit; border: 0; border-radius: 8px; }
 #start b { display: block; font-size: 32px; color: #ffd27a; }
 
 @media (max-width: 760px) {
+  #bar { column-gap: 4px; }
   #bar button, #bar select { padding: 0 8px; }
   #bar label { flex-basis: 90px; }
 }
-@media (max-width: 380px) { #bar { column-gap: 4px; } }
 /* Low roots at the bottom, next to the thumb. */
 @media (orientation: portrait) {
   body { grid-template-columns: minmax(0, 1fr) 30vw; }
@@ -76,6 +78,7 @@ button, select { font: inherit; color: inherit; border: 0; border-radius: 8px; }
   <button id="play" aria-pressed="false">Drums</button>
   <button id="bass" aria-pressed="true">Auto bass</button>
   <button id="sync" aria-pressed="false">On beat</button>
+  <button id="fx" aria-pressed="false" aria-label="Drum echo, while held" disabled>FX</button>
   <label><input id="tempo" type="range" min="50" max="200" value="110" aria-label="Tempo"><span id="bpm">110</span></label>
 </div>
 <div id="chords"></div>
@@ -135,7 +138,7 @@ const SOUNDS = {
 };
 
 // --- audio ---------------------------------------------------------------
-let ctx, dry, wet, noise, chime;
+let ctx, dry, wet, noise, chime, drumBus, echo;
 
 function initAudio() {
   // iOS: sound even with the ring switch on silent.
@@ -165,6 +168,16 @@ function initAudio() {
   const reverb = new ConvolverNode(ctx, { buffer: impulse });
   wet = new GainNode(ctx, { gain: .25 });
   wet.connect(reverb).connect(dry);
+
+  // Dub echo: the drums feed a delay that feeds itself, thinner on every pass.
+  drumBus = new GainNode(ctx);
+  drumBus.connect(dry);
+  echo = { send: new GainNode(ctx, { gain: 0 }), delay: new DelayNode(ctx, { maxDelayTime: 1 }) };
+  echo.delay.delayTime.value = echoTime();
+  const thin = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 1100, Q: .4 });
+  drumBus.connect(echo.send).connect(echo.delay).connect(thin);
+  thin.connect(new GainNode(ctx, { gain: .62 })).connect(echo.delay);
+  thin.connect(dry);
 
   chime = ctx.createPeriodicWave(new Float32Array(7), new Float32Array([0, 1, .35, .12, .18, 0, .05]));
 }
@@ -338,7 +351,7 @@ function hit(source, t, level, tau, ...filters) {
   const env = new GainNode(ctx, { gain: 0 });
   env.gain.setValueAtTime(level, t);
   env.gain.setTargetAtTime(0, t, tau);
-  filters.reduce((node, f) => node.connect(f), source).connect(env).connect(dry);
+  filters.reduce((node, f) => node.connect(f), source).connect(env).connect(drumBus);
   source.start(t);
   source.stop(t + tau * 8);
   source.onended = () => env.disconnect();
@@ -354,6 +367,14 @@ const DRUMS = {
   snare(t) { hit(hiss(), t, .28, .045, new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 1900, Q: .6 })); },
   hat(t) { hit(hiss(), t, .12, .014, new BiquadFilterNode(ctx, { type: 'highpass', frequency: 7500 })); },
 };
+
+const echoTime = () => 45 / $('tempo').value; // three quarters of a beat, so the repeats fall between the hits
+let echoHolder = null; // the pointer or key holding FX
+function holdEcho(id) {
+  echoHolder = id;
+  $('fx').setAttribute('aria-pressed', id !== null);
+  echo.send.gain.setTargetAtTime(id === null ? 0 : .9, ctx.currentTime, .008);
+}
 
 let timer = 0, step, nextStep;
 let lastBeat = -1;
@@ -379,6 +400,8 @@ function drums(on) {
   clearInterval(timer);
   timer = on ? setInterval(schedule, 25) : 0;
   $('play').setAttribute('aria-pressed', on);
+  $('fx').disabled = !on;
+  holdEcho(null);
   queued = [];
   lastBeat = -1;
   settle();
@@ -534,12 +557,13 @@ function wake() { if (ctx.state !== 'running') ctx.resume(); }
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => {
   if (ctx) wake();
   release(e.pointerId);
+  if (e.pointerId === echoHolder) holdEcho(null);
   strums.delete(e.pointerId);
 });
-addEventListener('keyup', e => release(e.key));
+addEventListener('keyup', e => { release(e.key); if (e.key === echoHolder) holdEcho(null); });
 addEventListener('contextmenu', e => e.preventDefault());
 // Without this iOS shows its magnifier on a long press.
-for (const id of ['chords', 'strum']) $(id).addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+for (const id of ['chords', 'strum', 'fx']) $(id).addEventListener('touchstart', e => e.preventDefault(), { passive: false });
 
 document.addEventListener('visibilitychange', () => {
   if (!ctx || !document.hidden) return;
@@ -574,7 +598,13 @@ $('sync').onclick = () => {
   $('sync').setAttribute('aria-pressed', !pressed('sync'));
   if (next) settle();
 };
-$('tempo').oninput = () => { $('bpm').textContent = $('tempo').value; };
+$('fx').onpointerdown = e => { if (e.button === 0) holdEcho(e.pointerId); };
+$('fx').onkeydown = e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); holdEcho(e.key); } };
+$('fx').onblur = () => { if (typeof echoHolder === 'string') holdEcho(null); };
+$('tempo').oninput = () => {
+  $('bpm').textContent = $('tempo').value;
+  echo.delay.delayTime.setTargetAtTime(echoTime(), ctx.currentTime, .05);
+};
 
 // Audio may only start from a completed tap, which a held chord is not: hence the start screen.
 const behind = [$('bar'), $('chords'), $('strum')];
