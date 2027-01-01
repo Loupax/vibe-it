@@ -20,6 +20,8 @@ to them; they are being removed.
 - [`regle/`](regle/) — **Regle Jam**, a self-contained browser regex deduction
   game (hidden target + hidden jammers on a visible word board), plus earlier
   design prototypes in [`regle/prototypes/`](regle/prototypes/).
+- [`plumchord/`](plumchord/) — **Plumchord**, a touch chord synthesizer in one HTML file:
+  seven chord pads, a stick that changes the chord, beats and a looper.
 - [`snag/`](snag/) — fetches a page and inlines everything it links to
   (stylesheets, `@import`s, images) into one self-contained HTML file, a
   one-shot way to get a first page for the archived `scratchy`.
