@@ -25,7 +25,7 @@ button, select { font: inherit; color: inherit; border: 0; border-radius: 8px; }
 :focus-visible { outline: 3px solid #2f6fb5; outline-offset: 1px; }
 
 #bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-#bar button, select { height: 40px; padding: 0 12px; background: #fffaf0; box-shadow: 0 2px 0 #c4b596; }
+#bar button, #bar select { height: 40px; padding: 0 12px; background: #fffaf0; box-shadow: 0 2px 0 #c4b596; }
 #bar button[aria-pressed=true] { background: #3a2a2e; color: #ffd27a; }
 #bar label { display: flex; gap: 8px; align-items: center; flex: 1 1 110px; min-width: 0; max-width: 340px; height: 40px; }
 #tempo { flex: 1; min-width: 0; accent-color: #b5443c; }
@@ -43,9 +43,8 @@ button, select { font: inherit; color: inherit; border: 0; border-radius: 8px; }
 #chords.hints .home { outline: 3px solid #b5443c; outline-offset: -3px; }
 #chords .next { outline: 3px dashed #3a2a2e; outline-offset: -3px; }
 
-#right { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 #strum {
-  flex: 1; min-height: 0; display: flex; flex-direction: column-reverse; gap: 2px; padding: 6px;
+  display: flex; flex-direction: column-reverse; gap: 2px; padding: 6px;
   touch-action: none; cursor: pointer; border-radius: 16px; background: #3a2a2e;
 }
 #strum div { flex: 1; border-radius: 4px; background: hsl(calc(190 + var(--n) * 11) 45% 62%); pointer-events: none; }
@@ -56,10 +55,11 @@ button, select { font: inherit; color: inherit; border: 0; border-radius: 8px; }
 }
 #start b { display: block; font-size: 32px; color: #ffd27a; }
 
-@media (orientation: landscape) and (max-width: 640px) {
+@media (max-width: 760px) {
   #bar button, #bar select { padding: 0 8px; }
   #bar label { flex-basis: 90px; }
 }
+@media (max-width: 380px) { #bar { column-gap: 4px; } }
 /* Low roots at the bottom, next to the thumb. */
 @media (orientation: portrait) {
   body { grid-template-columns: minmax(0, 1fr) 30vw; }
@@ -71,6 +71,7 @@ button, select { font: inherit; color: inherit; border: 0; border-radius: 8px; }
 <div id="bar">
   <button id="latch" aria-pressed="false">Latch</button>
   <button id="hints" aria-pressed="true">Hints</button>
+  <select id="sound" aria-label="Strumplate sound"></select>
   <select id="rhythm" aria-label="Rhythm"></select>
   <button id="play" aria-pressed="false">Drums</button>
   <button id="bass" aria-pressed="true">Auto bass</button>
@@ -78,10 +79,7 @@ button, select { font: inherit; color: inherit; border: 0; border-radius: 8px; }
   <label><input id="tempo" type="range" min="50" max="200" value="110" aria-label="Tempo"><span id="bpm">110</span></label>
 </div>
 <div id="chords"></div>
-<div id="right">
-  <select id="sound" aria-label="Strumplate sound"></select>
-  <div id="strum" role="img" aria-label="Strumplate: swipe to play the chord's notes"></div>
-</div>
+<div id="strum" role="img" aria-label="Strumplate: swipe to play the chord's notes"></div>
 <button id="start"><span><b>Chordplate</b>Hold a chord, swipe the plate.<br>Tap to start</span></button>
 
 <script>
@@ -144,8 +142,13 @@ function initAudio() {
   if (navigator.audioSession) navigator.audioSession.type = 'playback';
   ctx = new AudioContext({ latencyHint: 'interactive' });
   const limiter = new DynamicsCompressorNode(ctx, { threshold: -10, ratio: 12, attack: .002, release: .15 });
-  // The compressor adds make-up gain of its own; bring loud strums back under full scale.
-  limiter.connect(new GainNode(ctx, { gain: .65 })).connect(ctx.destination);
+  // The compressor adds make-up gain of its own (hence .65) and lets the first instant of a loud strum
+  // through. Round off what exceeds .8 so nothing passes full scale; the curve spans inputs up to 2.
+  const curve = Float32Array.from({ length: 4001 }, (_, i) => {
+    const x = (i - 2000) / 1000, over = Math.abs(x) - .8;
+    return over <= 0 ? x : Math.sign(x) * (.8 + .18 * Math.tanh(over / .18));
+  });
+  limiter.connect(new GainNode(ctx, { gain: .65 / 2 })).connect(new WaveShaperNode(ctx, { curve })).connect(ctx.destination);
   dry = new GainNode(ctx, { gain: .7 });
   dry.connect(limiter);
 
@@ -574,7 +577,7 @@ $('sync').onclick = () => {
 $('tempo').oninput = () => { $('bpm').textContent = $('tempo').value; };
 
 // Audio may only start from a completed tap, which a held chord is not: hence the start screen.
-const behind = [$('bar'), $('chords'), $('right')];
+const behind = [$('bar'), $('chords'), $('strum')];
 behind.forEach(el => { el.inert = true; });
 $('start').onclick = () => {
   initAudio();

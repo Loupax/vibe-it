@@ -16,8 +16,8 @@ python3 -m http.server 8000 -d omnichord
   that go with it stay bright. Playing a dimmed chord moves home there. To make
   a bright chord home, turn Hints off and on while it sounds.
 - **Strumplate:** 13 plates of the current chord's notes, low at the bottom. It
-  keeps the last chord after you let go. The menu above it picks the sound:
-  chime, guitar, harp or banjo.
+  keeps the last chord after you let go. The first menu picks its
+  sound: chime, guitar, harp or banjo.
 - **Drums:** six rhythms, 50–200 bpm.
 - **Auto bass:** while the drums run, the chord plays as a bass line and pulses
   in the rhythm instead of a steady pad.
