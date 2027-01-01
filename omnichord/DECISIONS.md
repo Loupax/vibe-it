@@ -47,3 +47,8 @@ file. Each has its own register; all keep the 13 plates.
 
 User: "maybe also a drum fx button?" Offered a held dub echo, a tapped fill, a
 held stutter, or a cycle of effects; the user chose "Hold for dub echo".
+
+## 2027-01-01: drum fill
+
+User, after trying the echo: "I was thinking something similar to the drum fill
+button". Added Fill, with one fill per rhythm; FX stays beside it.
