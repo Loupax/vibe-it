@@ -16,3 +16,10 @@ Audio in omnichord/".
   reason.
 - A start screen, because browsers allow audio only after a completed tap, and
   holding a chord is not one.
+
+## 2027-01-01: hints
+
+User: "I don't know music theory", then "add the beginner aid that highlights
+matching chords". Hints are on by default. They light the chords of one key and
+keep it until a dimmed chord is played: lighting the matches of every chord
+pressed would drift to another key as you follow them.

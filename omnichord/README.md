@@ -12,6 +12,9 @@ python3 -m http.server 8000 -d omnichord
 
 - **Chords:** major, minor and seventh on 12 roots, in fifths from F. The pad
   sounds while you hold; with **Latch** on it stays until you tap it again.
+- **Hints:** the first chord you play becomes home (outlined), and the chords
+  that go with it stay bright. Playing a dimmed chord moves home there. To make
+  a bright chord home, turn Hints off and on while it sounds.
 - **Strumplate:** 13 plates of the current chord's notes, low at the bottom. It
   keeps the last chord after you let go.
 - **Drums:** six rhythms, 50–200 bpm.

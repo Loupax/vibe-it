@@ -24,10 +24,10 @@ body {
 button, select { font: inherit; color: inherit; border: 0; border-radius: 8px; }
 :focus-visible { outline: 3px solid #2f6fb5; outline-offset: 1px; }
 
-#bar { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; }
+#bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 #bar button, #bar select { height: 40px; padding: 0 12px; background: #fffaf0; box-shadow: 0 2px 0 #c4b596; }
 #bar button[aria-pressed=true] { background: #3a2a2e; color: #ffd27a; }
-#bar label { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; max-width: 340px; height: 40px; }
+#bar label { display: flex; gap: 8px; align-items: center; flex: 1 1 140px; min-width: 0; max-width: 340px; height: 40px; }
 #tempo { flex: 1; min-width: 0; accent-color: #b5443c; }
 #bpm { width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
 
@@ -38,6 +38,9 @@ button, select { font: inherit; color: inherit; border: 0; border-radius: 8px; }
   background: var(--face); box-shadow: 0 3px 0 rgb(58 42 46 / .35);
 }
 #chords button.on { background: #3a2a2e; color: #ffd27a; box-shadow: none; transform: translateY(2px); }
+
+#chords.hints button:not(.fits, .on) { opacity: .35; }
+#chords.hints .home { outline: 3px solid #b5443c; outline-offset: -3px; }
 
 #strum {
   position: relative; display: flex; flex-direction: column-reverse; gap: 2px; padding: 6px;
@@ -61,6 +64,7 @@ button, select { font: inherit; color: inherit; border: 0; border-radius: 8px; }
 <body>
 <div id="bar">
   <button id="latch" aria-pressed="false">Latch</button>
+  <button id="hints" aria-pressed="true">Hints</button>
   <select id="rhythm" aria-label="Rhythm"></select>
   <button id="play" aria-pressed="false">Drums</button>
   <label><input id="tempo" type="range" min="50" max="200" value="110" aria-label="Tempo"><span id="bpm">110</span></label>
@@ -267,8 +271,30 @@ function update() {
   current = want;
   buttons[want].classList.add('on');
   padOn(CHORDS[want]);
+  if (hinting() && !buttons[want].classList.contains('fits')) setHome(CHORDS[want]);
 }
 const latching = () => $('latch').getAttribute('aria-pressed') === 'true';
+
+// --- hints ---------------------------------------------------------------
+// Light the chords of one key. Playing a lit chord keeps the key; a dimmed one starts its own.
+// Columns are fifths apart, so a key is the same shape around any home column.
+const hinting = () => $('hints').getAttribute('aria-pressed') === 'true';
+function setHome(chord) {
+  const [MAJ, MIN, SEV] = [0, 1, 2];
+  // A seventh leads to the major one column left; a minor shares its chords with the major three left.
+  const major = chord.r - [0, 3, 1][chord.k];
+  const fits = [[-1, MAJ], [0, MAJ], [1, MAJ], [2, MIN], [3, MIN], [4, MIN], [1, SEV]];
+  if (chord.k === MIN) fits.push([4, SEV]); // the seventh that leads back to the minor home
+  const at = (col, kind) => buttons[(major + col + 12) % 12 * 3 + kind];
+  clearHome();
+  for (const f of fits) at(...f).classList.add('fits');
+  (chord.k === MIN ? at(3, MIN) : at(0, MAJ)).classList.add('home');
+  $('chords').classList.add('hints');
+}
+function clearHome() {
+  $('chords').classList.remove('hints');
+  buttons.forEach(b => b.classList.remove('fits', 'home'));
+}
 
 // --- strumplate ----------------------------------------------------------
 const plates = Array.from({ length: PLATES }, (_, n) => {
@@ -332,6 +358,12 @@ $('latch').onclick = () => {
   const on = !latching();
   $('latch').setAttribute('aria-pressed', on);
   if (!on) { latched = null; update(); }
+};
+$('hints').onclick = () => {
+  const on = !hinting();
+  $('hints').setAttribute('aria-pressed', on);
+  if (!on) clearHome();
+  else if (sounding !== null) setHome(CHORDS[sounding]);
 };
 $('rhythm').append(...Object.keys(RHYTHMS).map(name => new Option(name)));
 $('rhythm').onchange = () => { step = 0; };
