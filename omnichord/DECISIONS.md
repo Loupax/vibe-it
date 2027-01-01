@@ -36,3 +36,9 @@ feels late.
 User: "Have a toggle that, when on, the chord changes with the beat, not the
 moment the button is tappped". It waits for the next beat, not the next bar. Off
 by default, because it was asked for as an option.
+
+## 2027-01-01: more strum sounds
+
+User: "can we also add other strumming instuments?" Guitar, harp and banjo are
+simulated strings (Karplus-Strong), not samples, so the page stays one small
+file. Each has its own register; all keep the 13 plates.
